@@ -520,4 +520,40 @@ describe('epub-reader bounded unpacker & DOMParser AST sanitizer', () => {
     expect(serialized).not.toContain('https://evil.example/mathml');
     expect(serialized).not.toContain('onclick');
   });
+
+  it('resolves safe intra-archive href links, sets sourceDocPath, rejects external schemes, and honors AbortSignal', async () => {
+    const crossLinkEpub = buildMinimalEpub([
+      {
+        file: 'ch1.xhtml',
+        title: 'Chapter 1',
+        body: '<p><a href="notes.xhtml#fn1">See note 1</a> <a href="notes.xhtml">Notes</a> <a href="https://evil.example">Ext</a></p>',
+      },
+      {
+        file: 'notes.xhtml',
+        title: 'Notes',
+        body: '<p id="fn1">Footnote body.</p>',
+      },
+    ]);
+
+    const parsed = await parseRichArchive(crossLinkEpub, 'epub', {
+      createBlobUrls: false,
+      yieldIntervalMs: 0,
+    });
+    expect(parsed.chapters[0].sourceDocPath).toBe('OEBPS/ch1.xhtml');
+    expect(parsed.chapters[1].sourceDocPath).toBe('OEBPS/notes.xhtml');
+    const serialized = JSON.stringify(parsed.chapters[0].blocks);
+    expect(serialized).toContain('data-epub-target-doc');
+    expect(serialized).toContain('OEBPS/notes.xhtml');
+    expect(serialized).toContain('#epub-fn1');
+    expect(serialized).not.toContain('https://evil.example');
+
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      parseRichArchive(crossLinkEpub, 'epub', {
+        createBlobUrls: false,
+        signal: controller.signal,
+      })
+    ).rejects.toThrow(/aborted/i);
+  });
 });

@@ -433,18 +433,21 @@ describe('windowed chunk sub-pagination in useCatalogFilters', () => {
 
 describe('view-scoped URL pagination and query parameter synchronization', () => {
   let replaceStateSpy: any;
+  let pushStateSpy: any;
 
   beforeEach(() => {
     delete (window as any).location;
     (window as any).location = new URL('http://localhost:3000/');
     replaceStateSpy = vi.spyOn(window.history, 'replaceState');
+    pushStateSpy = vi.spyOn(window.history, 'pushState');
   });
 
   afterEach(() => {
     replaceStateSpy?.mockRestore();
+    pushStateSpy?.mockRestore();
   });
 
-  it('synchronizes catalog pagination to URL as /?page=2 when on catalog view', () => {
+  it('synchronizes catalog pagination to URL as /?page=2 via pushState when on catalog view', () => {
     const { result } = renderHook(() => useCatalogFilters());
 
     act(() => {
@@ -452,7 +455,7 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
     });
 
     expect(result.current.page).toBe(2);
-    expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/?page=2');
+    expect(pushStateSpy).toHaveBeenCalledWith(null, '', '/?page=2');
   });
 
   it('omits catalog pagination parameter when navigating from catalog page 2 to /bookshelf', () => {
@@ -461,7 +464,7 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
     act(() => {
       result.current.setPage(2);
     });
-    expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/?page=2');
+    expect(pushStateSpy).toHaveBeenCalledWith(null, '', '/?page=2');
 
     act(() => {
       result.current.setActiveView('bookshelf');
@@ -469,7 +472,7 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
 
     expect(result.current.activeView).toBe('bookshelf');
     // Crucial assertion: URL is strictly /bookshelf without ?page=2
-    expect(replaceStateSpy).toHaveBeenLastCalledWith(null, '', '/bookshelf');
+    expect(pushStateSpy).toHaveBeenLastCalledWith(null, '', '/bookshelf');
   });
 
   it('restores catalog pagination position when switching back from /bookshelf to catalog', () => {
@@ -478,19 +481,19 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
     act(() => {
       result.current.setPage(3);
     });
-    expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/?page=3');
+    expect(pushStateSpy).toHaveBeenCalledWith(null, '', '/?page=3');
 
     act(() => {
       result.current.setActiveView('bookshelf');
     });
-    expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/bookshelf');
+    expect(pushStateSpy).toHaveBeenCalledWith(null, '', '/bookshelf');
 
     act(() => {
       result.current.setActiveView('catalog');
     });
     expect(result.current.activeView).toBe('catalog');
     expect(result.current.page).toBe(3);
-    expect(replaceStateSpy).toHaveBeenLastCalledWith(null, '', '/?page=3');
+    expect(pushStateSpy).toHaveBeenLastCalledWith(null, '', '/?page=3');
   });
 
   it('prevents search, topic, and sort filters from leaking into personal collection views', () => {
@@ -500,10 +503,18 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
       result.current.handleSearchChange('Austen');
       result.current.handleTopicChange('fiction');
       result.current.handleSortChange('ascending');
+    });
+    expect(replaceStateSpy).toHaveBeenLastCalledWith(
+      null,
+      '',
+      '/?search=Austen&topic=fiction&sort=ascending'
+    );
+
+    act(() => {
       result.current.setPage(2);
     });
 
-    expect(replaceStateSpy).toHaveBeenLastCalledWith(
+    expect(pushStateSpy).toHaveBeenLastCalledWith(
       null,
       '',
       '/?search=Austen&topic=fiction&sort=ascending&page=2'
@@ -513,28 +524,40 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
     act(() => {
       result.current.setActiveView('bookshelf');
     });
-    expect(replaceStateSpy).toHaveBeenLastCalledWith(null, '', '/bookshelf');
+    expect(pushStateSpy).toHaveBeenLastCalledWith(null, '', '/bookshelf');
 
     // Switch to notebook
     act(() => {
       result.current.setActiveView('notebook');
     });
-    expect(replaceStateSpy).toHaveBeenLastCalledWith(null, '', '/notebook');
+    expect(pushStateSpy).toHaveBeenLastCalledWith(null, '', '/notebook');
 
     // Switch to bookmarks
     act(() => {
       result.current.setActiveView('bookmarks');
     });
-    expect(replaceStateSpy).toHaveBeenLastCalledWith(null, '', '/bookmarks');
+    expect(pushStateSpy).toHaveBeenLastCalledWith(null, '', '/bookmarks');
 
     // Switch back to catalog: full state is restored!
     act(() => {
       result.current.setActiveView('catalog');
     });
-    expect(replaceStateSpy).toHaveBeenLastCalledWith(
+    expect(pushStateSpy).toHaveBeenLastCalledWith(
       null,
       '',
       '/?search=Austen&topic=fiction&sort=ascending&page=2'
+    );
+
+    // High-frequency search edits stay on replaceState so typing does not pollute Back history
+    const pushCountBeforeSearch = pushStateSpy.mock.calls.length;
+    act(() => {
+      result.current.handleSearchChange('Shelley');
+    });
+    expect(pushStateSpy).toHaveBeenCalledTimes(pushCountBeforeSearch);
+    expect(replaceStateSpy).toHaveBeenLastCalledWith(
+      null,
+      '',
+      '/?search=Shelley&topic=fiction&sort=ascending'
     );
   });
 

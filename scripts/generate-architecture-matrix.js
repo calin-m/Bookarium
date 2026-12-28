@@ -98,7 +98,7 @@ function extractDatabaseCatalog(rootDirPath) {
     book_translations: '`useBookTranslations` / `SupabaseCatalogProvider` / `ingest-translations.js`',
     reader_circles: '`useFellowshipStore` (`fellowship-mutations.ts`, `fellowship-cloud-sync.ts`)',
     symposium_sessions: '`useFellowshipStore` (`fellowship-mutations.ts`, `fellowship-cloud-sync.ts`)',
-    invite_rate_limit_events: '_Server-Only (`invite_scholar_by_username`, `enforce_invite_rate_limit`)_',
+    invite_rate_limit_events: '_Server-Only (`invite_scholar_by_username`, `enforce_invite_rate_limit`, `cascade_delete_symposium_on_circle_removal`)_',
   };
 
   const writeAuthMap = {
@@ -196,7 +196,7 @@ function extractDatabaseCatalog(rootDirPath) {
     books_search_vector_trigger: {
       targetTables: '`public.books`',
       description:
-        'Automatically generates and updates compacted `search_vector tsvector` preserving full positional phrase lexemes on `title` while stripping unneeded word positions from `authors` JSONB names, `subjects`, and `bookshelves` via `pg_catalog.strip(...)` on insert or when `title`, `authors`, `subjects`, or `bookshelves` change (`IS DISTINCT FROM` guard skips `to_tsvector()` recomputation on `download_count`-only updates; `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
+        'Automatically generates and updates accent-insensitive, weighted `search_vector tsvector` using 2-arg `extensions.unaccent(\'extensions.unaccent\'::pg_catalog.regdictionary, ...)` (`SET search_path = \'\'`-safe): preserves positional phrase lexemes on `title` (weight `A`), position-strips `authors` and `translators` JSONB names (weight `B`), and position-strips `subjects` and `bookshelves` (weight `C`) on insert or when those columns change (`IS DISTINCT FROM` guard skips `to_tsvector()` recomputation on `download_count`-only updates; RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
     },
     get_own_profile: {
       targetTables: '`public.profiles`',
@@ -226,12 +226,12 @@ function extractDatabaseCatalog(rootDirPath) {
     invite_scholar_by_username: {
       targetTables: '`public.profiles`, `public.reader_circles`, `public.invite_rate_limit_events`',
       description:
-        'Append-only rate-limited (`10` attempts / `15` min & `3` per target via `public.invite_rate_limit_events` unified `uid:<uuid>` throttle keys + `pg_advisory_xact_lock`, unaffected by `reader_circles` `DELETE`) Reader Circle invitation RPC using index-aligned `lower(trim(p.username))` lookup on `unique_profile_username_lower` and returning `NULL` `display_name` on all unaccepted invites to eliminate `is_public` oracles (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
+        'Append-only rate-limited (`10` attempts / `15` min & `3` per target, `24h` post-decline cooldown via `public.invite_rate_limit_events` with `7-day` opportunistic pruning + unified `uid:<uuid>` throttle keys + `pg_advisory_xact_lock`, unaffected by `reader_circles` `DELETE`) Reader Circle invitation RPC using index-aligned `lower(trim(p.username))` lookup on `unique_profile_username_lower`, masking unconnected private profiles identically to `\'not_found\'`, and returning `NULL` `display_name` on all unaccepted invites (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
     },
     enforce_invite_rate_limit: {
-      targetTables: '`public.reader_circles`, `public.invite_rate_limit_events`',
+      targetTables: '`public.reader_circles`, `public.symposium_sessions`, `public.invite_rate_limit_events`',
       description:
-        'Enforces the same append-only `10/15m` & `3/15m` per-target invitation throttle on direct `BEFORE INSERT ON public.reader_circles` writes (skipping double-counts when invoked via `invite_scholar_by_username()`; `SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
+        'Enforces append-only `10/15m` global, `3/15m` per-target, and `24h` post-decline cooldown throttles (`7-day` pruning) on direct `BEFORE INSERT` writes to both `public.reader_circles` (skipping double-counts when invoked via `invite_scholar_by_username()`) and `public.symposium_sessions` (`sym:<book_id>:<fellow_id>` keys; `SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
     },
     enforce_profile_immutability: {
       targetTables: '`public.profiles`',
@@ -241,12 +241,12 @@ function extractDatabaseCatalog(rootDirPath) {
     enforce_fellowship_update_guard: {
       targetTables: '`public.reader_circles`, `public.symposium_sessions`',
       description:
-        'Locks immutable relational keys, enforces monotonic state machines (blocking `accepted -> pending` downgrades on `reader_circles`, `active`/`completed` downgrades on `symposium_sessions`, and premature `active -> completed` jumps before both `host_progress` and `fellow_progress` reach `100`), blocks host self-acceptance or premature fellow completion skips, protects opposing-participant reading progress, and locks shared `book_title` (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
+        'Locks immutable relational keys, enforces monotonic state machines (blocking `accepted -> pending` downgrades on `reader_circles`, `active`/`completed` downgrades on `symposium_sessions`, and premature `active -> completed` jumps before both `host_progress` and `fellow_progress` reach `100`), automatically promotes `active -> completed` server-side when both participants reach `100`, blocks host self-acceptance or premature fellow completion skips, protects opposing-participant reading progress, and locks shared `book_title` (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
     },
     cascade_delete_symposium_on_circle_removal: {
-      targetTables: '`public.reader_circles` -> `public.symposium_sessions`',
+      targetTables: '`public.reader_circles` -> `public.symposium_sessions`, `public.invite_rate_limit_events`',
       description:
-        'Atomically deletes all shared `public.symposium_sessions` rows between a removed `public.reader_circles` pair on `AFTER DELETE` so marginalia RLS visibility is revoked server-side (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
+        'Atomically deletes all shared `public.symposium_sessions` rows between a removed `public.reader_circles` pair on `AFTER DELETE` and records `24h` post-decline cooldown markers (`decline:uid:<id>` / `decline:sym:<book_id>:<id>`) in `public.invite_rate_limit_events` on recipient/fellow pending rejections across `reader_circles` and `symposium_sessions` (skipped during `delete_current_user()` account erasure; `SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
     },
     get_active_sessions: {
       targetTables: '`auth.sessions` (read-only)',
@@ -271,7 +271,7 @@ function extractDatabaseCatalog(rootDirPath) {
     query_books_by_facet: {
       targetTables: '`public.books`, `public.catalog_taxonomies` (read-only)',
       description:
-        'Read-only adaptive B-Tree/GIN catalog facet RPC eliminating `SQLSTATE 57014` statement timeouts on both rare languages/small bookshelves and massive categories (`>= 3,000` rows in `public.catalog_taxonomies`, e.g. `Category: Novels` `23,919` rows): routes high-cardinality shallow-offset (`p_offset < 500`, no narrow language/era/format filter) queries onto native `idx_books_readable_download_count` / `idx_books_readable_id` `ORDER BY` returning pre-aggregated `book_count` when `p_include_total = true` (avoiding full-heap `COUNT(*) OVER()` scans), and otherwise forces `idx_books_bookshelves` / `idx_books_languages` `Bitmap Index Scan` via `+ 0` sort-barrier expressions (clamped `p_limit` `1..101`, `p_offset` `0..48000`, 1D arrays `[1:5]`, transparent `PGRST202` fallback; `STABLE SECURITY INVOKER`, `SET search_path = \'\'`, `REVOKE EXECUTE FROM PUBLIC`, granted to `anon, authenticated`).',
+        'Read-only adaptive B-Tree/GIN catalog facet RPC eliminating `SQLSTATE 57014` statement timeouts on both rare languages/small bookshelves and massive categories (`MAX(us_book_count) >= 3,000` rows in `public.catalog_taxonomies`, e.g. `Category: Novels` `23,919` rows): routes high-cardinality shallow-offset (`p_offset < 500`, no narrow language/era/format filter) queries onto native `idx_books_readable_download_count` / `idx_books_readable_id` `ORDER BY`, returning exact `us_book_count` for single-shelf unfiltered US queries and calibrating multi-shelf union/jurisdiction/language `total_count` via a bounded `LIMIT 600` sample over `idx_books_readable_download_count` (avoiding full-heap `COUNT(*) OVER()` scans), and otherwise forces `idx_books_bookshelves` / `idx_books_languages` `Bitmap Index Scan` via `+ 0` sort-barrier expressions (clamped `p_limit` `1..101`, `p_offset` `0..48000`, 1D arrays `[1:5]`, transparent `PGRST202` fallback; `STABLE SECURITY INVOKER`, `SET search_path = \'\'`, `REVOKE EXECUTE FROM PUBLIC`, granted to `anon, authenticated`).',
     },
   };
 
@@ -410,8 +410,6 @@ function extractNodeEcosystemCatalog(rootDirPath, totalSuites = 456) {
   };
 
   const overridePurposeMap = {
-    'minimatch@^10.0.0':
-      'Supply-chain override upgrading transitive minimatch 10.x in @typescript-eslint/typescript-estree to ^11.0.10 to remediate GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4.',
     'minimatch@^11.0.0':
       'Supply-chain override upgrading transitive minimatch 11.x in eslint and @typescript-eslint/typescript-estree to ^11.0.10 to remediate GHSA-cf2h-pxjq-68xw (Dependabot #10).',
     'semver@^6.0.0':
@@ -838,7 +836,7 @@ function extractWorkspaceConfigAndGovernanceCatalog(rootDirPath, suiteCounts = {
       file: 'next.config.ts',
       layer: 'Next.js 16 Build, Rewrites & OWASP Headers',
       responsibility:
-        'Configures Next.js 16 App Router (`poweredByHeader: false`, `experimental.globalNotFound: true`), tightened image remote patterns (`remotePatterns: []` — zero external PG hosts), strict zero-`\'unsafe-inline\'` fallback `script-src` CSP on `/(.*)` (`worker-src \'self\' blob:`, `style-src \'self\' \'unsafe-inline\'`, `font-src \'self\' data:`, `img-src \'self\' data: blob:` paired with per-request `\'nonce-...\' \'strict-dynamic\'` document CSP in `src/proxy.ts`), path-scoped `publicIsrCspHeader` (`script-src \'self\' \'unsafe-inline\'`, zero prod `\'unsafe-eval\'`) strictly across the 6 zero-auth `(public)` ISR discovery hub prefixes, clean path Edge rewrites (`/catalog`, `/bookshelf`, `/notebook`, `/bookmarks`, plus legacy `/favorites` alias opening Bookshelf\'s virtual `Favorites` shelf -> `/`), `/auth/verify` (`Cache-Control: no-store, max-age=0`, `Referrer-Policy: no-referrer`), static `/og/site.png` Edge headers (`CORP: cross-origin`, `max-age=86400, s-maxage=604800, swr=86400`), and all 7 mandatory OWASP HTTP security headers (`Content-Security-Policy` with `object-src \'none\'`, `frame-ancestors \'none\'`, and production `unsafe-eval` stripping, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, plus `X-DNS-Prefetch-Control: on`).',
+        'Configures Next.js 16 App Router (`poweredByHeader: false`, `experimental.globalNotFound: true`), tightened image remote patterns (`remotePatterns: []` — zero external PG hosts), strict zero-`\'unsafe-inline\'` fallback `script-src` CSP on `/(.*)` (`worker-src \'self\' blob:`, `style-src \'self\' \'unsafe-inline\'`, `font-src \'self\' data:`, `img-src \'self\' data: blob:` paired with per-request `\'nonce-...\' \'strict-dynamic\'` document CSP in `src/proxy.ts`), path-scoped `publicIsrCspHeader` (`script-src \'self\' \'unsafe-inline\'`, zero prod `\'unsafe-eval\'`, production `upgrade-insecure-requests`) strictly across the 9 zero-auth `(public)` static/ISR prefixes (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, `/privacy`, `/terms`, `/copyright`), clean path Edge rewrites (`/catalog`, `/bookshelf`, `/notebook`, `/bookmarks`, plus legacy `/favorites` alias opening Bookshelf\'s virtual `Favorites` shelf -> `/`), `/auth/verify` (`Cache-Control: no-store, max-age=0`, `Referrer-Policy: origin`), static `/og/site.png` Edge headers (`CORP: cross-origin`, `max-age=86400, s-maxage=604800, swr=86400`), and all 7 mandatory OWASP HTTP security headers (`Content-Security-Policy` with `object-src \'none\'`, `frame-ancestors \'none\'`, and production `unsafe-eval` stripping, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, plus `X-DNS-Prefetch-Control: on`).',
     },
     {
       name: 'vercel.json',
@@ -886,7 +884,7 @@ function extractWorkspaceConfigAndGovernanceCatalog(rootDirPath, suiteCounts = {
       file: 'knip.json',
       layer: 'Dead Code & Orphan Dependency Auditor',
       responsibility:
-        'Configures Knip 6 project globs (`src/**/*.{ts,tsx,css}`), ignored dependency hints (`sharp`), and script rules to guarantee zero unused files, zero dead exports, and zero orphan dependencies in Pass 6.',
+        'Configures Knip 6 project globs (`src/**/*.{ts,tsx,css}`), ignored dependency hints (`sharp` for `scripts/generate-pwa-icons.js`), and script rules to guarantee zero unused files, zero dead exports, and zero orphan dependencies in Pass 6.',
     },
     {
       name: 'vitest.config.mts',
@@ -898,9 +896,16 @@ function extractWorkspaceConfigAndGovernanceCatalog(rootDirPath, suiteCounts = {
     {
       name: '.husky/pre-commit',
       file: '.husky/pre-commit',
-      layer: 'Git Pre-Commit Quality & Approval Gate',
+      layer: 'Git Pre-Commit Fast Security & Quality Gate',
       responsibility:
-        'Executes `node scripts/approval-gate.js` and `node scripts/verify-build.js` under strict shell-bypass checks (`validatePreCommitHookContent`), then stages all synchronized release/doc/governance outputs prior to commit creation.',
+        'Executes fail-fast (`set -e`) `approval-gate.js`, `verify-build.js --security-only` (with advisory Gate 7 changelog check), `npm run typecheck`, and `npm run lint` under strict shell-bypass checks (`validatePreCommitHookContent`) without auto-staging partial diffs.',
+    },
+    {
+      name: '.husky/pre-push',
+      file: '.husky/pre-push',
+      layer: 'Git Pre-Push Full 7-Gateway Gate',
+      responsibility:
+        'Executes fail-fast (`set -e`) `approval-gate.js` and full 7-Gateway `verify-build.js` (without `--security-only`/`--fast`) under strict shell-bypass checks (`validatePrePushHookContent`) prior to remote push.',
     },
     {
       name: 'AGENTS.md & .agents/AGENTS.md',
@@ -999,7 +1004,7 @@ function extractRepositoryTopologyAndDocsCatalog(rootDirPath, counts = {}) {
     { path: 'src/types/', role: `${counts.typeCount || 4} canonical TypeScript type contract modules (\`book.types.ts\`, \`database.types.ts\`, \`catalog.types.ts\`, \`accolades.types.ts\`) defining zero-any domain and PostgreSQL row schemas.` },
     { path: 'src/workers/', role: 'Dedicated off-thread Web Worker (`gutenberg.worker.ts`) executing Gutenberg plain-text segmentation and virtual page layout calculations.' },
     { path: 'src/mocks/ & src/test/', role: 'Hermetic MSW v3 Node interception server (`server.ts`, `handlers.ts`, `handlers.test.ts`, fail-closed `handleUnhandledMswFrame` / `assertUnhandledMswFrameAllowed` / `handleUnhandledMswRequest`), dual-environment test bootstraps (`setup.ts` for JSDOM, `setup-node.ts` for pure-Node), and zero-`any` typed fixture factories (`factories.ts`).' },
-    { path: 'public/', role: `Progressive Web App Service Worker (\`public/sw.js\` \`${counts.swVersionLabel || 'v10'}\`), static OpenGraph card (\`public/og/site.png\`), and multi-resolution soaring open book brand emblem icons (\`favicon.ico\`, \`icon.svg\`, \`public/icons/*.png\`).` },
+    { path: 'public/', role: `Progressive Web App Service Worker (\`public/sw.js\` \`${counts.swVersionLabel || 'v11'}\`), static OpenGraph card (\`public/og/site.png\`), and multi-resolution soaring open book brand emblem icons (\`favicon.ico\`, \`icon.svg\`, \`public/icons/*.png\`).` },
     { path: 'supabase/', role: `Idempotent PostgreSQL schema (\`schema.sql\`) with ${counts.dbTableCount || 16} tables, ${counts.dbPolicyCount || 48} RLS policies, ${counts.dbFunctionCount || 19} functions/guards, and ${counts.dbIndexCount || 24} explicit indexes, plus offline SQL seeds (\`seed_books.sql\`, \`seed_translations.sql\`).` },
     { path: 'scripts/', role: `${counts.nodeScriptCount || 29} Node.js CLI automation, Babel AST documentation compilation, stateless SAST & custom ESLint security rules, 7-Gateway verification, Cloudflare R2 / Project Gutenberg \`rsync\` sync, Wikidata FRBR translation clustering, and featured quotes extraction modules, plus offline authority caches & archived release data (\`scripts/data/\`) and co-located CLI test suites — see the AST-compiled CLI Scripts Catalog below.` },
     { path: 'docs/', role: `Living architectural hub (\`ARCHITECTURE.md\`) + 7 modular subsystem docs in \`docs/architecture/\`, ${adrCount} Architecture Decision Records (\`DECISIONS.md\` Hub Index: ${decisionsCorpus.activeAdrs.length} active across ${decisionsCorpus.subDocs.length} slices in \`docs/decisions/\` + ${decisionsCorpus.archivedAdrs.length} archived in \`docs/decisions/archive/\`), AST-compiled parser & behavioral contract specifications (\`GUTENBERG_PARSER.md\`, \`SYSTEM_CONTRACTS.md\` + 6 slices in \`docs/contracts/\`), 1-page subsystem routing index (\`CODEBASE_MAP.md\`), CI/CD runbook (\`PIPELINE_GUIDE.md\`), GitHub Actions operator runbook (\`GITHUB_ACTIONS.md\`), infrastructure tiers & platform guardrails guide (\`INFRASTRUCTURE.md\`), and live 7-Gateway quality telemetry (\`QUALITY_AUDIT_REPORT.md\`, \`quality-audit-results.json\`).` },
@@ -1124,8 +1129,6 @@ function generateMarkdown() {
   }
 
 
-  const storeDescriptions = {};
-
   const signalMetaMap = {
     'CustomEvent:bookarium:offline-updated': {
       payload: '`CustomEvent<void>`',
@@ -1147,57 +1150,16 @@ function generateMarkdown() {
       effect:
         'Synchronizes `Copied!` inline indicators and floating `CursorTooltip` feedback (`1,800ms`) across concurrent `[data-copy-book-id]` surfaces.',
     },
+    'CustomEvent:bookarium:storage-quota-exceeded': {
+      payload: '`CustomEvent<{ key: string }>`',
+      effect:
+        'Emitted (throttled `60s`) by `safeLocalStorage.setItem` after emergency transient cache compaction fails to free quota; surfaces a dismissible `role="alert"` warning notice in `src/app/providers.tsx`.',
+    },
     'BroadcastChannel:bookarium-sessions-sync': {
       payload: '`{ type: "sessions-changed", userId, senderId }`',
       effect:
         'Synchronizes the Active Device Sessions list across open same-origin sibling tabs (filtering own `senderId` echoes) immediately after single-device revocation or Sign Out Other Devices.',
     },
-  };
-
-  const pageDescriptions = {
-    'src/app/(public)/error.tsx': 'Route-level React Error Boundary for `(public)` ISR discovery hubs providing `rounded-3xl` recovery UI and catalog link.',
-    'src/app/(public)/not-found.tsx': 'Editorial `rounded-3xl` 404 Not Found boundary for `(public)` discovery hubs linking back to `/genres` and `/`.',
-    'src/app/(app)/loading.tsx': 'In-content App Router streaming loading boundary rendering the vector Bookarium crest with a 150ms delayed fade-in beneath the persistent `<AppShellChromeProvider />` (`<Navbar />`).',
-    'src/app/globals.css': GLOBALS_CSS_DESCRIPTION,
-    'src/app/(app)/error.tsx': 'Route-level React Error Boundary providing graceful `rounded-3xl` recovery UI, alert `AmbientSanctuaryGlow` wash, and diagnostic fallback.',
-    'src/app/global-error.tsx': 'Root document-level React Error Boundary catching fatal top-level layout exceptions inside a `rounded-3xl` sanctuary card.',
-    'src/app/(app)/not-found.tsx': 'Editorial `rounded-3xl` 404 Not Found boundary with warm `AmbientSanctuaryGlow` illumination and direct navigation back to the public domain catalog.',
-    'src/app/(app)/read/[id]/page.tsx': 'Async Server Component validating bounded positive numeric book IDs via `parseStrictReaderBookId`, returning true HTTP `404` (`notFound()`) on invalid IDs or confirmed-missing Supabase records via layered `React.cache` `resolveReaderRequestBook`, resolving normalized `subjects`, `openingHook`, `primaryGenreHub` (`resolvePrimaryGenreHubForBook`), verified `primaryAuthorHub` & `collectionLinks`, `ssrTranslations` (filtered synchronously per `requestCountry` from sibling `bookarium-translation-index-v1` + `bookarium-reader-translation-books-v1` lookups alongside `bookarium-reader-book-v4`), and non-transition indexable `relatedBooks` (`fetchRelatedBooksForReader`), and hydrating interactive reading + collapsible SSR `"About This Edition"` links via `<BookReaderClient />`.',
-    'src/app/(app)/account/layout.tsx': 'Server layout defining canonical metadata and robots noindex directives for the Scholar Account Hub.',
-    'src/app/(app)/account/page.tsx': '4-tab Scholar Profile-first Account Hub registered with persistent `<AppShellChromeProvider />` (`useRegisterAppShellChrome`), featuring layout-matched `<AccountWorkspaceSkeleton />` placeholders during Suspense & auth hydration, a `PublicProfileView`-styled identity & streak hero (`AccountIdentityCard` with `<TurnstileChallengePanel />`), decomposed `AccountPublicProfileSection` (`<AccountScholarBioField />` + `<AccountSanctuaryVisibilityPanel />` with two `md:grid-cols-2` identity pairs, `400`-char `SCHOLAR_BIO_MAX_LENGTH`, lazy-loaded `HighlightBioPickerModal`, and footer-only controls), `<ConnectedAccountPreferencesSection />` (simultaneous 19-key Typography + Read-Aloud Preferences + `<AccountLibraryDefaultsSubPanel />` + shared `<OfflineStorageLimitCard />`), conditional Invitations (surfacing combined incoming & outgoing sent requests via `totalPendingCount` with reactive `Navbar` quick links) & stacked single-column Symposium/Circle cards, unified `rounded-3xl` Habits & Accolades, `<ConnectedAccountSecuritySection />` (wrapping `<AccountSecuritySection />` with `<AccountPasswordFormCard />`, `<AccountConnectedAccountsCard />`, `<AccountActiveSessionsCard />`, & `<AccountDeleteModal />`), unified `EditorialUnderlineTabs` (`recessed-capsule`) fixed `grid-cols-4` zero-shift `translate3d` gliding-capsule (`mobileLabel` / `md:inline`, `data-no-swipe`) tab bar, `useViewSwipeTransition` + `useMobileViewSwipe` (`useTouchDevice()`-gated) horizontal navigation (`overflow-x-clip`), legacy `?tab=symposiums` smooth scrolling, `<AccountGuestWorkspace />` unified online (`guest-online-workspace`) + offline (`guest-offline-workspace`) guest preferences & habits workspace with `ConfirmActionModal` local wipe controls (no duplicate quota cards), and `AccountBottomDock`.',
-    'src/app/(app)/privacy/layout.tsx': 'Server layout defining `SITE_CONFIG.SITE_URL` canonical SEO, OpenGraph, and `/og/site.png` `summary_large_image` Twitter metadata for the Privacy Architecture manifesto.',
-    'src/app/(app)/terms/layout.tsx': 'Server layout defining `SITE_CONFIG.SITE_URL` canonical SEO, OpenGraph, and `/og/site.png` `summary_large_image` Twitter metadata for Terms of Service.',
-    'src/app/(app)/copyright/layout.tsx': 'Server layout defining canonical SEO, OpenGraph, and `/og/site.png` `summary_large_image` Twitter metadata for Copyright & Public Domain Governance.',
-    'src/app/(app)/auth/confirm-deletion/layout.tsx': 'Server layout enforcing `robots: { index: false, follow: false }` metadata on the account deletion confirmation route.',
-    'src/app/(app)/auth/verify/layout.tsx': 'Server layout enforcing `robots: { index: false, follow: false }` metadata on the Login-CSRF-safe email verification interstitial (paired with `next.config.ts` `Cache-Control: no-store, max-age=0` & `Referrer-Policy: no-referrer`).',
-    'src/app/(app)/compendium/layout.tsx': 'Server layout defining canonical `/compendium` SEO, OpenGraph, and `/og/site.png` `summary_large_image` Twitter metadata for the Literary Compendium Reference Atlas.',
-    'src/app/manifest.ts': 'Progressive Web App (PWA) Web App Manifest configuring standalone display, theme colors, and multi-resolution icons.',
-  };
-
-  const hookRoles = {
-    useReaderSpeech: 'Browser-native Web Speech synthesis (`speechSynthesis`) synchronized with `BookReaderClient.tsx` (`formatReaderDisplayContent` / active `richPagination` prose alignment), keeping live sentence/callback/page-text refs commit-synchronized via `useLayoutEffect` (`prevTextRef` page/text-change reconciliation, defensive `prevTextRef.current = textRef.current` in `play()`, synchronous `isPausedRef`/`isPlayingRef` updates inside `resume()`, async `defaultRate` override guard, memoized return object, and `useLayoutEffect` viewport metrics registration in `ReaderSurface.tsx`) while deduplicating unchanged `populateVoices` updates across fallback polling timers and exposing memoized `sentenceSpans` (`segmentTextIntoSentenceSpans`), `currentSentenceSpan`, and `currentSentenceOffsetRatio` for synchronous `speakSentence` + `utterance.onstart` canonical highlight tracking across line wraps, personal/fellow annotations, and EPUB ASTs (retained while paused), safe-band viewport auto-scrolling, and bookmark/scroll-aware start resolution (`resolveSpeechStartSentenceIndex` + remote `"Bookmark p. X"` jump CTA) with auto-page advance.',
-    useReaderDrawers: 'Mutual exclusivity coordination for in-reader tool drawers and modals.',
-    useCatalogFilters: 'Hydration-safe catalog filter & pagination URL state binding (`parseFiltersFromUrl`), `!prevHasMounted && hasMounted` SSR-to-mobile page preservation, persisted cloud-synced `catalogViewMode`/`catalogPageSize` defaults (`usePreferencesStore`), default Recently Added (descending) sort, atomic filter staging (including `bookshelf` category/reading-list filters), pure `#ID` (`parseBookIdSearchQuery`) routing onto `queryParams.ids`, multi-era bounding calculation, and multi-filter query synchronization.',
-    useScrollDirection: 'Stepped directional scroll detection with hero dock tracking (`isDocked`), 3-state navigation visibility (`isHeaderVisible`, `isToolbarVisible`), and user auto-hide preference persistence.',
-    useCursorTooltip: 'Adaptive cursor tooltip hook (`300ms` default delay, `0ms` action buttons, viewport boundary clamping) powering `CursorTooltip` and `GlobalTitleTooltip`.',
-    useMobileViewSwipe: 'Tactile touch gesture navigation hook enabling horizontal view swiping across primary views strictly on mobile and tactile tablets (`isSwipeEnabled = (isMobile || isTouchDevice) && !isAnyModalActive`; disabled on `> 1366px` non-tactile desktop PCs), with `isSwipeSuppressedTarget` permitting horizontal swipes over native `<select>` and unfocused `<input>`/`<textarea>` controls while protecting actively focused text inputs.',
-    useTouchDevice: 'SSR-safe tactile capability and viewport boundary detection (`(pointer: coarse)` or `maxTouchPoints > 0` within `<= 1366px`) gating horizontal view swiping on tablets and mobile while excluding `> 1366px` desktop viewports.',
-    useNotebookMetadataResolver: 'Multi-source volume metadata resolver (`resolveBookDetails`, `primeReaderForBook`, `isBookOffline`, `isOffline`, internal `missingMetadataBookIds`) healing missing titles, authors, and languages across Personal and Fellow Marginalia.',
-    useVisualViewportKeyboard: 'Mobile software virtual keyboard elevation hook leveraging the Visual Viewport API (`window.visualViewport`) to dynamically elevate floating inputs above tactile on-screen keyboards.',
-    useBookshelfCapacity: 'Hydration-safe physical shelf spine capacity hook (`useSyncExternalStore`) dynamically coupling Bookshelf page size (2 shelves x capacity) and row limits across mobile (6), tablet (10), laptop (14), and desktop (18).',
-    useAmbientDockScrollState: 'Shared scroll-idle dimming (`opacity-30`), top-threshold (`isAtTop`), and pointer wake (`onPointerEnter` / `onPointerLeave`) state machine for floating bottom capsule docks (`CatalogMobileBottomDock`, `CollectionBottomDock`, `CompendiumBottomDock`, `AccountBottomDock`).',
-    useMobileViewportCardFocus: `Shared single-column (\`< 1024px\`) viewport scroll focus band (\`focusBandRatio = ${runtimeSpec.hooks.mobileFocusBandRatio}\` + \`32px\` top/bottom edge overrides), outside-tap dismissal, and scalar \`reevaluateKey\` hook with clean ref syncing for \`BookmarkCard\` and \`NotebookQuoteCard\`.`,
-    usePersonalCollectionsController:
-      'Centralized unified Bookshelf controller (`FAVORITES_SHELF_ID` virtual shelf, conditional `DOWNLOADED_SHELF_ID`, `!is_default` drawer shelf deduplication, derived `categoryOptions`/`selectedCategory` subject/bookshelf chips, dynamic Shelf (`shelfCapacity * 2`) vs. Book Cards (`12`/`24`) pagination, unified sort options w/ `Popularity` & `Progress` `0%` Date Added fallback, lifted `DOWNLOADED_SHELF_ID` auto-fallback, non-regressive placeholder-title deduplication across `uniqueKnownFavoriteBooks`, contextual empty states, active-shelf Clear confirmation incl. `Clear Favorites`, and unified `activeCollectionView` bindings for `HomeClient.tsx`).',
-    useReaderAnnotationActions: 'Encapsulated Focus Reader text-selection popover state (`selectionPopover` tracking `activeAnnotation`, `fellowAnnotation`, and `isFellowOnly`), Save-gated interactive highlight selection boundary editing (`adjustingAnnotation`, `startAdjustingSelection`, `cancelAdjustingSelection`, `commitAdjustedSelection`), and highlight/note CRUD handlers (`src/components/reader/BookReaderClient.tsx`).',
-    useReaderExitBookmark: 'Encapsulated reader exit interception, cross-device `resolveReflowedChapterPage` bookmark-ahead reflow resolution (`hasBookmarkAhead`) + `formatReaderDisplayContent` quote extraction, layered drawer-first & `Escape` key dismissal, Page-3+ engagement gating, and line-1 bookmark placement with explicit `bookMetadata` persistence (`src/components/reader/BookReaderClient.tsx`).',
-    useHighlightAdjustSession: 'Live interactive highlight boundary cropping session hook (draft word/row/sentence/paragraph stepping, DOM endpoint rect synchronization, and `attachWindowDragListeners` handle dragging) extracted from `ReaderSurface.tsx`.',
-    useRowBookmarkController: 'Silk margin row-bookmark geometry, reflow-resilient phrase span syncing, `attachWindowDragListeners` drag tracking, viewport centering, and jump pulse animation controller extracted from `ReaderSurface.tsx`.',
-    useReaderTextSelection: 'Native mouse/touch text selection listener (`selectionchange` debounced), embedded `@fellow` badge stripping, and multi-line popover anchor resolver extracted from `ReaderSurface.tsx`.',
-    useReaderKeyboardShortcuts: 'Focus Reader keyboard shortcut coordinator handling `Ctrl/Cmd+F`/`/` in-book search toggles and `ArrowLeft`/`ArrowRight`/`PageUp`/`PageDown` pagination for `BookReaderClient.tsx`.',
-    useReaderSurfaceAnnotations: 'Monotonic Spoiler Shield filtering (`resolveSpoilerShieldBoundary` + `isFellowAnnotationVisibleUnderShield`) across active and adjacent curl sheets, one-shot `appliedUrlAnnotationIdRef` + `jumpToRef` URL annotation deep-linking dismissed cleanly on page turns (`dismissAnnotationTarget`), pinned bookmark reflow resolution, and unified jump handling for `BookReaderClient.tsx`.',
-    useCooldownTimer: 'Shared 1-second resend/action countdown timer hook (`secondsLeft`, `startCooldown`, `resetCooldown`) with automatic interval cleanup on completion or unmount (`AuthModal`, `useAccountSecurityActions`).',
-    useViewSwipeTransition: 'Shared horizontal `?dir=` query parameter reader, `history.replaceState` URL stripper, and bounded CSS slide-class animator (`animate-view-slide-left` / `animate-view-slide-right`) unifying view-swipe transitions across `HomeClient.tsx`, `CompendiumClient.tsx`, and `src/app/(app)/account/page.tsx`.',
   };
 
   const utilityDescriptions = {
@@ -1207,17 +1169,17 @@ function generateMarkdown() {
 
   const workflowResponsibilityMap = {
     'catalog-sync.yml':
-      `Unified weekly Sunday CI cron workflow (\`concurrency: gutenberg-catalog-sync\`, top-level \`permissions: contents: read\` + secret-free \`refs/heads/master\`-gated \`publish-cache\` job \`contents: write\`, \`workflow_dispatch\` inputs \`limit\`, \`update_existing\`, \`dry_run\`, Step-1 \`rsync_host\`, \`skip_r2\`, \`r2_limit\`, \`sync_txt\`, \`sync_epub\`, \`sync_html\`, \`auto_fallback_rich_format\`) restoring \`gutenberg-catalog-cache.json.gz\` + \`.sha256\` sidecar from the permanent \`catalog-cache\` GitHub Release via explicit \`GH_REPO\`/\`--repo\` binding, acquiring \`rdf-files.tar.bz2\` (extracting \`download_count\`, RDF \`<pgterms:file>\` \`pg_formats\`, & \`<dcterms:rights>\` copyright flags inside bounded \`6 GiB\`/\`2 MiB\` streaming limits) and \`pg_catalog.csv.gz\` via official \`https://www.gutenberg.org/cache/epub/feeds/\` HTTPS primary (\`--feed-source=auto|https|rsync\`, default \`auto\`) with automatic \`rsync\` failover (\`::gutenberg-epub/feeds/\` across \`ftp.ibiblio.org\` ↔ \`aleph.gutenberg.org\` via \`scripts/lib/gutenberg-rsync.js\` with \`auto\` \`--list-only\` freshness probing, live \`--progress\` telemetry, and \`< 64 KB/s\` sustained throttle failover after \`${Math.round(runtimeSpec.cli.feedThrottleWarmupMs / 1000)}s\` warmup) into \`public.books\` via 100% in-RAM \`.sha256\`-verified diffing (\`filterChangedOrNewBooks\`, \`reconcileBatchWithoutRdfRights\` & \`reconcileWithdrawnCatalogBooks\` preserving \`quotes\` & copyright flags, appending \`## 📚 Gutenberg Catalog Sync Integrity Summary\` with Catalog Format Breakdown), executing fault-isolated (\`continue-on-error: true\`) bounded R2 delta sync (\`scripts/sync-r2-assets.js --source=rsync --rsync-host=auto --max-minutes=25 --purge-tags-file=r2-purge-tags.txt --format-report-out=r2-format-report.json\` with \`--rsync-host=auto\` \`--list-only\` freshness ranking, \`pg_formats\`-gated \`.txt\` planning, Pass 3 \`RICH_FALLBACK_BATCH_SIZE = ${runtimeSpec.cli.r2RichFallbackBatchSize}\` sub-batching with \`--progress\` heartbeats & per-book stdout logs, and \`Readable Catalog\` / \`Catalog Metadata Cache\` telemetry, skipping \`exit 0\` only when all 4 \`R2_*\` secrets are unset), reconciling \`r2-format-report.json\` via \`--reconcile-formats --require-checksum\` guarded by \`STEP_RECONCILE_OUTCOME\` + \`refs/heads/master\` ahead of secret-free \`publish-cache\` (\`--clobber\`), running \`ingest-translations.js\` (appending \`## 🌐 Relational Translations Sync — Run Report\`) and R2-only \`sync-featured-quotes.js --source=r2 --diff-file=quote-diff.json\` (skipping cleanly when all 4 \`R2_*\` secrets are unset), invalidating Vercel Edge \`catalog,quotes,translations\` + any conditional R2 tags via \`if: always() && !cancelled()\`, and verifying downstream step outcomes.`,
+      `Unified weekly Sunday CI cron workflow (\`concurrency: gutenberg-catalog-sync\`, \`timeout-minutes: 90\`, top-level \`permissions: contents: read\` + secret-free \`refs/heads/master\`-gated \`publish-cache\` job \`contents: write\`, \`workflow_dispatch\` inputs \`limit\`, \`update_existing\`, \`dry_run\`, Step-1 \`rsync_host\`, \`skip_r2\`, \`r2_limit\`, \`sync_txt\`, \`sync_epub\`, \`sync_html\`, \`auto_fallback_rich_format\`) restoring \`gutenberg-catalog-cache.json.gz\` + \`.sha256\` sidecar from the permanent \`catalog-cache\` GitHub Release via explicit \`GH_REPO\`/\`--repo\` binding, acquiring \`rdf-files.tar.bz2\` (extracting \`download_count\`, RDF \`<pgterms:file>\` \`pg_formats\`, & \`<dcterms:rights>\` copyright flags inside bounded \`6 GiB\`/\`2 MiB\` streaming limits) and \`pg_catalog.csv.gz\` via official \`https://www.gutenberg.org/cache/epub/feeds/\` HTTPS primary (\`--feed-source=auto|https|rsync\`, default \`auto\`) with automatic \`rsync\` failover (\`::gutenberg-epub/feeds/\` across \`ftp.ibiblio.org\` ↔ \`aleph.gutenberg.org\` via \`scripts/lib/gutenberg-rsync.js\` with \`auto\` \`--list-only\` freshness probing, live \`--progress\` telemetry, and \`< 64 KB/s\` sustained throttle failover after \`${Math.round(runtimeSpec.cli.feedThrottleWarmupMs / 1000)}s\` warmup) into \`public.books\` via 100% in-RAM \`.sha256\`-verified diffing (\`filterChangedOrNewBooks\`, \`reconcileBatchWithoutRdfRights\` & \`reconcileWithdrawnCatalogBooks\` preserving \`quotes\` & copyright flags, appending \`## 📚 Gutenberg Catalog Sync Integrity Summary\` with Catalog Format Breakdown), executing fault-isolated (\`continue-on-error: true\`) bounded R2 delta sync (\`scripts/sync-r2-assets.js --source=rsync --rsync-host=auto --max-minutes=25 --purge-tags-file=r2-purge-tags.txt --format-report-out=r2-format-report.json\` with \`--rsync-host=auto\` \`--list-only\` freshness ranking, \`pg_formats\`-gated \`.txt\` planning, Pass 3 \`RICH_FALLBACK_BATCH_SIZE = ${runtimeSpec.cli.r2RichFallbackBatchSize}\` sub-batching with \`--progress\` heartbeats & per-book stdout logs, and \`Readable Catalog\` / \`Catalog Metadata Cache\` telemetry, skipping \`exit 0\` only when all 4 \`R2_*\` secrets are unset), reconciling \`r2-format-report.json\` via \`--reconcile-formats --require-checksum\` guarded by \`STEP_RECONCILE_OUTCOME\` + \`refs/heads/master\` ahead of secret-free \`publish-cache\` (\`--clobber\`), running \`ingest-translations.js\` (appending \`## 🌐 Relational Translations Sync — Run Report\`) and R2-only \`sync-featured-quotes.js --source=r2 --diff-file=quote-diff.json\` (skipping cleanly when all 4 \`R2_*\` secrets are unset), decoupling SWR invalidation from legal \`--hard-delete\` purging across \`catalog,quotes,translations\` + conditional R2 tags via \`if: always() && !cancelled()\`, verifying downstream step outcomes, and emitting a \`::error::\` scheduled Sunday failure banner under \`contents: read\`.`,
     'r2-sync.yml':
-      'On-Demand (`workflow_dispatch`, `concurrency: r2-asset-sync`, `timeout-minutes: 90`) manual bulk backfill & ID repair workflow selecting `catalog_source` (`auto`, `snapshot`, `supabase` restoring `gutenberg-catalog-cache.json.gz` + `.sha256` or querying PK-ordered Supabase `public.books`) and `rsync_host` (`auto` / `ibiblio` = `ftp.ibiblio.org` -> `aleph.gutenberg.org`; `aleph` = `aleph.gutenberg.org` -> `ftp.ibiblio.org`), skipping `exit 0` only when all 4 `R2_*` secrets are unset, executing `scripts/sync-r2-assets.js` on Linux via preflight `--rsync-host=auto` `--list-only` freshness ranking, `pg_formats`-gated `.txt` planning, `RICH_FALLBACK_BATCH_SIZE = 25` Pass 3 sub-batching, multi-host retry-hardened `rsync` `--files-from` + `DEFAULT_R2_PUT_CONCURRENCY = 8` (`limit`, `ids`, `source=rsync|auto` in GitHub UI with local `wsl-rsync` CLI option on Windows, `rsync_host`, `sync_txt`, `sync_epub`, `sync_html`, `auto_fallback_rich_format`, `sync_covers`, `force`, `recheck_missing`, `prune_withdrawn`, `max_minutes=75`, `dry_run`, `--purge-tags-file=r2-purge-tags.txt`, Pass 3 `.epub`/`.html.zip` fallback gated independently on `unrecoverableTexts` + `pg_formats` with `clearBookTextCooldowns()`, zero HTTPS mirror scraping), conditionally purging `covers`/`book-content` Edge tags on deletions or `--force` overwrites, and logging `Bucket Coverage`, `Readable Catalog`, `Catalog Metadata Cache`, `rsync Host Order / Used`, live `--progress` / per-book rich stdout status, & bounded `Changed Volumes` tables to `$GITHUB_STEP_SUMMARY`.',
+      'On-Demand (`workflow_dispatch`, `concurrency: r2-asset-sync`, `timeout-minutes: 90`) manual bulk backfill & ID repair workflow selecting `catalog_source` (`auto`, `snapshot`, `supabase` restoring `gutenberg-catalog-cache.json.gz` + `.sha256` or querying PK-ordered Supabase `public.books`) and `rsync_host` (`auto` / `ibiblio` = `ftp.ibiblio.org` -> `aleph.gutenberg.org`; `aleph` = `aleph.gutenberg.org` -> `ftp.ibiblio.org`), skipping `exit 0` only when all 4 `R2_*` secrets are unset, executing `scripts/sync-r2-assets.js` on Linux via preflight `--rsync-host=auto` `--list-only` freshness ranking, `pg_formats`-gated `.txt` planning, `RICH_FALLBACK_BATCH_SIZE = 25` Pass 3 sub-batching, multi-host retry-hardened `rsync` `--files-from` + `DEFAULT_R2_PUT_CONCURRENCY = 8` (`limit`, `ids`, `source=rsync|auto` in GitHub UI with local `wsl-rsync` CLI option on Windows, `rsync_host`, `sync_txt`, `sync_epub`, `sync_html`, `auto_fallback_rich_format`, `sync_covers`, `force`, `recheck_missing`, `prune_withdrawn`, `max_minutes=75`, `dry_run`, `--purge-tags-file=r2-purge-tags.txt`, `--format-report-out=r2-format-report.json` emitting a read-only operator reconciliation `::notice::` when rich formats change, Pass 3 `.epub`/`.html.zip` fallback gated independently on `unrecoverableTexts` + `pg_formats` with `clearBookTextCooldowns()`, zero HTTPS mirror scraping), conditionally purging `covers`/`book-content`/`book-og` Edge tags on deletions or `--force` overwrites, and logging `Bucket Coverage`, `Readable Catalog`, `Catalog Metadata Cache`, `rsync Host Order / Used`, live `--progress` / per-book rich stdout status, & bounded `Changed Volumes` tables to `$GITHUB_STEP_SUMMARY`.',
     'r2-content-scan.yml':
       'Manual-only (`workflow_dispatch`, zero `npm ci`, `concurrency: r2-content-scan`, `permissions: contents: read`, `timeout-minutes: 60`) read-only R2 content audit skipping cleanly (`exit 0`) when all 4 `R2_*` secrets are unset and executing `scripts/scan-r2-content.js` across `books/<id>.txt.gz` objects for configurable terms (`asiafilm` default, `prefix`, `ids`, `concurrency`, `limit`, `max_matches`, `max_minutes`, `case_sensitive`, `fail_on_match`, `dry_run`).',
     'translations-sync.yml':
-      'On-demand (`workflow_dispatch`) GitHub Actions workflow (`concurrency: gutenberg-translations-sync`) clustering upstream Wikidata `P2034`/`P407` editions and syncing to `public.book_translations` (`book_translations_pkey`, `idx_book_translations_book_id`), followed by Vercel Edge `translations` cache tag invalidation via `scripts/purge-vercel-cache.js` when `dry_run != \'true\'` (scheduled Sunday execution is unified inside `catalog-sync.yml`).',
+      'On-demand (`workflow_dispatch`) GitHub Actions workflow (`concurrency: gutenberg-translations-sync`) clustering upstream Wikidata `P2034`/`P629`/`P407` FRBR editions with catalog-authoritative languages/`is_original` and syncing to `public.book_translations` (`book_translations_pkey`, `idx_book_translations_book_id`), followed by Vercel Edge `translations` cache tag invalidation via `scripts/purge-vercel-cache.js` when `dry_run != \'true\'` (scheduled Sunday execution is unified inside `catalog-sync.yml`).',
     'quotes-sync.yml':
       'On-demand (`workflow_dispatch`) GitHub Actions workflow (`concurrency: featured-quotes-sync`, `cancel-in-progress: false`, `timeout-minutes: 30`) populating `10–16` multi-quote spreads per book across the Two-Tier Bounded Quote Pool (`500 Popular + 64 Recent`) or specific `--ids` strictly from private Cloudflare R2 (`--source=r2` over AWS SigV4 HTTPS at `0s` external mirror delay with non-sentinel `r2-miss` skipping, failing fast if `R2_*` secrets are missing), applying full partial-index Option-A out-of-window pruning (`--max-prune`, default `2000`), and invalidating Vercel Edge `quotes` cache tags via `scripts/purge-vercel-cache.js` when `dry_run != \'true\'` (scheduled Sunday execution is unified inside `catalog-sync.yml` via `quote-diff.json`).',
     'cache-purge.yml':
-      'Manual-only (`workflow_dispatch`, zero `npm ci`) GitHub Actions utility workflow (`concurrency: cache-purge`, `permissions: contents: read`) allowing operators to selectively invalidate Vercel Edge CDN cache tags (`purge_catalog`, `purge_quotes`, `purge_translations`, `purge_covers`, `purge_book_content` defaulting unchecked with a fail-fast guard requiring at least one checkbox selected), choose `target` (`production` / `preview`), and run `dry_run` diagnostics via `scripts/purge-vercel-cache.js`.',
+      'Manual-only (`workflow_dispatch`, zero `npm ci`) GitHub Actions utility workflow (`concurrency: cache-purge`, `permissions: contents: read`) allowing operators to selectively invalidate Vercel Edge CDN cache tags (`purge_catalog`, `purge_quotes`, `purge_translations`, `purge_covers`, `purge_book_content`, `purge_book_og` defaulting unchecked with a fail-fast guard requiring at least one checkbox selected), choose `target` (`production` / `preview`), and run `dry_run` diagnostics via `scripts/purge-vercel-cache.js`.',
     'catalog-tag-sync.yml':
       'Lightweight (`run-name: Refresh catalog-cache Source Archives (<event> on <branch>)`, `on: push: branches: [master]` + `workflow_dispatch`, zero `npm ci`, zero checkout, `concurrency: catalog-cache-tag-sync`, top-level `permissions: contents: read` with `contents: write` scoped strictly to `sync_tag`) workflow that inspects `catalog-cache` with explicit `GH_REPO` / `--repo` binding (skipping only on `HTTP 404` / `release not found`) and advances `refs/tags/catalog-cache` in place (`PATCH` with `force: true`) so GitHub Release `Source code (zip)` and `(tar.gz)` stay aligned with `master` without touching `gutenberg-catalog-cache.json.gz` or `.sha256` snapshots.',
     'ci.yml':
@@ -1228,221 +1190,6 @@ function generateMarkdown() {
       'Pull Request supply-chain gate (`run-name: Dependency & License Review (PR #<n>)`, `pull_request` on `main`/`master`/`dev`, SHA-pinned actions, `permissions: contents: read`) running `actions/dependency-review-action` with `fail-on-severity: high` and `GPL`/`AGPL` license exclusions.',
     'release.yml':
       'Least-privilege three-job GitHub Release publisher (triggered on `master` push, `v*` tags, or optional `workflow_dispatch`): read-only `check-release` (`5m`, shallow checkout skipping already-tagged WIP pushes in ~5s), read-only `verify` (`25m`, `fetch-depth: 0`, `npm ci --ignore-scripts`, `npm run verify`, `SHA256` changelog artifact), and zero-checkout `publish` (`5m`, `contents: write`, `always() && !cancelled() && needs.verify.result == \'success\'`, `sha256sum -c`, and `softprops/action-gh-release`).',
-  };
-
-  const scriptSuiteMetaMap = {
-    'ingest-catalog.test.ts': {
-      layer: 'CLI Data Pipeline Test Suite',
-      role: 'Hermetic unit tests verifying `ingest-catalog.js` URL/User-Agent resolvers, `CURATED_CLASSICS` SQL seed generation, `computeLifespanBounds`, `--with-content` deprecation behavior, and pure SQL helpers without running the CLI entrypoint.',
-    },
-    'ingest-translations.test.ts': {
-      layer: 'CLI Data Pipeline Test Suite',
-      role: 'Hermetic unit & integration tests verifying Wikidata SPARQL `45,000ms` socket timeouts (`WIKIDATA_SPARQL_TIMEOUT_MS`), FRBR work clustering, 5 Pipeline Blockers, 7 Hardening Defenses, default fail-closed `throwOnError !== false` + explicit `false` opt-out (`filterValidCatalogBookIds`), strict CLI integer parsing, retry/bisected `upsertTranslationBatchesWithRetry` batches, Markdown-escaped `appendTranslationsStepSummary` `$GITHUB_STEP_SUMMARY` output, and SQL seed generation.',
-    },
-    'gutenberg-rsync.test.ts': {
-      layer: 'Shared PG rsync Helper Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/gutenberg-rsync.js` host allowlists & `ftp.ibiblio.org`-first ordering (`resolveRsyncHostOrder`, `buildRsyncSourcesForOrder`), `assertSafeRsyncOperand`, `--` operand separators, WSL `[\'--\', \'rsync\', ...]` boundaries, `maxSizeBytes` (`--max-size=`), `resolveTransferEngine` (`rsync` vs `wsl-rsync` vs retired `https` rejection), `isRsyncTransportError` (including `code 35` daemon `timeout waiting` errors), feed filename validation (`isAllowedRsyncFeedFile`, `resolveFeedRsyncRemoteSpec`), `--list-only` freshness probing & ranking (`parseRsyncListEntry`, `probeRsyncFeedMetadata`, `rankFeedHostsByFreshness`), `--progress` parsing (`parseRsyncProgressLine`), sustained `< 64 KB/s` throttle abort, and `{ shell: false }` `runRsyncFileDownload` subprocess execution.',
-    },
-    'sync-r2-assets.test.ts': {
-      layer: 'CLI Data Pipeline Test Suite',
-      role: 'Hermetic unit & integration tests verifying `sync-r2-assets.js` strict `assertValidR2ConfigIfPresent` partial/malformed config rejection vs zero-secret skip, AWS SigV4 `ListObjectsV2`/`GetObject`/`PutObject`/`DeleteObject` signing, single-pass `XML_ENTITY_MAP` XML entity decoding (`CWE-116` safe), read-fail state protection + race-safe `mergeR2SyncStates` + `try ... finally` state flushes, 90-day missing-asset TTL pruning, `readVerifiedLocalBatchFile` pre-read `stat.size` checks & exact per-pass `--max-size=` caps (`MAX_R2_COVER_BYTES`, `MAX_RSYNC_TEXT_WIRE_BYTES`, `MAX_R2_ARCHIVE_BYTES`), `pg_formats`-gated `.txt` planning & oversized-only `none` reconciliation, `--rsync-host=auto` `--list-only` freshness probing (`deps.probeFn`) + operand-guarded multi-host `ftp.ibiblio.org` ↔ `aleph.gutenberg.org` `runRsyncCommandWithRetry` failover, empty Pass 1 skip, `RICH_FALLBACK_BATCH_SIZE` Pass 3 sub-batching with `isOverBudget()` checkpoints, `--progress` `onProgress` parsing & per-book stdout status lines, `runWithConcurrency`, `--catalog-source`, `--purge-tags-file`, `shouldFailR2SyncRun`, `PRIORITY_HERO_BOOK_IDS` + `download_count DESC` prioritization, strict `copyright !== true` exclusion, `50,000`-row withdrawn safety floor, per-format + unique-ID deletion math, and `Readable Catalog` / `Catalog Metadata Cache` / Markdown-escaped bounded `$GITHUB_STEP_SUMMARY` tables.',
-    },
-    'cli-progress.test.ts': {
-      layer: 'Shared CLI Progress Telemetry Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/cli-progress.js` TTY/CI detection (`GITHUB_ACTIONS`, `CI`, `isTTY`), width-padded `\\r` overwrites, throttled CI newline checkpoints (`ciIntervalMs` / `ciPercentStep`), atomic `logEvent()` clearing, `--json` quiet mode, and `formatDuration` / `formatEtaSuffix`.',
-    },
-    'r2-sigv4.test.ts': {
-      layer: 'Shared R2 SigV4 Transport Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/r2-sigv4.js` strict R2 config validation, `isAllowedR2EndpointUrl` anti-SSRF guards, AWS SigV4 signatures, `CWE-116` single-pass XML entity decoding, paginated `listR2PrefixKeys`/`listR2PrefixIds` (`onPage` callbacks), bounded `.txt.gz` decompression (`fetchR2GzippedText`, `fetchBookTextFromR2`), `runWithConcurrency`, and Markdown summary cell escaping.',
-    },
-    'scan-r2-content.test.ts': {
-      layer: 'CLI R2 Content Audit Test Suite',
-      role: 'Hermetic unit & integration tests verifying `scan-r2-content.js` CLI allowlisting (`--prefix`, `--terms`, `--ids`, `--concurrency`, `--max-matches`, `--max-minutes`, `--fail-on-match`, `--dry-run`), graceful unconfigured skip vs partial fail-fast, zero-Class-B `--dry-run` inventory, linear ReDoS-safe `indexOf` scanning, CI throttled progress heartbeats, live `[MATCH]` alerts, capped inline read errors, pure `--json` mode, snippet/Markdown-escaped `--terms=`/`--prefix=` control-char/pipe sanitization, corrupt-gzip isolation, `shouldFailR2ScanRun`, and `$GITHUB_STEP_SUMMARY` reporting.',
-    },
-    'sync-featured-quotes.test.ts': {
-      layer: 'CLI Data Pipeline Test Suite',
-      role: 'Hermetic unit & integration tests verifying strict Cloudflare R2-only `books/<id>.txt.gz` quote extraction (`fromR2`, `r2Missing`, `**From R2**` & unified `Estimated completion` summary telemetry, rejection of retired `--source=mirrors`/`--mirrors=`/`--delay-range=` flags), Two-Tier Bounded Quote Pool blending (`Top 500 Popular + Rolling 64 Most Recent`, `40 + 10` split with backfill), `--diff-file=quote-diff.json` zero-scan pool consumption, partial-index out-of-window discovery (`fetchAllQuotedBookIds`), Option-A `1-for-1` pruning up to `2,000` (`computeOutOfWindowPrunePlan`, `--max-prune`, `50ms` inter-chunk yield), `shouldFailFeaturedQuotesRun` infra failure gating, console progress & Markdown summary reporting, and `public.books.quotes` JSONB upserts.',
-    },
-    'purge-vercel-cache.test.ts': {
-      layer: 'CLI Data Pipeline Test Suite',
-      role: 'Hermetic unit tests verifying Vercel Edge cache tag purging (`parsePurgeCliArgs`, `buildVercelCachePurgeUrl`, `appendPurgeStepSummary`, `purgeVercelEdgeCache`), `VERCEL_API_TOKEN` / `VERCEL_PROJECT_ID` / optional `VERCEL_TEAM_ID` handling, clean skip behavior (`exit 0`), `429`/`Retry-After`/`5xx` retry backoff, and `$GITHUB_STEP_SUMMARY` reporting.',
-    },
-    'sync-gutenberg-catalog.test.ts': {
-      layer: 'CLI Data Pipeline Test Suite',
-      role: 'Hermetic unit & integration tests verifying `rsync`-only `rdf-files.tar.bz2` and `pg_catalog.csv.gz` archive acquisition (`ftp.ibiblio.org` -> `aleph.gutenberg.org` `::gutenberg-epub/feeds/`), `--rsync-host=auto|aleph|ibiblio` ordering, preflight `--list-only` freshness ranking (`rankFeedHostsByFreshness`) + exact-byte truncation failover, live `--progress` telemetry forwarding, sustained `< 64 KB/s` throttle failover past `45s`, leading-byte HTML outage rejection, wire `SHA-256` digest computation + non-zero `tar` truncation + `MAX_RDF_UNCOMPRESSED_BYTES` / `MAX_RDF_LINE_BYTES` / `tarProc.kill()` streaming bound enforcement, RDF `<dcterms:rights>` copyright tagging (`isRdfCopyrightedNotice`, `parseRdfCatalogSignalsStream`), `reconcileBatchWithoutRdfRights` RDF-outage copyright preservation & brand-new deferral, CSV RFC 4180 parsing, author lifespan extraction, `.sha256`-verified (`crypto.timingSafeEqual`) in-RAM `--cache-file=gutenberg-catalog-cache.json.gz` snapshot diffing and `--diff-output=quote-diff.json` emission, withdrawn-book reconciliation (`reconcileWithdrawnCatalogBooks`), strict integer flag parsing, Markdown-escaped `$GITHUB_STEP_SUMMARY` logging, and sticky dynamic Supabase batch upserts.',
-    },
-    'ast-parser.test.ts': {
-      layer: 'AST & SQL Analysis Engine Suite',
-      role: 'Hermetic fixture & live-repo tests verifying Babel AST dependency graphs, `hasCycles` static circular detection, fail-closed `getAstParseErrors`, architectural `detectLayerViolations`, inherited/intersected `Props` extraction, AST `persist` key & HTTP verb resolution, balanced `extractSqlSchemaEntities` parsing (`tableColumns`), multi-cron workflow parsing, un-truncated `extractTestsFromSourceAst`, and `18`-map orphan checks.',
-    },
-    'cli-common.test.ts': {
-      layer: 'Shared CLI Utilities Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/cli-common.js` (`PRIORITY_HERO_BOOK_IDS`, `compareCodepoint`, `loadEnv`, `escapeMarkdownCell`, `appendStepSummary`, `computeLifespanBounds`, `resolveSiteOriginFallback`, `formatBookariumUserAgent`).',
-    },
-    'mermaid-validator.test.ts': {
-      layer: 'Mermaid Diagram Validator Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/mermaid-validator.js` (`splitMermaidEdgeChainSegments`, `validateMermaidDiagramsInMarkdown` across unclosed fences, reserved IDs, HTML tags, unquoted brackets/parens, orphan nodes, and edge cycles).',
-    },
-    'schema-workflow-parser.test.ts': {
-      layer: 'SQL DDL & YAML Workflow Parser Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/schema-workflow-parser.js` (`extractSqlSchemaEntities` with `tableColumns`, `extractWorkflowTriggerBranches`, `parseSingleWorkflowYaml` emitting multi-schedule `crons`, and `extractWorkflowSpecCatalog`).',
-    },
-    'diagrams.test.ts': {
-      layer: 'Mermaid Diagram Builder Test Suite',
-      role: 'Hermetic unit tests verifying all 20 exported builders from `scripts/lib/architecture/diagrams.js` emit fenced ```` ```mermaid ```` blocks and pass `validateMermaidDiagramsInMarkdown` with zero violations.',
-    },
-    'doc-syncers.test.ts': {
-      layer: 'Architecture Doc Syncer Test Suite',
-      role: 'Hermetic unit tests verifying `buildCodebaseMapMarkdown` subsystem rows/counts and `syncReadmeArchitectureDiagrams` idempotent marker updates against an isolated temporary fixture (`scripts/lib/architecture/doc-syncers.js`).',
-    },
-    'plan-impact.test.ts': {
-      layer: 'Planning & Impact Analyzer Test Suite',
-      role: 'Hermetic fixture and live-repo smoke tests verifying `scripts/plan-impact.js` CLI parsing, path traversal guards, dynamic `T1`–`T6` trigger classification, Stage `4a`/`4c` hit discovery, `CODEBASE_MAP.md` diagram/ADR extraction, and 1:1 co-located test resolution.',
-    },
-    'cut-release.test.ts': {
-      layer: 'CLI Governance & Release Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/cut-release.js` flag validation, SemVer bump computation & auto-inference from `UNRELEASED`, release entry normalization, deterministic `generate-changelog.js` source rewriting, archive overflow splitting, and missing-delimiter fail-closed errors.',
-    },
-    'sast-validators.test.ts': {
-      layer: 'Stateless SAST Validator Suite',
-      role: 'Positive live-repo, refactor-resilience, and adversarial negative AST/SCA fixture suites exercising `validateNextConfigSecurityHeadersAst`, `validateCspBuilderAst` (non-inverted `isDev` ternary), `validateNextBuildHeaderManifest`, `validatePackageLockAndLifecycle` (`BANNED_PACKAGE_LICENSES`, `\'dependencies\'` hook, non-bundled lockfile SRI), `validateGitHubWorkflowSecurity` (full-span `${{ ... }}`, comment-resilient `run:`, `write-all`/top-level write scopes, per-job zero-checkout `gh --repo`/`GH_REPO`, `!cancelled()` with `always()`, `catalog-sync.yml` `refs/heads/master` + `--require-checksum`, `release.yml` read-only `verify` vs `contents: write` job split, & `dependabot.yml` `cooldown`), `validateServiceWorkerSecurity`, `validateEnvAndPrivilegeBoundariesAst`, `validateApiRoutesSecurityAst` (control-flow-dominating R2 guards, `globalThis.fetch`, HOF/specifier handlers), `validateRedirectRoutesAst`, `validatePublicDomainFilterAst`, `validateProxyAndAuthHardeningAst` (falsy `secure` rejection), `validateRule9AuthStoreParityAst`, comment-stripped `auditLegalDocumentationParity`, `validateSqlSchemaSecurity`, `validatePreCommitHookContent`, and `validateLiveHttpSecurityResponse` (`scripts/lib/sast-validators.js`, `verify-build.js`, `approval-gate.js`).',
-    },
-    'bookarium-security.test.ts': {
-      layer: 'AST & Request-Taint Security Suite',
-      role: `Unit & codebase-wide AST verification tests for all ${getSecurityPluginRuleCount()} \`bookarium-security\` ESLint rules and intra-procedural request + CLI \`process.argv\` taint analysis (\`Sources -> Sanitizers -> Sinks\`, compound/reassignment eviction, De Morgan guard checks, \`DOMParser\`/\`setHTMLUnsafe\`/JSX sinks, per-handler HOF/specifier API exports, \`parsePositiveBookId\`/\`parseBookAssetFileId\`, Node \`https.get\`/\`http.get\` + \`globalThis.fetch\`/\`new Request\`, and \`scripts/\` non-\`false\` \`shell:\` option guards).`,
-    },
-    'security-taint-helpers.test.ts': {
-      layer: 'AST Security Taint Helper Suite',
-      role: 'Hermetic unit tests verifying `scripts/eslint-rules/security-taint-helpers.js` (`UNIVERSAL_SANITIZER_FUNCTIONS`, `isFetchCall`, `extractPatternBindingNames`, `detectDirectTaintSource`, `isSanitizedNode`, `evaluateNodeTaint`, `isClientReachableFile`, polarity-sound De Morgan `extractUrlValidatorGuardedVars`, `isShellExecCall`).',
-    },
-    'dependency-graph.test.ts': {
-      layer: 'AST Dependency Graph Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/ast/dependency-graph.js` LF-normalized byte sizing, cycle/layer/orphan detection, recursive `scripts/` discovery, and JSON `dataRequires` extraction.',
-    },
-    'runtime-spec-extractor.test.ts': {
-      layer: 'AST Runtime Spec Extractor Test Suite',
-      role: 'Unit tests verifying `scripts/lib/ast/runtime-spec-extractor.js` live repository spec extraction (`missingRuntimeConstants` empty) and bounded defaults on missing directories.',
-    },
-    'architecture-catalogs.test.ts': {
-      layer: 'AST Architecture Catalogs Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/ast/architecture-catalogs.js` Service Worker metadata, injected `workerRoleMap`/`roleMap`/`varMetaMap` bindings, env discovery, and AST test title extraction.',
-    },
-    'contracts-catalog.test.ts': {
-      layer: 'AST Contracts Catalog Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/ast/contracts-catalog.js` Tier-1..Tier-4 protected module counts, `@scope`/`@invariant`/`@adr` JSDoc parsing, and catalog extraction.',
-    },
-    'cross-boundary-coupling.test.ts': {
-      layer: 'AST Cross-Boundary Coupling Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/ast/cross-boundary-coupling.js` internal `/api/*` caller discovery, browser storage key tracking, and Supabase table touchpoints.',
-    },
-    'ast-utils.test.ts': {
-      layer: 'SAST AST Primitives Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/sast/ast-utils.js` module parsing, TS expression unwrapping, call callee resolution, reachable function traversal, `process.env` detection, and identifier collection.',
-    },
-    'supply-chain-and-workflows.test.ts': {
-      layer: 'SAST Supply-Chain & Workflows Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/sast/supply-chain-and-workflows.js` lockfile integrity, copyleft/lifecycle bans, SHA-pinned Actions hygiene, and live default `rootDir` resolution.',
-    },
-    'headers-csp-and-sw.test.ts': {
-      layer: 'SAST Headers, CSP & SW Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/sast/headers-csp-and-sw.js` OWASP header requirements, CSP builder hardening, Service Worker caching boundaries, live HTTP response checks, and manifest path defaults.',
-    },
-    'runtime-boundaries.test.ts': {
-      layer: 'SAST Runtime Boundaries Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/sast/runtime-boundaries.js` env privilege leaks, API route SSRF/rate-limit checks, redirects, `copyright=false` filter, Rule-9 parity, proxy hardening, and R2 SigV4 guards.',
-    },
-    'doc-and-legal-parity.test.ts': {
-      layer: 'SAST Doc & Legal Parity Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/sast/doc-and-legal-parity.js` `SECURITY.md` symbol/table/marker parity and dynamic legal/erasure disclosure checks.',
-    },
-    'approval-gate.test.ts': {
-      layer: 'Approval Gate Governance Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/approval-gate.js` `.husky/pre-commit` shell-bypass checks (`||`, `;`, `&`, `exit 0`, `set +e`, negation, `set -e` ordering) and `.agents/hooks.json` schema/script validation.',
-    },
-    'open-browser.test.ts': {
-      layer: 'Dev Browser Launcher Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/open-browser.js` loopback URL sanitization (`sanitizeLocalDevUrl`), cross-platform launcher resolution, shell-free `spawn(..., { shell: false })`, and readiness polling/timeout fallback.',
-    },
-    'pass05-secret-scanner.test.ts': {
-      layer: 'Pass 0.5 Secret & Boundary Scanner Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/verify/pass05-secret-scanner.js` across all 17 dynamically constructed secret patterns, `service_role` JWTs, Trojan Source BiDi/zero-width checks, `.gitignore`/`.env*` rules, AST env parity, and transitive client→server dependency leaks.',
-    },
-    'sql-security-validator.test.ts': {
-      layer: 'Pass 5 SQL Security Validator Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/verify/sql-security-validator.js` comment stripping preserving dollar-quoted blocks, SQL function extraction, and RLS/`search_path` checks.',
-    },
-    'live-server-probe.test.ts': {
-      layer: 'Pass 7 Loopback Probe Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/verify/live-server-probe.js` free loopback port allocation, `127.0.0.1` HTTP probe requests, and graceful child-process teardown.',
-    },
-    'pass5-schema-and-graph.test.ts': {
-      layer: 'Pass 5 Gates 1–5 Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/verify/pass5-schema-and-graph.js` governance doc checks, co-located test suite verification, and SQL↔TS table parity drift detection.',
-    },
-    'pass5-docs-and-architecture.test.ts': {
-      layer: 'Pass 5 Gate 6 Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/verify/pass5-docs-and-architecture.js` recursive test-suite counting (excluding `node_modules`/`.next`) and semantic parity output contracts.',
-    },
-    'pass5-release-and-freshness.test.ts': {
-      layer: 'Pass 5 Gates 7–8 Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/verify/pass5-release-and-freshness.js` SemVer ordering and non-git temp directory resilience across freshness and release parity gates.',
-    },
-    'slice-builders.test.ts': {
-      layer: 'Architecture Slice Builders Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/architecture/slice-builders.js` subdoc specification structure and repo-root to `docs/architecture/*` relative link rewriting.',
-    },
-    'network-and-redirect-rules.test.ts': {
-      layer: 'ESLint Security Rules Test Suite',
-      role: 'Hermetic ESLint Linter tests verifying `scripts/eslint-rules/network-and-redirect-rules.js` rule metadata, `no-unsafe-fetch`, and `no-unvalidated-redirect` diagnostics.',
-    },
-    'dom-exec-and-taint-rules.test.ts': {
-      layer: 'ESLint Security Rules Test Suite',
-      role: 'Hermetic ESLint Linter tests verifying `scripts/eslint-rules/dom-exec-and-taint-rules.js` rule metadata, `no-dangerous-execution`, `no-unsafe-dom-injection`, and `no-tainted-request-sink` diagnostics.',
-    },
-    'boundary-policy-and-test-rules.test.ts': {
-      layer: 'ESLint Security Rules Test Suite',
-      role: 'Hermetic ESLint Linter tests verifying `scripts/eslint-rules/boundary-policy-and-test-rules.js` client/server boundaries, `NEXT_PUBLIC_` secret leaks, focused-test bans, and PG feed carve-outs.',
-    },
-    'rdf-csv-parsers.test.ts': {
-      layer: 'Catalog Parser Library Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/catalog/rdf-csv-parsers.js` year/contributor parsing, fail-closed RDF rights clearance, effective format resolution, HTML outage detection, SHA-256 hashing, and CSV streaming.',
-    },
-    'snapshot-cache.test.ts': {
-      layer: 'Catalog Snapshot Library Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/catalog/snapshot-cache.js` timing-safe `.sha256` sidecar checks, gzipped snapshot round-trips, and Two-Tier quote-pool diff computation.',
-    },
-    'taxonomy-aggregator.test.ts': {
-      layer: 'Catalog Taxonomy Library Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/catalog/taxonomy-aggregator.js` slug normalization, label formatting, author `stats` JSONB bounds, and scoped stale-prune guards.',
-    },
-    'format-reconciler.test.ts': {
-      layer: 'Catalog Reconciler Library Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/catalog/format-reconciler.js` unconfigured R2 skip handling, escaped reconciliation step summaries, and Supabase/snapshot patching.',
-    },
-    'r2-sync-state.test.ts': {
-      layer: 'R2 Sync State Library Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/r2-sync-state.js` object-key regexes, 90-day TTL pruning, union-merge semantics, cooldown clearing, and read-error preservation.',
-    },
-    'r2-delta-planner.test.ts': {
-      layer: 'R2 Delta Planner Library Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/r2-delta-planner.js` PG rich-fallback gating, checksum-verified snapshot loading, hero/popularity ordering, copyright exclusion, and prune safety floors.',
-    },
-    'r2-sync-reporting.test.ts': {
-      layer: 'R2 Sync Reporting Library Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/r2-sync-reporting.js` title compaction, active-format summaries, failure-ratio gating, coverage banners, and escaped Markdown step summaries.',
-    },
-    'quote-extractor.test.ts': {
-      layer: 'Quotes Extractor Library Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/quotes/quote-extractor.js` Gutenberg boilerplate stripping, quote wrapping, sentinel spreads, deduplication, and SQL seed statements.',
-    },
-    'quote-pool-window.test.ts': {
-      layer: 'Quotes Pool Window Library Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/quotes/quote-pool-window.js` randomized delays, schedule windows, overlap-free Two-Tier blending, Option-A pruning, and `quote-diff.json` loading.',
-    },
-    'quote-reporting.test.ts': {
-      layer: 'Quotes Reporting Library Test Suite',
-      role: 'Hermetic unit tests verifying `scripts/lib/quotes/quote-reporting.js` zero-query tier progress, source/count labels, failure-ratio gating, usage guide, banners, and escaped step summaries.',
-    },
   };
 
   return buildArchitectureSlices({
@@ -1481,13 +1228,10 @@ function generateMarkdown() {
     nodeEcosystem,
     diagrams,
     lookupMaps: {
-      storeDescriptions,
       signalMetaMap,
-      pageDescriptions,
-      hookRoles,
       utilityDescriptions,
       workflowResponsibilityMap,
-      scriptSuiteMetaMap,
+      globalsCssDescription: GLOBALS_CSS_DESCRIPTION,
     },
   });
 }

@@ -196,5 +196,14 @@ describe('searchCuratedCatalogFallback', () => {
         country: 'US',
       }).results
     ).toEqual([]);
+
+    // Batch D (F-11.2): diacritic-folded and transliteration-aware search
+    const dostoevskyVariant = searchCuratedCatalogFallback({
+      search: 'Dostoyevsky',
+      page: 1,
+      limit: 32,
+      country: 'US',
+    });
+    expect(dostoevskyVariant.results.some((b) => b.id === 2554)).toBe(true);
   });
 });

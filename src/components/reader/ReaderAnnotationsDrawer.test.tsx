@@ -636,5 +636,32 @@ describe('ReaderAnnotationsDrawer', () => {
     expect(screen.getByTestId('drawer-spoiler-shield-btn')).toHaveTextContent('Ch. 1–2 · p.4');
     expect(screen.getByTestId('annotation-item-fellow-ch2-p4')).toBeInTheDocument();
   });
+
+  it('Batch D (F-09.4): renders manual companion refresh button when callback is supplied and honors loading state', () => {
+    const onRefresh = vi.fn();
+    const { rerender } = render(
+      <ReaderAnnotationsDrawer
+        {...defaultProps}
+        hasActiveSymposium={true}
+        onRefreshFellowAnnotations={onRefresh}
+        isRefreshingFellowAnnotations={false}
+      />
+    );
+
+    const refreshBtn = screen.getByTestId('drawer-refresh-fellows-btn');
+    expect(refreshBtn).toBeEnabled();
+    fireEvent.click(refreshBtn);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ReaderAnnotationsDrawer
+        {...defaultProps}
+        hasActiveSymposium={true}
+        onRefreshFellowAnnotations={onRefresh}
+        isRefreshingFellowAnnotations={true}
+      />
+    );
+    expect(screen.getByTestId('drawer-refresh-fellows-btn')).toBeDisabled();
+  });
 });
 

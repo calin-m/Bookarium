@@ -124,10 +124,14 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
     hoveredAction,
     setHoveredAction,
     setShowTooltip,
+    tooltipRef,
     handleMouseEnter,
     handleMouseMove,
     handleMouseLeave,
-  } = useCursorTooltip<'preview' | 'favorite' | 'bookshelf'>({ initialAction: 'preview' });
+  } = useCursorTooltip<'preview' | 'favorite' | 'bookshelf'>({
+    initialAction: 'preview',
+    imperativePositioning: true,
+  });
 
   const tooltipContent = React.useMemo(() => {
     if (hoveredAction === 'favorite') {
@@ -305,6 +309,7 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
           <CursorTooltip
             isVisible={showTooltip}
             mousePos={mousePos}
+            tooltipRef={tooltipRef}
             className="hidden lg:flex"
           >
             {tooltipContent.icon}

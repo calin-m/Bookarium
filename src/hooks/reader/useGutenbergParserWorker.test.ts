@@ -279,4 +279,59 @@ Something completely different.
     expect(terminateSpy).toHaveBeenCalledTimes(1);
     expect(factorySpy).toHaveBeenCalledTimes(2);
   });
+
+  it('omits contentText after worker confirms bookIdentity and retains stale chapters while re-paginating fontSize', async () => {
+    const handlerBox: { current: ((e: MessageEvent) => void) | null } = { current: null };
+    const postMessageMock = vi.fn();
+    const mockWorker = {
+      set onmessage(handler: (e: MessageEvent) => void) {
+        handlerBox.current = handler;
+      },
+      postMessage: postMessageMock,
+      terminate: vi.fn(),
+    } as unknown as Worker;
+    const stableFactory = () => mockWorker;
+
+    const { result, rerender } = renderHook(
+      ({ size }: { size: number }) => useGutenbergParserWorker(sampleText, size, stableFactory),
+      { initialProps: { size: 18 } }
+    );
+
+    const firstReq = postMessageMock.mock.calls[0][0];
+    expect(firstReq.contentText).toBe(sampleText);
+    expect(firstReq.bookIdentity).toBeTruthy();
+
+    handlerBox.current?.({
+      data: {
+        id: firstReq.id,
+        chaptersWithPagination: [
+          {
+            id: 0,
+            title: 'Chapter I',
+            displayTitle: 'Chapter I',
+            content: 'Opening prose',
+            startPageNumber: 1,
+            pageCount: 2,
+          },
+        ],
+        totalVolumePages: 2,
+      },
+    } as MessageEvent);
+
+    await waitFor(() => {
+      expect(result.current.totalVolumePages).toBe(2);
+      expect(result.current.rawChapters).toHaveLength(1);
+      expect(result.current.isProcessing).toBe(false);
+    });
+
+    // Resize font: contentText must be omitted and prior spread must stay visible during processing
+    rerender({ size: 24 });
+    const secondReq = postMessageMock.mock.calls[postMessageMock.mock.calls.length - 1][0];
+    expect(secondReq.contentText).toBeUndefined();
+    expect(secondReq.bookIdentity).toBe(firstReq.bookIdentity);
+    expect(secondReq.fontSize).toBe(24);
+    expect(result.current.isProcessing).toBe(true);
+    expect(result.current.chaptersWithPagination).toHaveLength(1);
+    expect(result.current.totalVolumePages).toBe(2);
+  });
 });

@@ -1,7 +1,7 @@
 /**
  * @module src/stores/useHabitsStore
  * @scope Reading streak telemetry (`MIN_STREAK_DURATION_SECONDS = 300`), daily activity calendar, annual reading goal tracking, unified immersion counters (`recordImmersionDuration`), and write-only pre-sign-out sync flushing (`flushPendingSync`).
- * @invariant Require `>= 300` active daily immersion seconds to unlock a streak day, validate calendar entries as strict `YYYY-MM-DD` strings (`filterValidIsoDates`) before native PostgreSQL `DATE[]` upserts, coalesce syncs via `habitsSyncController` (`createUserSyncController`), and skip redundant `user_reading_habits` upserts when `isRemoteAlreadyConverged` or `isPassiveDefaultRow` holds.
+ * @invariant Require `>= 300` active daily immersion seconds to unlock a streak day, validate and clamp calendar entries as strict `YYYY-MM-DD` strings bounded to `MAX_ACTIVE_STREAK_DATES` (`5000`, matching `chk_habits_active_dates_bounds`) via `filterValidIsoDates` before native PostgreSQL `DATE[]` upserts, track un-synced `pendingReadingSeconds` / `pendingListeningSeconds` deltas and `lastHabitsSyncAt` so initial guest syncs use `Math.max(local, remote)` while post-sync multi-device immersion totals merge additively without double-counting, reconcile `(annualGoal, annualGoalYear)` together via LWW (`goalUpdatedAt`) clamped to `[MIN_ANNUAL_GOAL_YEAR, MAX_ANNUAL_GOAL_YEAR]` (`1970..2100`), coalesce syncs via `habitsSyncController` (`createUserSyncController`), and skip redundant `user_reading_habits` upserts when `isRemoteAlreadyConverged` or `isPassiveDefaultRow` holds.
  * @invariant Bypass caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) passive mount cooldown via `habitsSyncController` whenever debounce timers or dirty updates are pending, batch routine immersion duration cloud flushes on a leading `HABITS_CLOUD_SYNC_DEBOUNCE_MS` (`300_000ms`) window while flushing streak-day unlocks quickly (`HABITS_STREAK_UNLOCK_DEBOUNCE_MS = 2_000ms`), select explicit slim `user_reading_habits` columns (no `select('*')`), flush pending edits cleanly on voluntary sign-out or exit via `flushPendingSync(userId)`, and reset timers cleanly on factory resets.
  * @rationale Skipping converged no-op upserts cuts redundant Postgres writes across navigation/account mounts while `habitsSyncController` coalescing, pre-sign-out flushing, and strict ISO date filtering protect native `DATE[]` storage against malformed or lost telemetry.
  * @adr ADR-027, ADR-080, ADR-086, ADR-087
@@ -30,7 +30,22 @@ import { useReaderStore } from '@/stores/useReaderStore';
 
 export const MIN_STREAK_DURATION_SECONDS = 300; // 5 minutes of active immersion required for daily streak credit
 export const MAX_DAILY_ACTIVITY_DAYS = 90;
+export const MAX_ACTIVE_STREAK_DATES = 5000;
+export const MIN_ANNUAL_GOAL_YEAR = 1970;
+export const MAX_ANNUAL_GOAL_YEAR = 2100;
 const ISO_CALENDAR_DATE_REGEX = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+function clampAnnualGoalYear(year: number): number {
+  const safe = Math.floor(Number.isFinite(year) ? year : new Date().getFullYear());
+  return Math.min(Math.max(safe, MIN_ANNUAL_GOAL_YEAR), MAX_ANNUAL_GOAL_YEAR);
+}
+
+function clampActiveDates(dates: string[]): string[] {
+  const dedupedSorted = Array.from(new Set(dates)).sort();
+  return dedupedSorted.length > MAX_ACTIVE_STREAK_DATES
+    ? dedupedSorted.slice(-MAX_ACTIVE_STREAK_DATES)
+    : dedupedSorted;
+}
 
 function pruneDailyActivitySeconds(
   record: Record<string, number>,
@@ -48,8 +63,8 @@ function pruneDailyActivitySeconds(
 
 function filterValidIsoDates(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter(
-    (d): d is string => typeof d === 'string' && ISO_CALENDAR_DATE_REGEX.test(d)
+  return clampActiveDates(
+    raw.filter((d): d is string => typeof d === 'string' && ISO_CALENDAR_DATE_REGEX.test(d))
   );
 }
 
@@ -60,6 +75,9 @@ export interface HabitsState {
   activeDates: string[];
   totalReadingSeconds: number;
   totalListeningSeconds: number;
+  pendingReadingSeconds: number;
+  pendingListeningSeconds: number;
+  lastHabitsSyncAt: string | null;
   dailyActivitySeconds: Record<string, number>;
   isSyncing: boolean;
 
@@ -121,10 +139,15 @@ function recordImmersionDuration(
   const currentDates = get().activeDates;
   const didUnlockStreakToday =
     newDailyToday >= MIN_STREAK_DURATION_SECONDS && !currentDates.includes(todayStr);
-  const nextDates = didUnlockStreakToday ? [...currentDates, todayStr].sort() : currentDates;
+  const nextDates = didUnlockStreakToday
+    ? clampActiveDates([...currentDates, todayStr])
+    : currentDates;
+  const pendingChannel =
+    channel === 'totalReadingSeconds' ? 'pendingReadingSeconds' : 'pendingListeningSeconds';
 
   set((state) => ({
     [channel]: state[channel] + rounded,
+    [pendingChannel]: Math.max(0, (state[pendingChannel] || 0) + rounded),
     dailyActivitySeconds: pruneDailyActivitySeconds({ ...currentDaily, [todayStr]: newDailyToday }),
     activeDates: nextDates,
   }));
@@ -162,6 +185,9 @@ export const useHabitsStore = create<HabitsState>()(
       activeDates: [],
       totalReadingSeconds: 0,
       totalListeningSeconds: 0,
+      pendingReadingSeconds: 0,
+      pendingListeningSeconds: 0,
+      lastHabitsSyncAt: null,
       dailyActivitySeconds: {},
       isSyncing: false,
 
@@ -170,7 +196,7 @@ export const useHabitsStore = create<HabitsState>()(
         const currentDates = get().activeDates;
 
         if (!currentDates.includes(todayStr)) {
-          const nextDates = [...currentDates, todayStr].sort();
+          const nextDates = clampActiveDates([...currentDates, todayStr]);
           set({ activeDates: nextDates });
 
           if (userId) {
@@ -204,7 +230,9 @@ export const useHabitsStore = create<HabitsState>()(
 
       setAnnualGoal: (target, year, userId) => {
         const safeTarget = Math.min(Math.max(Math.round(target), 1), 365);
-        const safeYear = year || get().annualGoalYear || new Date().getFullYear();
+        const safeYear = clampAnnualGoalYear(
+          year ?? (get().annualGoalYear || new Date().getFullYear())
+        );
         const now = new Date().toISOString();
 
         set({
@@ -247,36 +275,59 @@ export const useHabitsStore = create<HabitsState>()(
               }
 
               const localState = get();
+              const snapshotPendingReading = Math.max(
+                0,
+                Math.floor(localState.pendingReadingSeconds || 0)
+              );
+              const snapshotPendingListening = Math.max(
+                0,
+                Math.floor(localState.pendingListeningSeconds || 0)
+              );
+              const localReadingTotal = localState.totalReadingSeconds || 0;
+              const localListeningTotal = localState.totalListeningSeconds || 0;
+              const localReadingBase = Math.max(0, localReadingTotal - snapshotPendingReading);
+              const localListeningBase = Math.max(0, localListeningTotal - snapshotPendingListening);
+
               let mergedDates = filterValidIsoDates(localState.activeDates);
-              let mergedReadingSeconds = localState.totalReadingSeconds || 0;
-              let mergedListeningSeconds = localState.totalListeningSeconds || 0;
+              let mergedReadingSeconds = localReadingTotal;
+              let mergedListeningSeconds = localListeningTotal;
               let mergedGoal = localState.annualGoal;
-              const mergedYear = localState.annualGoalYear;
+              let mergedYear = clampAnnualGoalYear(localState.annualGoalYear);
               let mergedGoalUpdatedAt = localState.goalUpdatedAt;
               let remoteDates: string[] = [];
 
               if (data) {
                 remoteDates = filterValidIsoDates(data.active_dates);
-                const dateSet = new Set<string>([...mergedDates, ...remoteDates]);
-                mergedDates = Array.from(dateSet).sort();
-                mergedReadingSeconds = Math.max(
-                  mergedReadingSeconds,
-                  Number(data.total_reading_seconds) || 0
-                );
-                mergedListeningSeconds = Math.max(
-                  mergedListeningSeconds,
-                  Number(data.total_listening_seconds) || 0
-                );
+                mergedDates = clampActiveDates([...mergedDates, ...remoteDates]);
 
-                if (data.annual_goal_year === mergedYear && data.annual_goal) {
+                const remoteReading = Math.max(0, Number(data.total_reading_seconds) || 0);
+                const remoteListening = Math.max(0, Number(data.total_listening_seconds) || 0);
+                const hasAuthoritativeSync = Boolean(localState.lastHabitsSyncAt);
+                // On initial un-synced guest merge use Math.max to avoid double-counting overlapping sessions;
+                // once synced, merge additive deltas so concurrent multi-device immersion totals never clobber.
+                mergedReadingSeconds =
+                  hasAuthoritativeSync && remoteReading > localReadingBase
+                    ? remoteReading + snapshotPendingReading
+                    : Math.max(localReadingTotal, remoteReading);
+                mergedListeningSeconds =
+                  hasAuthoritativeSync && remoteListening > localListeningBase
+                    ? remoteListening + snapshotPendingListening
+                    : Math.max(localListeningTotal, remoteListening);
+
+                if (data.annual_goal) {
                   const remoteTime = data.updated_at ? new Date(data.updated_at).getTime() : 0;
                   const localTime = localState.goalUpdatedAt
                     ? new Date(localState.goalUpdatedAt).getTime()
                     : 0;
+                  const remoteYear =
+                    typeof data.annual_goal_year === 'number'
+                      ? clampAnnualGoalYear(data.annual_goal_year)
+                      : mergedYear;
 
-                  // Last-Write-Wins: only adopt remote goal if remote is strictly newer than local modification
+                  // Last-Write-Wins across (annualGoal, annualGoalYear) pair together
                   if (!localState.goalUpdatedAt || remoteTime > localTime) {
                     mergedGoal = Number(data.annual_goal);
+                    mergedYear = remoteYear;
                     mergedGoalUpdatedAt = data.updated_at || null;
                   }
                 }
@@ -335,6 +386,17 @@ export const useHabitsStore = create<HabitsState>()(
               );
 
               if (isRemoteAlreadyConverged) {
+                set((state) => ({
+                  pendingReadingSeconds: Math.max(
+                    0,
+                    (state.pendingReadingSeconds || 0) - snapshotPendingReading
+                  ),
+                  pendingListeningSeconds: Math.max(
+                    0,
+                    (state.pendingListeningSeconds || 0) - snapshotPendingListening
+                  ),
+                  lastHabitsSyncAt: new Date().toISOString(),
+                }));
                 habitsSyncController.markSynced(userId);
                 return;
               }
@@ -348,6 +410,7 @@ export const useHabitsStore = create<HabitsState>()(
                 mergedCompletedBooksCount === 0 &&
                 !mergedGoalUpdatedAt;
               if (isPassiveDefaultRow) {
+                set({ lastHabitsSyncAt: new Date().toISOString() });
                 habitsSyncController.markSynced(userId);
                 return;
               }
@@ -371,14 +434,30 @@ export const useHabitsStore = create<HabitsState>()(
                 { onConflict: 'user_id' }
               );
 
+              const subtractUploadedDeltas = () => {
+                set((state) => ({
+                  pendingReadingSeconds: Math.max(
+                    0,
+                    (state.pendingReadingSeconds || 0) - snapshotPendingReading
+                  ),
+                  pendingListeningSeconds: Math.max(
+                    0,
+                    (state.pendingListeningSeconds || 0) - snapshotPendingListening
+                  ),
+                  lastHabitsSyncAt: new Date().toISOString(),
+                }));
+              };
+
               if (upsertRes?.error?.code === 'PGRST204' || upsertRes?.error?.code === '42703') {
                 const fallbackRes = await supabase
                   .from('user_reading_habits')
                   .upsert(basePayload, { onConflict: 'user_id' });
                 if (!fallbackRes?.error) {
+                  subtractUploadedDeltas();
                   habitsSyncController.markSynced(userId);
                 }
               } else if (!upsertRes?.error) {
+                subtractUploadedDeltas();
                 habitsSyncController.markSynced(userId);
               }
             } catch {
@@ -403,6 +482,9 @@ export const useHabitsStore = create<HabitsState>()(
           activeDates: [],
           totalReadingSeconds: 0,
           totalListeningSeconds: 0,
+          pendingReadingSeconds: 0,
+          pendingListeningSeconds: 0,
+          lastHabitsSyncAt: null,
           dailyActivitySeconds: {},
         });
       },
@@ -474,8 +556,24 @@ export const useHabitsStore = create<HabitsState>()(
         activeDates: state.activeDates,
         totalReadingSeconds: state.totalReadingSeconds,
         totalListeningSeconds: state.totalListeningSeconds,
+        pendingReadingSeconds: state.pendingReadingSeconds,
+        pendingListeningSeconds: state.pendingListeningSeconds,
+        lastHabitsSyncAt: state.lastHabitsSyncAt,
         dailyActivitySeconds: state.dailyActivitySeconds,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        state.isSyncing = false;
+        if (Array.isArray(state.activeDates)) {
+          state.activeDates = filterValidIsoDates(state.activeDates);
+        }
+        if (typeof state.pendingReadingSeconds !== 'number') {
+          state.pendingReadingSeconds = 0;
+        }
+        if (typeof state.pendingListeningSeconds !== 'number') {
+          state.pendingListeningSeconds = 0;
+        }
+      },
     }
   )
 );

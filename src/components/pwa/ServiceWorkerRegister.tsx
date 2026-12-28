@@ -3,12 +3,30 @@
 /**
  * @module src/components/pwa/ServiceWorkerRegister
  * @scope Production client Service Worker registration and loaded-asset precache coordinator for `/sw.js`.
- * @invariant Register `/sw.js` (`scope: '/'`) strictly in browser production environments (`process.env.NODE_ENV === 'production'`), guard against duplicate registrations (`hasRegistered`), and message already-loaded same-origin `/_next/static/` URLs via `CACHE_URLS` (`collectLoadedStaticAssetUrls`) without firing eager chunk imports or redundant `registration.update()` calls.
- * @rationale Relying on natural SW install precaching for `/` and lazy route navigation warming avoids repeat `'/'` SSR triggers and eager multi-route JS chunk downloads on every page load.
- * @adr ADR-020, ADR-073, ADR-091
+ * @invariant Register `/sw.js` (`scope: '/'`) strictly in browser production environments (`process.env.NODE_ENV === 'production'`), guard against duplicate registrations (`hasRegistered`), and lazily message already-loaded same-origin `/_next/static/` URLs plus the active route shell (`'/compendium'`, `'/account'`, or `/read/<id>`, never eagerly adding unvisited route shells on `'/'`) deduplicated once per route category per session via `CACHE_URLS` (`collectLoadedStaticAssetUrls`, including `pathname` for build-skew detection) without firing eager chunk imports or redundant `registration.update()` calls.
+ * @rationale Relying on natural SW install precaching for `'/'` and lazy per-category visited route shell warming protects offline reading, Compendium, and Account hubs while avoiding repeat `'/'` SSR triggers and eager multi-route JS chunk downloads.
+ * @adr ADR-020, ADR-073, ADR-091, ADR-093
  */
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { usePathname } from 'next/navigation';
+
+const warmedShellCategories = new Set<string>();
+
+/**
+ * Clears session-scoped visited route shell warming state between unit tests.
+ */
+export function resetWarmedRouteShellsForTests(): void {
+  warmedShellCategories.clear();
+}
+
+function getWarmableShellCategory(pathname: string | null): { category: string; path: string } | null {
+  if (!pathname) return null;
+  if (pathname === '/compendium') return { category: 'compendium', path: '/compendium' };
+  if (pathname === '/account') return { category: 'account', path: '/account' };
+  if (/^\/read\/\d+$/.test(pathname)) return { category: 'read', path: pathname };
+  return null;
+}
 
 function collectLoadedStaticAssetUrls(): string[] {
   if (typeof document === 'undefined') return [];
@@ -31,13 +49,31 @@ function collectLoadedStaticAssetUrls(): string[] {
   return Array.from(urls);
 }
 
+function buildPrecacheUrlsForRoute(pathname: string | null): string[] {
+  const urls = collectLoadedStaticAssetUrls();
+  const warmable = getWarmableShellCategory(pathname);
+  if (warmable && !warmedShellCategories.has(warmable.category)) {
+    warmedShellCategories.add(warmable.category);
+    urls.push(warmable.path);
+  }
+  return urls;
+}
+
 /**
  * ServiceWorkerRegister
  * Seamlessly registers the Bookarium offline Service Worker in production
- * client environments and forwards already-loaded static JS/CSS chunks
- * cleanly to Cache Storage without triggering redundant route SSR fetches.
+ * client environments and forwards already-loaded static JS/CSS chunks plus
+ * lazily visited offline route shells cleanly to Cache Storage.
  */
 export function ServiceWorkerRegister() {
+  const pathname = usePathname();
+  const activeWorkerRef = useRef<ServiceWorker | null>(null);
+  const latestPathnameRef = useRef<string | null>(pathname ?? null);
+
+  useEffect(() => {
+    latestPathnameRef.current = pathname ?? null;
+  }, [pathname]);
+
   useEffect(() => {
     if (
       typeof window === 'undefined' ||
@@ -60,11 +96,16 @@ export function ServiceWorkerRegister() {
             registration?.active ||
             registration?.waiting ||
             registration?.installing ||
-            navigator.serviceWorker?.controller;
-          const urls = collectLoadedStaticAssetUrls();
+            navigator.serviceWorker?.controller ||
+            null;
+          activeWorkerRef.current = targetWorker;
+          const activePath =
+            latestPathnameRef.current || window.location.pathname || '/';
+          const urls = buildPrecacheUrlsForRoute(activePath);
           if (targetWorker && typeof targetWorker.postMessage === 'function' && urls.length > 0) {
             targetWorker.postMessage({
               type: 'CACHE_URLS',
+              pathname: activePath,
               urls,
             });
           }
@@ -84,6 +125,34 @@ export function ServiceWorkerRegister() {
       window.removeEventListener('load', registerSw);
     };
   }, []);
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      !('serviceWorker' in navigator) ||
+      process.env.NODE_ENV !== 'production'
+    ) {
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return;
+    }
+    const targetWorker = activeWorkerRef.current || navigator.serviceWorker?.controller || null;
+    if (!targetWorker || typeof targetWorker.postMessage !== 'function') {
+      return;
+    }
+    const warmable = getWarmableShellCategory(pathname);
+    if (!warmable || warmedShellCategories.has(warmable.category)) {
+      return;
+    }
+    warmedShellCategories.add(warmable.category);
+    const urls = [...collectLoadedStaticAssetUrls(), warmable.path];
+    targetWorker.postMessage({
+      type: 'CACHE_URLS',
+      pathname: warmable.path,
+      urls,
+    });
+  }, [pathname]);
 
   return null;
 }

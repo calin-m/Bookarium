@@ -196,6 +196,14 @@ async function purgeVercelEdgeCache(customOptions = {}, deps = {}) {
   if (!token || !projectId) {
     const details =
       'VERCEL_API_TOKEN or VERCEL_PROJECT_ID not configured — skipped cleanly.';
+    if (
+      process.env.GITHUB_ACTIONS === 'true' &&
+      process.env.GITHUB_REF === 'refs/heads/master'
+    ) {
+      logger.warn(
+        '::warning::Skipping Vercel Edge cache purge on master because VERCEL_API_TOKEN or VERCEL_PROJECT_ID is unset.'
+      );
+    }
     logger.log(`[Edge Cache Purge] Skipped — ${details}`);
     appendPurgeStepSummary(
       stepSummaryPath,

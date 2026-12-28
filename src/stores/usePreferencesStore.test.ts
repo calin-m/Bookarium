@@ -114,6 +114,7 @@ describe('usePreferencesStore', () => {
     };
 
     usePreferencesStore.getState().setCustomDefaults(samplePreset);
+    usePreferencesStore.getState().setCustomDefaultsUpdatedAt('2026-10-31T19:05:00.000Z');
     usePreferencesStore.getState().setPreferencesUpdatedAt('2026-10-31T19:00:00.000Z');
     usePreferencesStore.getState().setStickyScrollEnabled(false);
     usePreferencesStore.getState().setExitBookmarkReminderEnabled(false);
@@ -125,6 +126,9 @@ describe('usePreferencesStore', () => {
     usePreferencesStore.getState().setCompendiumPageSize(48);
 
     expect(usePreferencesStore.getState().customDefaults).toEqual(samplePreset);
+    expect(usePreferencesStore.getState().customDefaultsUpdatedAt).toBe(
+      '2026-10-31T19:05:00.000Z'
+    );
     expect(usePreferencesStore.getState().preferencesUpdatedAt).toBe(
       '2026-10-31T19:00:00.000Z'
     );
@@ -132,6 +136,7 @@ describe('usePreferencesStore', () => {
 
     usePreferencesStore.getState().resetAllPreferencesStore();
     expect(usePreferencesStore.getState().customDefaults).toBeNull();
+    expect(usePreferencesStore.getState().customDefaultsUpdatedAt).toBeNull();
     expect(usePreferencesStore.getState().preferencesUpdatedAt).toBeNull();
     expect(usePreferencesStore.getState().stickyScrollEnabled).toBe(true);
     expect(usePreferencesStore.getState().exitBookmarkReminderEnabled).toBe(true);

@@ -45,14 +45,22 @@ vi.mock('@/hooks/queries/useBooks', () => ({
   useBooks: (...args: unknown[]) => mockUseBooks(...args),
 }));
 
+const mockUseRichBookArchive = vi.fn<() => {
+  data: unknown;
+  isLoading: boolean;
+  isError: boolean;
+  error: unknown;
+  refetch: ReturnType<typeof vi.fn>;
+}>(() => ({
+  data: undefined,
+  isLoading: false,
+  isError: false,
+  error: null,
+  refetch: vi.fn(),
+}));
+
 vi.mock('@/hooks/queries/useRichBookArchive', () => ({
-  useRichBookArchive: () => ({
-    data: undefined,
-    isLoading: false,
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-  }),
+  useRichBookArchive: () => mockUseRichBookArchive(),
 }));
 
 const chapterSampleText = `*** START OF THE PROJECT GUTENBERG EBOOK PRIDE AND PREJUDICE ***
@@ -2683,6 +2691,156 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     });
 
     expect(screen.getByText(/Mr\. Bennet was among the earliest/)).toBeInTheDocument();
+  });
+
+  it('strips mismatched cached SSR initialBook metadata/translations/hubs and updates document.title on offline shell reuse', async () => {
+    const previousTitle = document.title;
+    mockParams = { id: '84' };
+    mockUseBooks.mockReturnValue({
+      data: {
+        count: 1,
+        results: [
+          {
+            ...mockBooks[0],
+            id: 84,
+            title: 'Frankenstein; Or, The Modern Prometheus',
+            authors: [{ name: 'Shelley, Mary Wollstonecraft', birth_year: 1797, death_year: 1851 }],
+          },
+        ],
+        source: 'supabase',
+      },
+      isLoading: false,
+    });
+
+    try {
+      render(
+        <BookReaderPage
+          initialBook={{
+            ...mockBooks[0],
+            id: 11,
+            title: "Alice's Adventures in Wonderland",
+            authors: [{ name: 'Carroll, Lewis', birth_year: 1832, death_year: 1898 }],
+          }}
+          primaryAuthorHub={{ slug: 'lewis-carroll', name: 'Lewis Carroll' }}
+          primaryGenreHub={{ slug: 'childrens-literature', label: "Children's Literature" }}
+          collectionLinks={[{ slug: 'alice-collection', label: 'Alice Collection' }]}
+          ssrTranslations={[{ bookId: 9001, title: 'Alice en français', languageCode: 'fr' }]}
+          relatedBooks={[{ id: 12, title: 'Through the Looking-Glass', author: 'Lewis Carroll' }]}
+        />
+      );
+
+      await waitFor(() => {
+        expect(document.title).toContain('Frankenstein');
+      });
+      expect(screen.queryByText(/Lewis Carroll/)).not.toBeInTheDocument();
+      expect(screen.queryByText('Alice Collection')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Alice en français/)).not.toBeInTheDocument();
+      expect(screen.queryByText('Through the Looking-Glass')).not.toBeInTheDocument();
+    } finally {
+      mockParams = { id: '1342' };
+      document.title = previousTitle;
+    }
+  });
+
+  it('flattens all multi-page EPUB/HTML-ZIP chapter blocks in continuous scroll mode', async () => {
+    const longParaOne = `First rich scroll block opening. ${'Alpha sentence. '.repeat(90)}`;
+    const longParaTwo = `Second rich scroll block finale. ${'Omega sentence. '.repeat(90)}`;
+
+    useReaderStore.getState().setReadingMode('scroll');
+    useReaderStore.setState({
+      currentBook: {
+        ...mockBooks[0],
+        id: 55179,
+        title: 'Rich Scroll Test Volume',
+        content_format: 'epub',
+      },
+    });
+    mockParams = { id: '55179' };
+    mockUseBooks.mockReturnValue({
+      data: {
+        count: 1,
+        results: [
+          {
+            ...mockBooks[0],
+            id: 55179,
+            title: 'Rich Scroll Test Volume',
+            content_format: 'epub',
+          },
+        ],
+        source: 'supabase',
+      },
+      isLoading: false,
+    });
+    mockUseRichBookArchive.mockReturnValue({
+      data: {
+        format: 'epub',
+        title: 'Rich Scroll Test Volume',
+        chapters: [
+          {
+            id: 0,
+            title: 'Chapter 1',
+            displayTitle: 'Chapter 1',
+            content: `${longParaOne}\n\n${longParaTwo}`,
+            startsWithHeading: false,
+            blocks: [
+              {
+                proseText: longParaOne,
+                nodes: [
+                  {
+                    type: 'element',
+                    tag: 'p',
+                    attrs: {},
+                    children: [{ type: 'text', text: longParaOne }],
+                  },
+                ],
+              },
+              {
+                proseText: longParaTwo,
+                nodes: [
+                  {
+                    type: 'element',
+                    tag: 'p',
+                    attrs: {},
+                    children: [{ type: 'text', text: longParaTwo }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    try {
+      render(<BookReaderPage />);
+      await waitFor(() => {
+        expect(screen.getByText(/First rich scroll block opening\./)).toBeInTheDocument();
+        expect(screen.getByText(/Second rich scroll block finale\./)).toBeInTheDocument();
+      });
+    } finally {
+      mockUseRichBookArchive.mockReturnValue({
+        data: undefined,
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      });
+      mockUseBooks.mockReturnValue({
+        data: {
+          count: 1,
+          results: [mockBooks[0]],
+          source: 'supabase',
+        },
+        isLoading: false,
+      });
+      useReaderStore.getState().setReadingMode('paginated');
+      useReaderStore.setState({ currentBook: null });
+      mockParams = { id: '1342' };
+    }
   });
 });
 

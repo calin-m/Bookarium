@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { Bookmark } from 'lucide-react';
 
 export interface ReaderRowBookmarkProps {
@@ -32,6 +32,13 @@ export const ReaderRowBookmark: React.FC<ReaderRowBookmarkProps> = ({
   onStartDrag,
   onEmitRowChange,
 }) => {
+  const lastPointerDownAtRef = useRef<number>(0);
+
+  const isSynthesizedAfterPointer = () => {
+    const elapsed = Date.now() - lastPointerDownAtRef.current;
+    return lastPointerDownAtRef.current > 0 && elapsed < 100;
+  };
+
   return (
     <>
       {/* Click-to-Snap Margin Rail */}
@@ -76,14 +83,17 @@ export const ReaderRowBookmark: React.FC<ReaderRowBookmarkProps> = ({
         }
         onPointerDown={(e) => {
           e.stopPropagation();
+          lastPointerDownAtRef.current = Date.now();
           onStartDrag();
         }}
         onMouseDown={(e) => {
           e.stopPropagation();
+          if (isSynthesizedAfterPointer()) return;
           onStartDrag();
         }}
         onTouchStart={(e) => {
           e.stopPropagation();
+          if (isSynthesizedAfterPointer()) return;
           onStartDrag();
         }}
         onDoubleClick={(e) => {
@@ -100,6 +110,9 @@ export const ReaderRowBookmark: React.FC<ReaderRowBookmarkProps> = ({
           } else if (e.key === 'Home') {
             e.preventDefault();
             onEmitRowChange(0);
+          } else if (e.key === 'End') {
+            e.preventDefault();
+            onEmitRowChange(getMaxBookmarkRows());
           }
         }}
         style={{
@@ -114,7 +127,7 @@ export const ReaderRowBookmark: React.FC<ReaderRowBookmarkProps> = ({
         <div
           data-testid="reader-bookmark-tab"
           data-prevent-swipe
-          className={`pointer-events-auto absolute right-full mr-0.5 sm:mr-2 origin-right top-1/2 -translate-y-1/2 flex items-center justify-center p-1 sm:p-1.5 rounded-l-md rounded-r-xs border transition-all cursor-grab active:cursor-grabbing backdrop-blur-xs shadow-2xs ${
+          className={`pointer-events-auto absolute right-full mr-0.5 sm:mr-2 origin-right top-1/2 -translate-y-1/2 flex items-center justify-center p-1 sm:p-1.5 rounded-l-md rounded-r-xs border transition-all cursor-grab active:cursor-grabbing backdrop-blur-xs shadow-2xs after:absolute after:-top-1.5 after:-bottom-1.5 after:left-0 sm:after:-left-1 after:-right-2 after:content-[''] ${
             isDraggingBookmark
               ? 'bg-primary text-primary-foreground border-primary scale-110 opacity-100 shadow-md'
               : isBookmarkActive

@@ -1,7 +1,7 @@
 /**
  * @module scripts/verify-build
- * @scope 7-Gateway Closed-Loop Quality Engine orchestrator delegating Pass 0.5 secret/boundary scanning, SQL security, live loopback HTTP probes, and Pass 5 checks to `scripts/lib/verify/{pass05-secret-scanner,sql-security-validator,live-server-probe,pass5-schema-and-graph,pass5-docs-and-architecture,pass5-release-and-freshness}.js` across secret/boundary scans (`Pass 0.5`), 7-Pillar SAST & offline license SCA (`Pass 0.75`), TypeScript (`Pass 1`), MSW API/query tests (`Pass 2`), V8 coverage thresholds (`Pass 3`), DAG-ordered living docs sync (`Pass 4`), bidirectional ADR/schema/graph/contract/colocation parity (`Pass 5`), ESLint/Knip (`Pass 6`), and Next.js production build + loopback HTTP probes (`Pass 7`).
- * @invariant Enforce zero live secrets, zero `ast-parse-error` bypasses across `.ts/.tsx/.js/.jsx/.mjs/.cjs/.mts/.cts` and `.husky/` hooks, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, active/archive Hub ↔ corpus parity (`loadDecisionsCorpus`, `## ✅ Active ADR Index`, `## 📦 Archived ADR Index`), active-only `@adr` enforcement (banning `archivedAdrSet` and `retiredAdrSet`), duplicate `Partially Superseded` boilerplate guard (`> 3` identical), grandfathered `ADR-093+` hygiene bounds (`> 12 KB` warn / `> 25 KB` cap, `<= 3,000` chars/line, `< 3` inline `vX.Y.Z` tags), circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), CSP/R2 AST hardening (`validateCspBuilderAst`, `validateR2ClientSecurityAst`), comment-stripped SQL parser/RLS/function parity (`validateSqlSchemaSecurity`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), blocking full-tree `high`/`critical` CVE audits (`npm audit --audit-level=high`), `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, `package.json` script documentation parity (`README.md` / `docs/PIPELINE_GUIDE.md` / `DEVELOPMENT.md` + `scriptMetaMap`), diff-scoped Gate 7 `scripts/lib/` export-vs-`@scope` advisories, stale 40-char Action SHA bans across editable guides, `.github/workflows/ci.yml` canonical generated-artifact circular parity (`.husky/pre-commit`, `livingDocs`, `README.md`, `.agents/AGENTS.md`, `docs/PIPELINE_GUIDE.md`, `.github/pull_request_template.md`), relative Markdown link validity, dynamic recursive `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, `src/proxy.test.ts` co-location, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
+ * @scope 7-Gateway Closed-Loop Quality Engine orchestrator delegating Pass 0.5 secret/boundary scanning, SQL security, live loopback HTTP probes, and Pass 5 checks to `scripts/lib/verify/{pass05-secret-scanner,sql-security-validator,live-server-probe,pass5-schema-and-graph,pass5-docs-and-architecture,pass5-release-and-freshness}.js` across secret/boundary scans (`Pass 0.5`), 7-Pillar SAST with single-pass `npm audit --json` & offline license SCA (`Pass 0.75`), TypeScript (`Pass 1`), V8 coverage thresholds (`Pass 3`), zero-spawn MSW API/query verification from `coverage/test-results.json` (`Pass 2`), DAG-ordered living docs sync (`Pass 4`), bidirectional ADR/schema/graph/contract/colocation parity (`Pass 5`), ESLint/Knip (`Pass 6`), and Next.js production build + loopback HTTP probes (`Pass 7`).
+ * @invariant Enforce zero live secrets, zero `ast-parse-error` bypasses across `.ts/.tsx/.js/.jsx/.mjs/.cjs/.mts/.cts` and `.husky/` hooks, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, active/archive Hub ↔ corpus parity (`loadDecisionsCorpus`, `## ✅ Active ADR Index`, `## 📦 Archived ADR Index`), active-only `@adr` enforcement (banning `archivedAdrSet` and `retiredAdrSet`), duplicate `Partially Superseded` boilerplate guard (`> 3` identical), grandfathered `ADR-093+` hygiene bounds (`> 12 KB` warn / `> 25 KB` cap, `<= 3,000` chars/line, `< 3` inline `vX.Y.Z` tags), circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), CSP/R2 AST hardening (`validateCspBuilderAst`, `validateR2ClientSecurityAst`), comment-stripped SQL parser/RLS/function parity (`validateSqlSchemaSecurity`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), single-pass blocking full-tree `high`/`critical` CVE audits (`npm audit --json`), `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, `package.json` script documentation parity (`README.md` / `docs/PIPELINE_GUIDE.md` / `DEVELOPMENT.md` + `scriptMetaMap`), diff-scoped Gate 7 `scripts/lib/` export-vs-`@scope` advisories (advisory-only changelog drift under `--security-only`), stale 40-char Action SHA bans across editable guides, `.github/workflows/ci.yml` canonical generated-artifact circular parity (`.husky/pre-push`, `livingDocs`, `README.md`, `.agents/AGENTS.md`, `docs/PIPELINE_GUIDE.md`, `.github/pull_request_template.md`), relative Markdown link validity, dynamic recursive `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, `src/proxy.test.ts` co-location, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
  * @rationale Providing a single fail-closed CLI orchestrator shared by pre-commit hooks, local verification, and GitHub Actions CI eliminates blind spots between static security rules, database schemas, build outputs, and living documentation.
  * @adr ADR-073, ADR-079, ADR-081
  */
@@ -172,76 +172,78 @@ function pass075SecurityAndSastAudit() {
     return false;
   }
 
-  const auditRes = runCommand(`${npmCmd} audit --omit=dev --audit-level=high`, false, 6000);
-  if (!auditRes.success) {
-    const combinedOutput = formatCommandOutput(auditRes);
-    const isNetworkOrRegistryError =
-      /Service Unavailable|ECONNRESET|ENOTFOUND|ETIMEDOUT|ERR_SOCKET_TIMEOUT|E503|code E\d{3}|npm ERR! network|timed out|timeout/i.test(
-        combinedOutput
-      );
-
-    if (isNetworkOrRegistryError) {
-      if (process.env.CI === 'true') {
-        logFail(
-          'npm audit failed due to registry/network timeout in CI (fail-closed enforcement).'
-        );
-        console.error(combinedOutput);
-        return false;
-      }
-      console.log(
-        `${colors.yellow}⚠ [WARN] npm registry temporarily unavailable or degraded. Lockfile sanity verified; skipping remote CVE audit.${colors.reset}`
-      );
-    } else {
-      logFail('High or critical security vulnerability detected in production dependencies:');
-      console.error(combinedOutput);
-      return false;
+  const auditRes = runCommand(`${npmCmd} audit --json`, false, 8000);
+  const auditNetworkErrRegex =
+    /Service Unavailable|ECONNRESET|ENOTFOUND|ETIMEDOUT|ERR_SOCKET_TIMEOUT|E503|code E\d{3}|npm ERR! network|timed out|timeout|ENETUNREACH|EAI_AGAIN/i;
+  let parsedAudit = null;
+  if (typeof auditRes.stdout === 'string' && auditRes.stdout.trim().startsWith('{')) {
+    try {
+      parsedAudit = JSON.parse(auditRes.stdout);
+    } catch {
+      parsedAudit = null;
     }
-  } else {
-    logPass('Pillar 1: Lockfile integrity (SHA-512, HTTPS npm registry, specifier sync) and 0 runtime high/critical CVEs verified.');
   }
 
-  const fullTreeHighAuditRes = runCommand(`${npmCmd} audit --audit-level=high`, false, 6000);
-  if (!fullTreeHighAuditRes.success) {
-    const fullHighOutput = formatCommandOutput(fullTreeHighAuditRes);
-    const isFullHighNetworkErr =
-      /Service Unavailable|ECONNRESET|ENOTFOUND|ETIMEDOUT|ERR_SOCKET_TIMEOUT|E503|code E\d{3}|npm ERR! network|timed out|timeout/i.test(
-        fullHighOutput
+  const auditErrCode = parsedAudit?.error?.code || '';
+  const auditErrSummary = parsedAudit?.error?.summary || '';
+  const combinedAuditOutput = formatCommandOutput(auditRes);
+  const isNetworkOrRegistryError =
+    (!parsedAudit?.metadata?.vulnerabilities &&
+      (auditNetworkErrRegex.test(combinedAuditOutput) ||
+        auditNetworkErrRegex.test(`${auditErrCode} ${auditErrSummary}`))) ||
+    Boolean(parsedAudit?.error && auditNetworkErrRegex.test(`${auditErrCode} ${auditErrSummary}`));
+
+  if (isNetworkOrRegistryError) {
+    if (process.env.CI === 'true') {
+      logFail(
+        'npm audit (--json) failed due to registry/network timeout in CI (fail-closed enforcement).'
       );
-    if (isFullHighNetworkErr) {
-      if (process.env.CI === 'true') {
-        logFail(
-          'Full-tree npm audit (--audit-level=high) failed due to registry/network timeout in CI (fail-closed enforcement).'
-        );
-        console.error(fullHighOutput);
-        return false;
-      }
-      console.log(
-        `${colors.yellow}⚠ [WARN] npm registry temporarily unavailable for full-tree high/critical audit; skipping remote devDependencies check locally.${colors.reset}`
-      );
-    } else {
-      logFail('High or critical security vulnerability detected in full dependency tree (including devDependencies):');
-      console.error(fullHighOutput);
+      console.error(combinedAuditOutput);
       return false;
     }
-  } else {
-    logPass('Pillar 1 (Full Tree High/Critical): 0 high/critical advisories across production and devDependencies.');
-  }
+    console.log(
+      `${colors.yellow}⚠ [WARN] npm registry temporarily unavailable or degraded. Lockfile sanity verified; skipping remote CVE audit.${colors.reset}`
+    );
+  } else if (parsedAudit?.metadata?.vulnerabilities) {
+    const counts = parsedAudit.metadata.vulnerabilities;
+    const highCount = Number(counts.high || 0);
+    const criticalCount = Number(counts.critical || 0);
+    const moderateCount = Number(counts.moderate || 0);
+    const vulnEntries = Object.entries(parsedAudit.vulnerabilities || {});
 
-  const fullAuditRes = runCommand(`${npmCmd} audit --audit-level=moderate`, false, 6000);
-  if (!fullAuditRes.success) {
-    const fullOutput = formatCommandOutput(fullAuditRes);
-    const isFullAuditNetworkErr =
-      /Service Unavailable|ECONNRESET|ENOTFOUND|ETIMEDOUT|ERR_SOCKET_TIMEOUT|E503|code E\d{3}|npm ERR! network|timed out|timeout/i.test(
-        fullOutput
+    if (highCount > 0 || criticalCount > 0) {
+      logFail(
+        `High or critical security vulnerability detected in full dependency tree (high: ${highCount}, critical: ${criticalCount}):`
       );
-    if (!isFullAuditNetworkErr) {
-      console.log(
-        `${colors.yellow}⚠ [WARN] Full-tree npm audit detected non-blocking dev/moderate advisories:${colors.reset}`
-      );
-      console.warn(fullOutput);
+      for (const [pkgName, info] of vulnEntries) {
+        if (info && (info.severity === 'high' || info.severity === 'critical')) {
+          console.error(`  - ${pkgName}: ${info.severity}`);
+        }
+      }
+      return false;
     }
+
+    logPass(
+      'Pillar 1: Lockfile integrity (SHA-512, HTTPS npm registry, specifier sync) and 0 high/critical advisories across production and devDependencies (single-pass npm audit --json).'
+    );
+    if (moderateCount > 0) {
+      console.log(
+        `${colors.yellow}⚠ [WARN] Full-tree npm audit detected ${moderateCount} non-blocking moderate advisory(ies):${colors.reset}`
+      );
+      for (const [pkgName, info] of vulnEntries) {
+        if (info && info.severity === 'moderate') {
+          console.warn(`  - ${pkgName}: moderate`);
+        }
+      }
+    } else {
+      logPass('Pillar 1 (Full Tree): 0 moderate/high/critical advisories across production and devDependencies.');
+    }
+  } else if (!auditRes.success) {
+    logFail('npm audit (--json) failed with unparseable output:');
+    console.error(combinedAuditOutput);
+    return false;
   } else {
-    logPass('Pillar 1 (Full Tree): 0 moderate/high/critical advisories across production and devDependencies.');
+    logPass('Pillar 1: Lockfile integrity and single-pass npm audit --json completed cleanly.');
   }
 
   // Pillar 2: Static SAST SSRF & Rate-Limiting Audit for All Next.js Route Handlers
@@ -496,16 +498,44 @@ function pass1Typecheck() {
 }
 
 // -------------------------------------------------------------
-// PASS 2: Vitest MSW Server & Queries
+// PASS 2: Vitest MSW Server & Queries (Zero-Spawn Check from Pass 3 JSON Report)
 // -------------------------------------------------------------
 function pass2ServerMocks() {
-  logHeader('Pass 2: Vitest MSW Server & React Query Validation');
-  const res = runCommand(`${npxCmd} vitest run src/hooks/queries src/app/api --reporter=verbose`, true);
-  if (!res.success) {
-    logFail('MSW server mock or query hook test failed.');
+  logHeader('Pass 2: Vitest MSW Server & React Query Validation (from Pass 3 report)');
+  const resultsPath = path.join(rootDir, 'coverage', 'test-results.json');
+  if (!fs.existsSync(resultsPath)) {
+    logFail('Missing coverage/test-results.json from Pass 3 (cannot verify MSW/query/API suites).');
     return false;
   }
-  logPass('MSW v3 network interception and React Query hooks verified.');
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(resultsPath, 'utf-8'));
+  } catch (err) {
+    logFail(`Failed to parse coverage/test-results.json: ${err.message}`);
+    return false;
+  }
+  const targetSuites = (parsed?.testResults || []).filter((tr) => {
+    const rel = path.relative(rootDir, String(tr?.name || '')).replace(/\\/g, '/');
+    return rel.startsWith('src/hooks/queries/') || rel.startsWith('src/app/api/');
+  });
+  if (targetSuites.length === 0) {
+    logFail('No src/hooks/queries or src/app/api suites found in coverage/test-results.json.');
+    return false;
+  }
+  const failedSuites = targetSuites.filter((tr) => {
+    if (tr.status !== 'passed') return true;
+    return (tr.assertionResults || []).some((a) => a.status === 'failed');
+  });
+  if (failedSuites.length > 0) {
+    logFail(`MSW server mock or query hook test failed in ${failedSuites.length} suite(s).`);
+    failedSuites.forEach((tr) => {
+      console.error(`  - ${path.relative(rootDir, tr.name).replace(/\\/g, '/')}`);
+    });
+    return false;
+  }
+  logPass(
+    `MSW v3 network interception and React Query hooks verified (${targetSuites.length} suites passed in Pass 3).`
+  );
   return true;
 }
 
@@ -602,7 +632,7 @@ const {
   validateReleaseAndParityGates,
 } = require('./lib/verify/pass5-release-and-freshness');
 
-function pass5AdrValidation() {
+function pass5AdrValidation({ isSecurityOnly = false } = {}) {
   logHeader('Pass 5: ADR Ledger, Governance Docs, SQL<->TS Schema Parity, Dependency Graph & Test Co-Location');
 
   const logAdvisory = (msg) => console.log(`${colors.yellow}${msg}${colors.reset}`);
@@ -631,6 +661,7 @@ function pass5AdrValidation() {
     ...validateWorkingTreeFreshness(rootDir, {
       contractedFilesSet: graphRes.contractedFilesSet,
       onAdvisory: logAdvisory,
+      advisoryOnly: isSecurityOnly,
     })
   );
   docViolations.push(...validateReleaseAndParityGates(rootDir, { decisionsCorpus }));
@@ -768,7 +799,7 @@ async function runAllGateways() {
         haltBanner: '🚫 PRE-COMMIT SECURITY AUDIT HALTED: SAST, OWASP, or AST rule violation detected.',
       },
       {
-        run: pass5AdrValidation,
+        run: () => pass5AdrValidation({ isSecurityOnly: true }),
         haltBanner:
           '🚫 PRE-COMMIT GOVERNANCE AUDIT HALTED: Documentation, changelog integrity, schema parity, or test co-location issue detected (0 security vulnerabilities).',
       },
@@ -790,8 +821,8 @@ async function runAllGateways() {
     pass05SecretScanner,
     pass075SecurityAndSastAudit,
     pass1Typecheck,
-    pass2ServerMocks,
     pass3ClientUI,
+    pass2ServerMocks,
     pass4DocsSync,
     pass5AdrValidation,
     pass6QualityAudit,

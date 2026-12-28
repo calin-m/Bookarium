@@ -87,4 +87,35 @@ describe('scripts/lib/verify/pass5-docs-and-architecture', () => {
       res.docViolations.filter((v: string) => v.includes('architecture directory count'))
     ).toEqual([]);
   });
+
+  it('flags stale Service Worker version references in README.md and docs/INFRASTRUCTURE.md', () => {
+    const dir = makeTmpDir();
+    fs.mkdirSync(path.join(dir, 'public'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'docs', 'architecture'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'public', 'sw.js'),
+      "const CACHE_NAME = 'bookarium-app-shell-v11';\n",
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'ARCHITECTURE.md'),
+      'Service Worker `bookarium-app-shell-v11` (v11)\n',
+      'utf8'
+    );
+    fs.writeFileSync(path.join(dir, 'docs', 'architecture', 'extra.md'), '# Extra\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'README.md'), 'Lean App Shell `v10` Service Worker\n', 'utf8');
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'INFRASTRUCTURE.md'),
+      'Browser SPA, Service Worker (sw.js v10)\n',
+      'utf8'
+    );
+
+    const res = pass5Docs.validateSemanticDocsAndArchitectureParity(dir);
+    expect(
+      res.docViolations.some((v: string) => v.includes('README.md') && v.includes('v10'))
+    ).toBe(true);
+    expect(
+      res.docViolations.some((v: string) => v.includes('docs/INFRASTRUCTURE.md') && v.includes('v10'))
+    ).toBe(true);
+  });
 });

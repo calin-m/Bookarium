@@ -62,4 +62,8 @@ describe('scripts/lib/r2-delta-planner', () => {
     expect(plan.copyrightedDeleteCount).toBe(1);
     expect(plan.withdrawnCandidateCount).toBe(0);
   });
+
+  it('exports aligned 256 MiB MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES ceiling', () => {
+    expect(planner.MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES).toBe(256 * 1024 * 1024);
+  });
 });

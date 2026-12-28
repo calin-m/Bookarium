@@ -1,7 +1,7 @@
 /**
  * @module src/lib/api-utils
- * @scope Shared HTTP security utilities enforcing API query allowlists, Fetch Metadata & programmatic raw-text isolation (`guardContentAssetRequest`, shared `DISALLOWED_SCRAPER_BOT_USER_AGENTS`), `nosniff`/`CORP` response headers, unified HTTPS proxy detection (`resolveForwardedProtoIsHttps`, `isHttpsRequest`), and rightmost-hop client IP + IPv6 `/64` rate-limit key normalization.
- * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`) and `cross-site` subresource hotlinks across `/api/books/content` and `/covers/*` (`isBlockedContentAssetRequest`, returning `403 no-store` while failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` (`isDisallowedScraperBotUserAgent` / `isDisallowedRawTextBotUserAgent`), trust non-Vercel `cf-connecting-ip` / `x-real-ip` proxy headers only behind explicit opt-in flags (`TRUST_CLOUDFLARE_HEADERS` / `TRUST_X_REAL_IP`), collapse unparseable non-IP rate-limit keys to `'unknown'`, normalize IPv6 addresses to `/64` prefixes (`getRateLimitClientKey`), and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
+ * @scope Shared HTTP security utilities enforcing API query allowlists, Fetch Metadata & programmatic scraper isolation (`guardContentAssetRequest`, `guardScraperBotRequest`, shared `DISALLOWED_SCRAPER_BOT_USER_AGENTS`), `nosniff`/`CORP` response headers, unified HTTPS proxy detection (`resolveForwardedProtoIsHttps`, `isHttpsRequest`), and `TRUSTED_PROXY_HOPS`-aware client IP + IPv6 `/64` rate-limit key normalization.
+ * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`), `cross-site` subresource hotlinks, and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` across `/api/books/content`, `/covers/*`, and proxy-excluded API/OG routes (`isBlockedContentAssetRequest`, `guardScraperBotRequest`, returning `403` `private, no-store, max-age=0` or `no-store` while failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations (`isDisallowedRawTextBotUserAgent`), trust non-Vercel `cf-connecting-ip` / `x-real-ip` proxy headers only behind explicit opt-in flags (`TRUST_CLOUDFLARE_HEADERS` / `TRUST_X_REAL_IP`), support bounded `TRUSTED_PROXY_HOPS` (`1..10`, default `1`) for non-Vercel `x-forwarded-for` selection, prevent distinct malformed non-empty IP tokens from collapsing into `'unknown'` in `getRateLimitClientKey`, normalize IPv6 addresses to `/64` prefixes, and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
  * @rationale Centralizing Fetch Metadata, proxy HTTPS detection (`resolveForwardedProtoIsHttps` shared with Supabase SSR & callback routes), bot blocklists (`DISALLOWED_SCRAPER_BOT_USER_AGENTS` shared with `robots.ts`), and `no-store` error headers prevents security-header drift, cache poisoning, and subnet-rotation rate-limit bypasses across API routes.
  * @adr ADR-016, ADR-022, ADR-080, ADR-082, ADR-086
  */
@@ -123,11 +123,22 @@ export function createNoStoreErrorResponse(
 }
 
 /**
+ * Parses `TRUSTED_PROXY_HOPS` as a bounded positive integer in `[1, 10]` (default `1`).
+ */
+export function resolveTrustedProxyHops(env: Record<string, string | undefined> = process.env): number {
+  const raw = (env.TRUSTED_PROXY_HOPS || '').trim();
+  if (!/^\d+$/.test(raw)) return 1;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isInteger(parsed) || parsed < 1) return 1;
+  return Math.min(parsed, 10);
+}
+
+/**
  * Extracts the client IP address from proxy headers with anti-spoofing precedence:
  * 1. Vercel platform-set header ('x-vercel-forwarded-for') strictly when running on Vercel (`VERCEL=1`, rightmost comma token)
  * 2. Opt-in Cloudflare header ('cf-connecting-ip') when not running on Vercel and TRUST_CLOUDFLARE_HEADERS=true
  * 3. Opt-in reverse-proxy real IP ('x-real-ip') when not running on Vercel and TRUST_X_REAL_IP=true
- * 4. The rightmost (edge gateway appended) IP from 'x-forwarded-for'
+ * 4. The Nth-from-right (`TRUSTED_PROXY_HOPS`, default `1`) IP from 'x-forwarded-for'
  * 5. Safe fallback to '127.0.0.1'
  */
 export function getClientIp(request: Request | { headers: Headers }): string {
@@ -159,7 +170,8 @@ export function getClientIp(request: Request | { headers: Headers }): string {
   if (forwardedFor) {
     const parts = forwardedFor.split(',').map((p) => p.trim()).filter(Boolean);
     if (parts.length > 0) {
-      return parts[parts.length - 1];
+      const hops = process.env.VERCEL === '1' ? 1 : resolveTrustedProxyHops();
+      return parts[Math.max(0, parts.length - hops)];
     }
   }
 
@@ -284,10 +296,20 @@ export function normalizeRateLimitIp(ip: string): string {
 }
 
 /**
- * Resolves the canonical rate-limiter partition key (`IPv4` or `/64`-masked `IPv6`) for an HTTP request.
+ * Resolves the canonical rate-limiter partition key (`IPv4`, `/64`-masked `IPv6`, or
+ * bounded `raw:<token>` for distinct unparseable non-empty headers) for an HTTP request.
  */
 export function getRateLimitClientKey(request: Request | { headers: Headers }): string {
-  return normalizeRateLimitIp(getClientIp(request));
+  const rawIp = getClientIp(request);
+  const trimmed = String(rawIp || '').trim();
+  if (!trimmed || trimmed.toLowerCase() === 'unknown') {
+    return 'unknown';
+  }
+  const normalized = normalizeRateLimitIp(trimmed);
+  if (normalized === 'unknown') {
+    return `raw:${trimmed.slice(0, 64).toLowerCase()}`;
+  }
+  return normalized;
 }
 
 export function resolveForwardedProtoIsHttps(
@@ -578,6 +600,11 @@ export function isBlockedContentAssetRequest(request: ContentAssetRequestShape):
     return false;
   }
 
+  const userAgent = request.headers.get('user-agent');
+  if (isDisallowedScraperBotUserAgent(userAgent)) {
+    return true;
+  }
+
   const isRawText =
     pathname.endsWith('/api/books/content') &&
     (contentType === '' ||
@@ -585,7 +612,7 @@ export function isBlockedContentAssetRequest(request: ContentAssetRequestShape):
       contentType === 'epub' ||
       contentType === 'html_zip');
 
-  if (isRawText && isDisallowedRawTextBotUserAgent(request.headers.get('user-agent'))) {
+  if (isRawText && isDisallowedRawTextBotUserAgent(userAgent)) {
     return true;
   }
 
@@ -606,6 +633,29 @@ export function isBlockedContentAssetRequest(request: ContentAssetRequestShape):
     BLOCKED_CONTENT_FETCH_DESTS.has(dest) ||
     mode === 'navigate' ||
     site === 'cross-site'
+  );
+}
+
+/**
+ * Returns a non-cacheable `403` (`private, no-store, max-age=0`) response for requests
+ * matching `DISALLOWED_SCRAPER_BOT_USER_AGENTS` on proxy-excluded API and OG routes,
+ * leaving `200` CDN `Vary` headers completely untouched.
+ */
+export function guardScraperBotRequest(
+  request: Request | { headers: Pick<Headers, 'get'> }
+): NextResponse | null {
+  if (!isDisallowedScraperBotUserAgent(request.headers.get('user-agent'))) {
+    return null;
+  }
+  return NextResponse.json(
+    { error: 'Automated scraping is not permitted.' },
+    {
+      status: 403,
+      headers: {
+        'Cache-Control': 'private, no-store, max-age=0',
+        ...buildApiSecurityHeaders('same-origin'),
+      },
+    }
   );
 }
 

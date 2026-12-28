@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/reader/useReaderSurfaceAnnotations
+ * @scope Monotonic Spoiler Shield filtering (`resolveSpoilerShieldBoundary` + `isFellowAnnotationVisibleUnderShield`) across active and adjacent curl sheets, one-shot `appliedUrlAnnotationIdRef` + `jumpToRef` URL annotation deep-linking dismissed cleanly on page turns (`dismissAnnotationTarget`), pinned bookmark reflow resolution, and unified jump handling for `BookReaderClient.tsx`.
+ */
+
 import { useMemo, useCallback, useEffect, useRef } from 'react';
 import type { Annotation, FellowAnnotation } from '@/stores/useAnnotationStore';
 import type { ChapterSection } from '@/lib/gutenberg-parser';

@@ -1,7 +1,7 @@
 /**
  * @module src/lib/reader-cloud-sync
  * @scope Complete Supabase `reading_progress` synchronization, coalescing (`readerSyncController` via `createUserSyncController`), debounce scheduler (`scheduleDebouncedPositionSync`), write-only pre-sign-out batch flush (`executeFlushPendingPositions`), cloud clearing (`executeClearCloudReadingPosition`, `executeClearAllCloudVolumes`), fractional row-bookmark decoding, synthetic Page-1 ghost detection (`isGhostReadingPosition`, `isGhostCloudRow`), stored-resume (`hasMeaningfulReadingPosition`) vs. session-engagement (`isEngagedReadingPosition`) thresholds, cycle-free local pool lookup (`registerLocalBookPoolResolver`, `resolveLocalCachedBook`), and lifespan-preserving reconciliation for `public.reading_progress`.
- * @invariant Encode row bookmark offsets fractionally on `scroll_offset` (`page + row / 1000`) alongside reflow-anchored `bookmark_text`, coerce malformed numeric fields safely via `toFiniteNumber`, identify and purge empty Page-1 ghost rows cleanly via `isGhostReadingPosition` / `isGhostCloudRow` (preserving non-null `bookmark_text` rows via `.is('bookmark_text', null)`), cancel pending `progressDebounceTimers` when a newer cloud bookmark is adopted (`clearPositionDebounceTimer`, `clearAllPositionDebounceTimers`), debounce routine position writes by `POSITION_SYNC_DEBOUNCE_MS` (`12_000ms`), select explicit slim `reading_progress` columns (no `select('*')`), clear uploaded IDs cleanly via `clearUploadedDirtyPositions`, record `deletedPositionBookIds` tombstones when `executeClearAllCloudVolumes` fails or runs offline, and flush pending dirty/debounced coordinates in one batch (`upsertReadingProgressBatch`) inside `executeFlushPendingPositions` without emitting writes when clean or offline.
+ * @invariant Encode row bookmark offsets fractionally on `scroll_offset` (`page + row / 1000`) alongside reflow-anchored `bookmark_text`, coerce malformed numeric fields safely via `toFiniteNumber`, identify and purge empty Page-1 ghost rows cleanly via `isGhostReadingPosition` / `isGhostCloudRow` (preserving non-null `bookmark_text` rows via `.is('bookmark_text', null)`), paginate `reading_progress` pulls up to `READING_PROGRESS_MAX_ROWS` (`5000`) with duck-typed secondary `.order('book_id', { ascending: true })` tie-breaking while skipping destructive local-only pruning whenever the `5,000`-row cap truncates results, cancel pending `progressDebounceTimers` when a newer cloud bookmark is adopted (`clearPositionDebounceTimer`, `clearAllPositionDebounceTimers`), debounce routine position writes by `POSITION_SYNC_DEBOUNCE_MS` (`12_000ms`), select explicit slim `reading_progress` columns (no `select('*')`), clear uploaded IDs cleanly via `clearUploadedDirtyPositions`, record `deletedPositionBookIds` tombstones when `executeClearAllCloudVolumes` fails or runs offline, and flush pending dirty/debounced coordinates in one batch (`upsertReadingProgressBatch`) inside `executeFlushPendingPositions` without emitting writes when clean or offline.
  * @invariant Reject placeholder titles/authors (`hasAuthenticPositionTitle`, `hasAuthenticPositionAuthors`), coalesce reads via `readerSyncController` (`invalidateReaderSyncCooldown`), coalesce and guard single-book `executeRestoreReadingPositionFromCloud` behind offline/session/warm-controller checks (`PASSIVE_VIEW_SYNC_COOLDOWN_MS`), verify active cloud sessions ahead of mutations, reuse authentic local bookshelf/favorite/recent or `FEATURED_HERO_BOOKS` metadata in memory (`resolveLocalCachedBook`) before hydrating lean `public.reading_progress` rows from `public.books` (`fetchCatalogBooksByIds`), and keep embedded contributor lifespans (`hasEmbeddedLifespans`) during cloud merges (`extractVerifiedAuthors`).
  * @rationale Extracting batched cloud sync, debounce timers, and zero-cycle metadata hydration into `reader-cloud-sync.ts` protects reading coordinates across reloads and clean logouts while preventing `HTTP 451` lifespan regressions and redundant metadata writes.
  * @adr ADR-014, ADR-068, ADR-070, ADR-080, ADR-086, ADR-087
@@ -31,6 +31,8 @@ import {
 } from '@/lib/book-metadata';
 import { formatAuthorWithLifespan } from '@/lib/adapters/book.adapter';
 import { resolveBookCoverUrl } from '@/lib/utils';
+
+export const READING_PROGRESS_MAX_ROWS = 5000;
 
 export type LocalBookPoolResolver = (bookId: number) => CatalogBook | undefined;
 
@@ -690,18 +692,30 @@ export function executeReaderCloudSync(
           data: rawRows,
           error,
           nonArrayFirstPage,
-        } = await fetchPaginatedUserRows<Record<string, unknown>>(() =>
-          supabase
-            .from('reading_progress')
-            .select(READING_PROGRESS_SELECT_COLUMNS)
-            .eq('user_id', userId)
-            .order('last_read_at', { ascending: false })
+        } = await fetchPaginatedUserRows<Record<string, unknown>>(
+          () => {
+            const ordered = supabase
+              .from('reading_progress')
+              .select(READING_PROGRESS_SELECT_COLUMNS)
+              .eq('user_id', userId)
+              .order('last_read_at', { ascending: false });
+            const orderFn = (ordered as { order?: unknown }).order;
+            return typeof orderFn === 'function'
+              ? (
+                  ordered as {
+                    order: (col: string, opts: { ascending: boolean }) => unknown;
+                  }
+                ).order('book_id', { ascending: true })
+              : ordered;
+          },
+          { maxRows: READING_PROGRESS_MAX_ROWS }
         );
 
         if (error || nonArrayFirstPage) return;
         const data = rawRows as unknown as Array<
           import('@/types/database.types').Database['public']['Tables']['reading_progress']['Row']
         >;
+        const isRemoteTruncated = data.length >= READING_PROGRESS_MAX_ROWS;
 
         // Cloud sanitization: purge legacy 0% Page-1 orphaned records only when present (never deleting bookmarked rows)
         if (data.some((row) => isGhostCloudRow(row))) {
@@ -835,7 +849,7 @@ export function executeReaderCloudSync(
 
               if (hasUnsyncedLocalEdit) {
                 healedInCloud.push({ bookId: id, position: pos });
-              } else {
+              } else if (!isRemoteTruncated) {
                 delete nextPositions[id];
                 delete nextProgress[id];
               }

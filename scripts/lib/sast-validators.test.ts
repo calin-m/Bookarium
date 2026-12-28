@@ -1131,15 +1131,15 @@ jobs:
   describe('auditLegalDocumentationParity', () => {
     it('passes against live privacy/page.tsx, copyright/page.tsx, and AccountDeleteModal.tsx specs', () => {
       const privacySource = fs.readFileSync(
-        path.join(ROOT_DIR, 'src/app/(app)/privacy/page.tsx'),
+        path.join(ROOT_DIR, 'src/app/(public)/privacy/page.tsx'),
         'utf-8'
       );
       const termsSource = fs.readFileSync(
-        path.join(ROOT_DIR, 'src/app/(app)/terms/page.tsx'),
+        path.join(ROOT_DIR, 'src/app/(public)/terms/page.tsx'),
         'utf-8'
       );
       const copyrightSource = fs.readFileSync(
-        path.join(ROOT_DIR, 'src/app/(app)/copyright/page.tsx'),
+        path.join(ROOT_DIR, 'src/app/(public)/copyright/page.tsx'),
         'utf-8'
       );
       const deleteModalSource = fs.readFileSync(
@@ -1177,7 +1177,7 @@ jobs:
           cdnTextSeconds: runtimeSpec.routeCache.contentText.sMaxAge,
           cdnCoverSeconds: runtimeSpec.routeCache.contentCover.sMaxAge,
         }).join('\n')
-      ).toContain('Terms documentation drift in src/app/(app)/terms/page.tsx');
+      ).toContain('Terms documentation drift in src/app/(public)/terms/page.tsx');
     });
 
     it('detects SW/cache/cookie/CDN TTL drift, bare 300 duration false-positives, missing offlineStorageLimitMb, and missing AccountDeleteModal warnings', () => {

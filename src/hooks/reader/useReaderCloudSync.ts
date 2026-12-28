@@ -2,8 +2,8 @@
 
 /**
  * @module src/hooks/reader/useReaderCloudSync
- * @scope Authenticated online Focus Reader cloud synchronization coordinator for `useAnnotationStore`, `useReaderStore`, `useFellowshipStore`, readable symposium marginalia (`hasReadableSymposiums`), and `fellowAnnotationsCount` self-healing identity enrichment.
- * @invariant Pass `{ minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS, skipFellowAnnotations: true }` on mount and drawer open so passive reads honor the 2-minute view-navigation cooldown and avoid scanning `user_annotations` for fellow notes unless `hasReadableSymposiums` holds, skipping all cloud calls when offline or unauthenticated.
+ * @scope Authenticated online Focus Reader cloud synchronization coordinator for `useAnnotationStore`, `useReaderStore`, `useFellowshipStore`, readable symposium marginalia (`hasReadableSymposiums`), visible-tab active Symposium polling (`ACTIVE_SYMPOSIUM_POLL_INTERVAL_MS`), and `fellowAnnotationsCount` self-healing identity enrichment.
+ * @invariant Pass `{ minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS, skipFellowAnnotations: true }` on mount and drawer open so passive reads honor the 2-minute view-navigation cooldown and avoid scanning `user_annotations` for fellow notes unless `hasReadableSymposiums` holds, run visible-tab `ACTIVE_SYMPOSIUM_POLL_INTERVAL_MS` (`60_000 ms`) companion polling (with `visibilitychange` resume) strictly when authenticated, online, and viewing a book with an active/completed Symposium, and skip all cloud calls when offline or unauthenticated.
  * @rationale Isolating Focus Reader cloud orchestration into a dedicated hook prevents overlapping all-books and per-book marginalia queries inside `BookReaderClient.tsx`.
  * @adr ADR-055, ADR-080, ADR-086
  */
@@ -13,6 +13,8 @@ import { PASSIVE_VIEW_SYNC_COOLDOWN_MS } from '@/lib/sync-primitives';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useFellowshipStore, hasReadableSymposiums } from '@/stores/useFellowshipStore';
 import type { ReaderCircleRow, SymposiumSessionRow } from '@/types/database.types';
+
+export const ACTIVE_SYMPOSIUM_POLL_INTERVAL_MS = 60_000;
 
 export interface UseReaderCloudSyncParams {
   userId?: string;
@@ -114,4 +116,50 @@ export function useReaderCloudSync({
       }
     }
   }, [isAnnotationsOpen, userId, numericId, isOffline, syncWithCloud, fetchFellowAnnotationsForBook]);
+
+  // Visible-tab active Symposium polling keeps companion progress and marginalia fresh without Realtime WebSockets
+  const hasActiveBookSymposium = Boolean(
+    userId && !isOffline && numericId > 0 && hasReadableSymposiums(symposiums, userId, numericId)
+  );
+  useEffect(() => {
+    if (!hasActiveBookSymposium || !userId) return;
+
+    const pollCompanionState = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      await fetchFellowshipData(userId, { minSyncIntervalMs: ACTIVE_SYMPOSIUM_POLL_INTERVAL_MS });
+      if (hasReadableSymposiums(useFellowshipStore.getState().symposiums, userId, numericId)) {
+        await fetchFellowAnnotationsForBook(numericId, userId, undefined, {
+          minSyncIntervalMs: ACTIVE_SYMPOSIUM_POLL_INTERVAL_MS,
+        });
+        enrichFellowAnnotations();
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void pollCompanionState();
+    }, ACTIVE_SYMPOSIUM_POLL_INTERVAL_MS);
+
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        void pollCompanionState();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+
+    return () => {
+      window.clearInterval(intervalId);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+    };
+  }, [
+    hasActiveBookSymposium,
+    userId,
+    numericId,
+    fetchFellowshipData,
+    fetchFellowAnnotationsForBook,
+    enrichFellowAnnotations,
+  ]);
 }

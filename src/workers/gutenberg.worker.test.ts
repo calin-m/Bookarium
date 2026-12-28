@@ -18,7 +18,7 @@ describe('gutenberg.worker Web Worker message handler', () => {
     expect(postSpy).not.toHaveBeenCalled();
   });
 
-  it('parses chapters, calculates volume pagination, and posts GutenbergWorkerOutput back to the main thread', () => {
+  it('parses chapters, calculates volume pagination, and posts GutenbergWorkerOutput without rawChapters duplication', () => {
     let postedPayload: GutenbergWorkerOutput | null = null;
     const postSpy = vi.spyOn(self, 'postMessage').mockImplementation((msg: unknown) => {
       postedPayload = msg as GutenbergWorkerOutput;
@@ -37,6 +37,7 @@ describe('gutenberg.worker Web Worker message handler', () => {
     self.onmessage?.({
       data: {
         id: '1342',
+        bookIdentity: 'book-1342',
         contentText: sampleText,
         fontSize: 0, // exercises `fontSize || 18` default fallback
       },
@@ -45,8 +46,8 @@ describe('gutenberg.worker Web Worker message handler', () => {
     expect(postSpy).toHaveBeenCalledTimes(1);
     expect(postedPayload).not.toBeNull();
     expect(postedPayload!.id).toBe('1342');
-    expect(postedPayload!.rawChapters.length).toBeGreaterThanOrEqual(2);
-    expect(postedPayload!.chaptersWithPagination.length).toBe(postedPayload!.rawChapters.length);
+    expect('rawChapters' in postedPayload!).toBe(false);
+    expect(postedPayload!.chaptersWithPagination.length).toBeGreaterThanOrEqual(2);
     expect(postedPayload!.totalVolumePages).toBeGreaterThanOrEqual(2);
   });
 
@@ -69,7 +70,7 @@ describe('gutenberg.worker Web Worker message handler', () => {
     expect(postSpy).toHaveBeenCalledWith({ id: '1342', error: true });
   });
 
-  it('caches parsed rawChapters across fontSize updates for identical contentText', () => {
+  it('caches parsed rawChapters across fontSize updates, allows bookIdentity-only requests, and posts error on cold cache miss', () => {
     const postSpy = vi.spyOn(self, 'postMessage').mockImplementation(() => {});
     const parseSpy = vi.spyOn(gutenbergParser, 'parseGutenbergChapters');
     const spreadSpy = vi.spyOn(gutenbergParser, 'calculateVolumePageSpread');
@@ -77,15 +78,22 @@ describe('gutenberg.worker Web Worker message handler', () => {
     const bookText = 'CHAPTER I.\n\nCached text body for font resize.\n\nCHAPTER II.\n\nSecond chapter.';
 
     self.onmessage?.({
-      data: { id: 'req-1', contentText: bookText, fontSize: 18 },
+      data: { id: 'req-1', bookIdentity: 'cached-id-1', contentText: bookText, fontSize: 18 },
     } as MessageEvent<GutenbergWorkerInput>);
     self.onmessage?.({
-      data: { id: 'req-2', contentText: bookText, fontSize: 22 },
+      data: { id: 'req-2', bookIdentity: 'cached-id-1', contentText: bookText, fontSize: 22 },
+    } as MessageEvent<GutenbergWorkerInput>);
+    self.onmessage?.({
+      data: { id: 'req-3', bookIdentity: 'cached-id-1', fontSize: 24 },
+    } as MessageEvent<GutenbergWorkerInput>);
+    self.onmessage?.({
+      data: { id: 'req-miss', bookIdentity: 'uncached-id', fontSize: 24 },
     } as MessageEvent<GutenbergWorkerInput>);
 
     expect(parseSpy).toHaveBeenCalledTimes(1);
-    expect(spreadSpy).toHaveBeenCalledTimes(2);
-    expect(postSpy).toHaveBeenCalledTimes(2);
+    expect(spreadSpy).toHaveBeenCalledTimes(3);
+    expect(postSpy).toHaveBeenCalledTimes(4);
+    expect(postSpy).toHaveBeenLastCalledWith({ id: 'req-miss', error: true });
   });
 });
 

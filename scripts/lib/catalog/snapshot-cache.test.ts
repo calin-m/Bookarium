@@ -65,4 +65,25 @@ describe('scripts/lib/catalog/snapshot-cache', () => {
     expect(diff.demotedIds).toContain(777);
     expect(diff.candidatePoolIds).not.toContain(999);
   });
+
+  it('enforces 256 MiB MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES and throws RangeError pre-write when exceeded', () => {
+    expect(snapshotCache.MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES).toBe(256 * 1024 * 1024);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-snap-cap-'));
+    try {
+      const cachePath = path.join(tmpDir, 'oversized.json.gz');
+      const booksById = new Map([
+        [1342, { id: 1342, title: 'Pride and Prejudice', copyright: false, content_format: 'txt' }],
+      ]);
+      expect(() =>
+        snapshotCache.saveCatalogSnapshotCache(cachePath, booksById, [1342], {
+          minCatalogSize: 1,
+          maxUncompressedBytes: 32,
+          logger: null,
+        })
+      ).toThrow(RangeError);
+      expect(fs.existsSync(cachePath)).toBe(false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

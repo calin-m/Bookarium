@@ -120,6 +120,29 @@ describe('purge-vercel-cache pipeline', () => {
     }
   });
 
+  it('emits a GitHub Actions warning when skipping purge on refs/heads/master without credentials', async () => {
+    const prevActions = process.env.GITHUB_ACTIONS;
+    const prevRef = process.env.GITHUB_REF;
+    process.env.GITHUB_ACTIONS = 'true';
+    process.env.GITHUB_REF = 'refs/heads/master';
+    const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    try {
+      const res = await purgeCache.purgeVercelEdgeCache(
+        { tags: ['catalog'] },
+        { env: {}, logger, stepSummaryPath: '' }
+      );
+      expect(res.skipped).toBe(true);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('::warning::Skipping Vercel Edge cache purge on master')
+      );
+    } finally {
+      if (prevActions === undefined) delete process.env.GITHUB_ACTIONS;
+      else process.env.GITHUB_ACTIONS = prevActions;
+      if (prevRef === undefined) delete process.env.GITHUB_REF;
+      else process.env.GITHUB_REF = prevRef;
+    }
+  });
+
   it('sends authenticated POST requests to invalidate-by-tags by default (and batches > 16 tags) and retries transient 429/5xx errors', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-purge-ok-'));
     const summaryPath = path.join(tmpDir, 'summary.md');

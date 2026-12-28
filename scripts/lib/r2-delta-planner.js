@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/r2-delta-planner
  * @scope Catalog snapshot/Supabase loading, delta queue planning, and PG rich-fallback eligibility helpers extracted from `scripts/sync-r2-assets.js`: `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, `readCatalogSnapshotFile`, `fetchCatalogFromSupabase`, `buildR2DeltaPlan`, `hasEligiblePgRichFallback`.
- * @invariant Leaf module with zero sibling imports and zero `exec`/`execSync`; enforces `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES` (`128 MiB`), `copyright !== true` filtering, fail-closed unverified manual `--ids`, `PRIORITY_HERO_BOOK_ID_SET` + `download_count DESC` prioritization, and the 50,000-row withdrawn safety floor.
+ * @invariant Leaf module with zero sibling imports and zero `exec`/`execSync`; enforces `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES` (`256 MiB`), `copyright !== true` filtering, fail-closed unverified manual `--ids`, `PRIORITY_HERO_BOOK_ID_SET` + `download_count DESC` prioritization, and the 50,000-row withdrawn safety floor.
  * @rationale Keeps Lock #1 scalar literal declarations physically in `scripts/sync-r2-assets.js` while isolating pure delta-planning logic for deterministic testing.
  * @adr ADR-080, ADR-083, ADR-084, ADR-085, ADR-089
  */
@@ -12,7 +12,7 @@ const zlib = require('zlib');
 const { PRIORITY_HERO_BOOK_ID_SET } = require('./cli-common');
 const { sha256Hex } = require('./r2-sigv4');
 
-const MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES = 128 * 1024 * 1024;
+const MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES = 256 * 1024 * 1024;
 const DEFAULT_PLANNER_MAX_PRUNE_PER_RUN = 500;
 const DEFAULT_PLANNER_MIN_ACTIVE_CATALOG = 50_000;
 

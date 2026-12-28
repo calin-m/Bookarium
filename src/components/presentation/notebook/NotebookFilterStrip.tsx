@@ -96,7 +96,7 @@ export const NotebookFilterStrip: React.FC<NotebookFilterStripProps> = ({
             onClick={() => onSelectSourceFilter('fellows')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono transition-all shrink-0 border cursor-pointer ${
               marginaliaSourceFilter === 'fellows'
-                ? 'border-amber-600 bg-amber-600 text-white font-bold shadow-xs'
+                ? 'border-amber-700 bg-amber-700 text-white font-bold shadow-xs'
                 : 'border-amber-500/30 bg-amber-500/5 text-amber-800 dark:text-amber-300 sepia:text-amber-300 hover:border-amber-500'
             }`}
           >

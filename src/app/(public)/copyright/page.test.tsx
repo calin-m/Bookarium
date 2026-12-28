@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import CopyrightPage from './page';
+import CopyrightPage, { revalidate } from './page';
 import { ROUTES } from '@/config/routes';
 import { SITE_CONFIG } from '@/config/site-config';
 
@@ -30,6 +30,7 @@ describe('CopyrightPage', () => {
   });
 
   it('renders page header, badge, and back link to catalog', () => {
+    expect(revalidate).toBe(false);
     render(<CopyrightPage />);
 
     expect(

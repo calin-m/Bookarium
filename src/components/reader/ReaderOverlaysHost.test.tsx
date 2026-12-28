@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { ReaderOverlaysHost, preloadReaderDrawers, type ReaderOverlaysHostProps } from './ReaderOverlaysHost';
 import type { UseReaderSpeechReturn } from '@/hooks/reader/useReaderSpeech';
 
@@ -172,9 +172,10 @@ describe('ReaderOverlaysHost', () => {
       expect(screen.getByText('Table of Contents')).toBeInTheDocument();
     });
 
-    rerender(<ReaderOverlaysHost {...makeProps({ isControlsOpen: true })} />);
+    rerender(<ReaderOverlaysHost {...makeProps({ isControlsOpen: true, isRichMode: true, pageTransition: '3d' })} />);
     await waitFor(() => {
       expect(screen.getByLabelText('Reading Controls')).toBeInTheDocument();
+      expect(screen.getByText('Fade on illustrated editions')).toBeInTheDocument();
     });
 
     rerender(<ReaderOverlaysHost {...makeProps({ isSearchOpen: true })} />);
@@ -250,5 +251,37 @@ describe('ReaderOverlaysHost', () => {
     await waitFor(() => {
       expect(screen.getAllByRole('button').length).toBeGreaterThan(0);
     });
+
+    rerender(
+      <ReaderOverlaysHost
+        {...makeProps({
+          bookId: 1342,
+          bookAuthor: 'Jane Austen',
+          sharedQuoteText: 'It is a truth universally acknowledged.',
+          onCloseQuoteShareModal: vi.fn(),
+        })}
+      />
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Share Quote Card')).toBeInTheDocument();
+    });
+  });
+
+  it('Batch D (F-09.4): forwards manual companion refresh props to ReaderAnnotationsDrawer', async () => {
+    const onRefreshFellowAnnotations = vi.fn();
+    render(
+      <ReaderOverlaysHost
+        {...makeProps({
+          isAnnotationsOpen: true,
+          hasActiveSymposium: true,
+          onRefreshFellowAnnotations,
+          isRefreshingFellowAnnotations: false,
+        })}
+      />
+    );
+
+    const refreshBtn = await waitFor(() => screen.getByTestId('drawer-refresh-fellows-btn'));
+    fireEvent.click(refreshBtn);
+    expect(onRefreshFellowAnnotations).toHaveBeenCalledTimes(1);
   });
 });

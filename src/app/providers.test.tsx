@@ -13,6 +13,20 @@ import { syncAllStoresWithCloud, PASSIVE_SYNC_COOLDOWN_MS } from '@/lib/sync-uti
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useThemeStore } from '@/stores/useThemeStore';
 
+let mockPathname = '/';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    prefetch: vi.fn(),
+    back: vi.fn(),
+  }),
+  useParams: () => ({ id: '1342' }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => mockPathname,
+}));
+
 vi.mock('@/lib/sync-utils', () => ({
   syncAllStoresWithCloud: vi.fn(),
   PASSIVE_SYNC_COOLDOWN_MS: 15_000,
@@ -21,6 +35,7 @@ vi.mock('@/lib/sync-utils', () => ({
 describe('Providers component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPathname = '/';
     window.location.search = '';
     useAuthStore.setState({
       user: null,
@@ -626,6 +641,85 @@ describe('Providers component', () => {
       useAuthStore.setState({ user: null });
       vi.useRealTimers();
     }
+  });
+
+  it('Batch B (F-06): renders and dismisses accessible alert banner on bookarium:storage-quota-exceeded', () => {
+    render(
+      <Providers>
+        <div>App Content</div>
+      </Providers>
+    );
+
+    expect(screen.queryByTestId('storage-quota-warning-notice')).not.toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('bookarium:storage-quota-exceeded', {
+          detail: { key: 'bookarium-annotations-storage' },
+        })
+      );
+    });
+
+    const alert = screen.getByTestId('storage-quota-warning-notice');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert).toHaveTextContent(/Browser Storage Full/i);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss storage warning' }));
+    expect(screen.queryByTestId('storage-quota-warning-notice')).not.toBeInTheDocument();
+  });
+
+  it('Batch C (F-13): short-circuits heavy runtime effects on /auth/verify', () => {
+    mockPathname = '/auth/verify';
+    const initAuthSpy = vi
+      .spyOn(useAuthStore.getState(), 'initializeAuth')
+      .mockImplementation(() => () => {});
+    useAuthStore.setState({
+      user: { id: 'verify-user-1' } as any,
+      isLoading: false,
+    });
+
+    render(
+      <Providers>
+        <div>Verify Form</div>
+      </Providers>
+    );
+
+    expect(screen.getByText('Verify Form')).toBeInTheDocument();
+    expect(initAuthSpy).not.toHaveBeenCalled();
+    expect(syncAllStoresWithCloud).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('global-cursor-tooltip')).not.toBeInTheDocument();
+
+    useAuthStore.setState({ user: null });
+  });
+
+  it('Batch C (F-13): opens AuthModal for ?auth=sign_in when signed out and cleans URL', () => {
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
+    const openAuthModalSpy = vi.spyOn(useAuthStore.getState(), 'openAuthModal');
+    window.location.search = '?auth=sign_in';
+    window.location.pathname = '/';
+
+    render(
+      <Providers>
+        <div>Catalog</div>
+      </Providers>
+    );
+
+    expect(openAuthModalSpy).toHaveBeenCalledWith('sign_in');
+    expect(replaceStateSpy).toHaveBeenCalledWith({}, '', '/');
+
+    openAuthModalSpy.mockClear();
+    useAuthStore.setState({ user: { id: 'signed-in-1' } as any });
+    window.location.search = '?auth=sign_in';
+    render(
+      <Providers>
+        <div>Catalog Signed In</div>
+      </Providers>
+    );
+    expect(openAuthModalSpy).not.toHaveBeenCalled();
+
+    useAuthStore.setState({ user: null });
+    replaceStateSpy.mockRestore();
+    openAuthModalSpy.mockRestore();
   });
 });
 

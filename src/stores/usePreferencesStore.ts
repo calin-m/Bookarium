@@ -1,6 +1,6 @@
 /**
  * @module src/stores/usePreferencesStore
- * @scope Persisted UI/accessibility preferences (`stickyScrollEnabled`, `exitBookmarkReminderEnabled`, Web Speech narration voice/rate settings, device-local `offlineStorageLimitMb`, library browsing defaults `bookshelfViewMode`/`catalogViewMode`/`catalogPageSize`/`compendiumBrowseMode`/`compendiumPageSize`), saved user `customDefaults` snapshot, and `preferencesUpdatedAt` watermark.
+ * @scope Persisted UI/accessibility preferences (`stickyScrollEnabled`, `exitBookmarkReminderEnabled`, Web Speech narration voice/rate settings, device-local `offlineStorageLimitMb`, library browsing defaults `bookshelfViewMode`/`catalogViewMode`/`catalogPageSize`/`compendiumBrowseMode`/`compendiumPageSize`), saved user `customDefaults` snapshot, `customDefaultsUpdatedAt`, and `preferencesUpdatedAt` watermarks.
  * @invariant Keep `FACTORY_PREFERENCES` alignment for sticky scroll, exit bookmark reminder, TTS settings (`speechVoiceURI` kept strictly device-local so OS Web Speech URIs never collide across devices), library browsing defaults (`bookshelfViewMode`, `catalogViewMode`, `catalogPageSize`, `compendiumBrowseMode`, `compendiumPageSize`), and device-local `DEFAULT_OFFLINE_STORAGE_LIMIT_MB` (`250` MiB; presets `100 | 250 | 500 | 1024 | 2048 | null`, legacy `50` preserved in union), and reset every field to factory defaults on `resetAllPreferencesStore()` during account deletion (`Rule 9`).
  * @invariant Coordinate cross-store preset capture/restore and Supabase `profiles.preferences` JSONB sync exclusively through `src/lib/preferences-sync.ts` (keeping `offlineStorageLimitMb` and `speechVoiceURI` strictly device-local and excluded from `ScholarPreferencesSnapshot`).
  * @rationale Separating durable user presets and audio settings from volatile reader positions ensures full `clearLocalUserStores({ wipeDeviceStorage: true })` local erasure parity across all 8 user/preference stores plus auth session state (preserving `useJurisdictionStore`) without cross-store cycles.
@@ -129,10 +129,12 @@ export interface PreferencesState {
   compendiumPageSize: CompendiumPageSizePref;
   setCompendiumPageSize: (size: CompendiumPageSizePref) => void;
 
-  // User Saved Custom Default Preset & Cloud Sync Timestamp
+  // User Saved Custom Default Preset & Cloud Sync Timestamps
   customDefaults: ScholarPreferencesSnapshot | null;
+  customDefaultsUpdatedAt: string | null;
   preferencesUpdatedAt: string | null;
   setCustomDefaults: (preset: ScholarPreferencesSnapshot | null) => void;
+  setCustomDefaultsUpdatedAt: (updatedAt: string | null) => void;
   setPreferencesUpdatedAt: (updatedAt: string | null) => void;
   resetAllPreferencesStore: () => void;
 }
@@ -185,8 +187,10 @@ export const usePreferencesStore = create<PreferencesState>()(
         set({ compendiumPageSize: size }),
 
       customDefaults: null,
+      customDefaultsUpdatedAt: null,
       preferencesUpdatedAt: null,
       setCustomDefaults: (customDefaults) => set({ customDefaults }),
+      setCustomDefaultsUpdatedAt: (customDefaultsUpdatedAt) => set({ customDefaultsUpdatedAt }),
       setPreferencesUpdatedAt: (preferencesUpdatedAt) => set({ preferencesUpdatedAt }),
       resetAllPreferencesStore: () =>
         set({
@@ -203,6 +207,7 @@ export const usePreferencesStore = create<PreferencesState>()(
           compendiumBrowseMode: DEFAULT_COMPENDIUM_BROWSE_MODE,
           compendiumPageSize: DEFAULT_COMPENDIUM_PAGE_SIZE,
           customDefaults: null,
+          customDefaultsUpdatedAt: null,
           preferencesUpdatedAt: null,
         }),
     }),

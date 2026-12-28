@@ -596,5 +596,57 @@ describe('preferences-sync', () => {
         vi.useRealTimers();
       }
     });
+
+    it('Batch B (F-03.3): reconciles customDefaultsUpdatedAt independently from active updatedAt', () => {
+      vi.useFakeTimers();
+      try {
+        const mockUpdateProfile = vi
+          .spyOn(useAuthStore.getState(), 'updateProfile')
+          .mockResolvedValue({ error: null });
+        useAuthStore.setState({
+          user: { id: 'u-custom-lww' } as unknown as NonNullable<ReturnType<typeof useAuthStore.getState>['user']>,
+        });
+
+        const localCustomPreset = {
+          ...FACTORY_PREFERENCES,
+          fontFamily: 'mono' as const,
+          fontSize: 21,
+        };
+        usePreferencesStore.setState({
+          preferencesUpdatedAt: '2026-12-20T00:00:00.000Z',
+          customDefaults: localCustomPreset,
+          customDefaultsUpdatedAt: '2026-12-25T12:00:00.000Z', // Newer than remote customDefaults
+        });
+
+        const remoteProfile = {
+          id: 'u-custom-lww',
+          preferences: {
+            active: { ...FACTORY_PREFERENCES, fontSize: 24 },
+            customDefaults: { ...FACTORY_PREFERENCES, fontFamily: 'sans' },
+            customDefaultsUpdatedAt: '2026-12-21T00:00:00.000Z',
+            updatedAt: '2026-12-26T00:00:00.000Z', // Newer than local active
+          },
+          updated_at: '2026-12-26T00:00:00.000Z',
+        } as unknown as Profile;
+
+        reconcileCloudPreferencesWithLocal(remoteProfile);
+
+        // Active typography adopts newer remote fontSize=24 while customDefaults retains newer local mono preset!
+        expect(useReaderStore.getState().fontSize).toBe(24);
+        expect(usePreferencesStore.getState().customDefaults?.fontFamily).toBe('mono');
+
+        vi.runAllTimers();
+        expect(mockUpdateProfile).toHaveBeenCalledWith({
+          preferences: expect.objectContaining({
+            active: expect.objectContaining({ fontSize: 24 }),
+            customDefaults: expect.objectContaining({ fontFamily: 'mono' }),
+            customDefaultsUpdatedAt: '2026-12-25T12:00:00.000Z',
+          }),
+        });
+      } finally {
+        cancelPendingPreferencesCloudSync();
+        vi.useRealTimers();
+      }
+    });
   });
 });

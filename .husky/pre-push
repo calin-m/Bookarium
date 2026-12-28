@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+node scripts/approval-gate.js
+node scripts/verify-build.js

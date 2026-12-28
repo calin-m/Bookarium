@@ -1,4 +1,9 @@
 import React from 'react';
+
+/**
+ * @module src/app/(app)/not-found
+ * @scope Editorial `rounded-3xl` 404 Not Found boundary with warm `AmbientSanctuaryGlow` illumination and direct navigation back to the public domain catalog.
+ */
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';

@@ -173,4 +173,23 @@ describe('in-book-search utility', () => {
     expect(res.totalMatches).toBe(1);
     expect(res.matches[0].matchedText).toBe('“Some years ago—never mind');
   });
+
+  it('reuses WeakMap-cached lowercase page index across repeated searches on identical chapter arrays', () => {
+    const chapters: ChapterSection[] = [
+      {
+        id: 1,
+        title: 'CHAPTER I',
+        displayTitle: 'Chapter I',
+        content: 'Elizabeth Bennet walked toward Pemberley across the bright meadow.',
+        pages: ['Elizabeth Bennet walked toward Pemberley across the bright meadow.'],
+        startPageNumber: 1,
+        pageCount: 1,
+      },
+    ];
+
+    const first = searchInBook(chapters, 'Pemberley');
+    const second = searchInBook(chapters, 'Elizabeth');
+    expect(first.totalMatches).toBe(1);
+    expect(second.totalMatches).toBe(1);
+  });
 });

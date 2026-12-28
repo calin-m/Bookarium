@@ -85,7 +85,7 @@ npm run typecheck
 # ESLint analysis
 npm run lint
 
-# Pre-commit approval & hook manifest check
+# Pre-commit & pre-push approval & hook manifest check
 npm run gate:approve
 
 # Read-only change-impact manifest for planning / post-edit sweeps
@@ -99,11 +99,11 @@ npm run docs:sync
 npm run docs:sync:fast
 ```
 
-### Full Pre-Commit Verification:
+### Full Pre-Push / CI Verification:
 ```bash
 npm run verify
 ```
-Runs the full **7-Gateway Quality Engine** (Passes `0.5`–`7`: secret & AST boundary scan, 7-Pillar SAST & 9-rule `bookarium-security` request-taint analysis, TypeScript strict typecheck, Vitest MSW & UI coverage enforcing `Lines >= 95%`, `Statements >= 95%`, `Functions >= 92%`, `Branches >= 85%` [`95/95/92/85`] across `464` suites), Pass 4/5 `npm run docs:sync` + ADR/schema/19-doc governance parity, Pass 6 ESLint `--max-warnings 0` & Knip, and Pass 7 production build + live `127.0.0.1` HTTP smoke probe. See [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md) for the complete per-pass matrix and console telemetry reference.
+Runs the full **7-Gateway Quality Engine** (Passes `0.5`–`7`: secret & AST boundary scan, 7-Pillar SAST & 9-rule `bookarium-security` request-taint analysis, TypeScript strict typecheck, Vitest MSW & UI coverage enforcing `Lines >= 95%`, `Statements >= 95%`, `Functions >= 92%`, `Branches >= 85%` [`95/95/92/85`] across `465` suites), Pass 4/5 `npm run docs:sync` + ADR/schema/19-doc governance parity, Pass 6 ESLint `--max-warnings 0` & Knip, and Pass 7 production build + live `127.0.0.1` HTTP smoke probe. See [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md) for the complete per-pass matrix and console telemetry reference.
 
 ---
 
@@ -164,7 +164,7 @@ Target all pull requests to the **`master`** branch.
 
 ## Pull Request Guidelines
 
-1. Ensure every new or modified component (`*.tsx`), hook (`*.ts`), store (`*.ts`), App Router module (`src/app/**` routes, pages, layouts, and boundaries), proxy (`src/proxy.ts`), utility (`src/lib/**`, excluding `src/lib/gutenberg/index.ts` and `src/lib/gutenberg/types.ts`), config (`src/config/**`), worker (`src/workers/**`), or testable script under `scripts/` (outside `STANDALONE_RUNNER_SCRIPTS`) includes an adjacent, 1:1 co-located test (`*.test.tsx` or `*.test.ts`).
+1. Ensure every new or modified component (`*.tsx`), hook (`*.ts`), store (`*.ts`), App Router module (`src/app/**` routes, pages, layouts, and boundaries), proxy (`src/proxy.ts`), server instrumentation (`src/instrumentation.ts`), utility (`src/lib/**`, excluding `src/lib/gutenberg/index.ts` and `src/lib/gutenberg/types.ts`), config (`src/config/**`), worker (`src/workers/**`), or testable script under `scripts/` (outside `STANDALONE_RUNNER_SCRIPTS`) includes an adjacent, 1:1 co-located test (`*.test.tsx` or `*.test.ts`).
 2. Adhere to the **Anti-Tautology Protocol**: assert genuine DOM interactions and user flows; never write synthetic tests solely to inflate coverage.
 3. Keep test coverage at or above the tiered thresholds (**Lines $\ge 95\%$**, **Statements $\ge 95\%$**, **Functions $\ge 92\%$**, **Branches $\ge 85\%$**).
 4. Run `npm run verify` locally before opening your PR (all pull requests automatically execute `npm run verify:build` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — see [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md#35-ci-pipeline-githubworkflowsciyml)).

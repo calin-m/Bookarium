@@ -37,6 +37,7 @@ export interface ReaderControlsProps {
   onColumnWidthChange: (width: 'narrow' | 'normal' | 'wide') => void;
   pageTransition?: ReaderPageTransition;
   onPageTransitionChange?: (mode: ReaderPageTransition) => void;
+  isRichMode?: boolean;
   hasCustomDefaults?: boolean;
   isAtCustomDefaults?: boolean;
   isAtFactoryDefaults?: boolean;
@@ -65,6 +66,7 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
   onColumnWidthChange,
   pageTransition = READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
   onPageTransitionChange,
+  isRichMode = false,
   hasCustomDefaults = false,
   isAtCustomDefaults = false,
   isAtFactoryDefaults = false,
@@ -247,9 +249,13 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
               <label className={`block ${activeTheme.textMuted} uppercase text-[10px]`}>
                 Page Turn
               </label>
-              {readingMode === 'scroll' && (
+              {readingMode === 'scroll' ? (
                 <span className={`text-[10px] ${activeTheme.textMuted}`}>Paged mode</span>
-              )}
+              ) : isRichMode && pageTransition === '3d' ? (
+                <span className={`text-[10px] ${activeTheme.textMuted}`}>
+                  Fade on illustrated editions
+                </span>
+              ) : null}
             </div>
             <SegmentedControl<ReaderPageTransition>
               value={pageTransition}

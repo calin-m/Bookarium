@@ -220,4 +220,14 @@ describe('useNotebookViewController', () => {
       sectionEl.remove();
     }
   });
+
+  it('Batch B (F-08.3): exposes isFellowMarginaliaTruncated from useAnnotationStore', () => {
+    useAnnotationStore.setState({ isFellowMarginaliaTruncated: true });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(QueryClientProvider, { client: queryClient }, children);
+    const { result } = renderHook(() => useNotebookViewController(), { wrapper });
+    expect(result.current.isFellowMarginaliaTruncated).toBe(true);
+    useAnnotationStore.setState({ isFellowMarginaliaTruncated: false });
+  });
 });

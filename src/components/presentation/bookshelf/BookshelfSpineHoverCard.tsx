@@ -134,10 +134,12 @@ export const BookshelfSpineHoverCard: React.FC<BookshelfSpineHoverCardProps> = R
     hoveredAction,
     setHoveredAction,
     setShowTooltip,
+    tooltipRef,
     handleMouseMove,
     handleMouseLeave,
   } = useCursorTooltip<'read' | 'offline' | 'download' | 'symposium' | 'bookshelf' | 'favorite'>({
     initialAction: null,
+    imperativePositioning: true,
   });
 
   const tooltipContent = useMemo(() => {
@@ -605,6 +607,7 @@ export const BookshelfSpineHoverCard: React.FC<BookshelfSpineHoverCardProps> = R
       <CursorTooltip
         isVisible={showTooltip && Boolean(tooltipContent)}
         mousePos={mousePos}
+        tooltipRef={tooltipRef}
         className="hidden sm:flex"
         testId={`spine-tooltip-${book.id}`}
       >

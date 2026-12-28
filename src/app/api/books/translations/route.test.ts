@@ -32,6 +32,17 @@ describe('GET /api/books/translations', () => {
     vi.unstubAllEnvs();
   });
 
+  it('rejects disallowed scraper bots with 403 private, no-store ahead of rate limiting', async () => {
+    const botRes = await GET(
+      new NextRequest('http://localhost:3000/api/books/translations?id=1342', {
+        headers: { 'user-agent': 'ClaudeBot/1.0' },
+      })
+    );
+    expect(botRes.status).toBe(403);
+    expect(botRes.headers.get('Cache-Control')).toBe('private, no-store, max-age=0');
+    expect(booksApiRateLimiter.check).not.toHaveBeenCalled();
+  });
+
   it('returns 400 with no-store cache when id is missing or invalid', async () => {
     const req1 = new NextRequest('http://localhost:3000/api/books/translations');
     const res1 = await GET(req1);

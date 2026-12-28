@@ -1,5 +1,5 @@
 /**
- * @module src/app/(app)/terms/page
+ * @module src/app/(public)/terms/page
  * @scope Terms of Service disclosure page (`/terms`) covering guest vs. optional account terms, PGLAF non-affiliation, 13+ eligibility, acceptable use, user content ownership, MIT software vs. public-domain licensing, and contact channels.
  * @invariant Display `SITE_CONFIG.TOS_VERSION`, cross-link `ROUTES.PRIVACY`, `ROUTES.COPYRIGHT`, and `ROUTES.ACCOUNT + '?tab=security'`, disclose Project Gutenberg / PGLAF non-affiliation and the 13+ digital age of consent requirement, keep card/pill borders aligned on `border-border` (never `border-primary/20`), and route private inquiries via `SITE_CONFIG.LEGAL_CONTACT_FORM` with `SITE_CONFIG.GITHUB_REPO` fallback.
  * @rationale Providing clear, versioned Terms of Service alongside explicit sign-up clickwrap protects both readers and instance operators while separating MIT software rights from public-domain literary works.
@@ -26,10 +26,12 @@ import { BackToTop } from '@/components/ui/BackToTop';
 import { ROUTES } from '@/config/routes';
 import { SITE_CONFIG } from '@/config/site-config';
 
+export const revalidate = false;
+
 export default function TermsPage() {
   return (
     <div className="min-h-dvh flex flex-col justify-between bg-background text-foreground transition-colors duration-theme">
-      <Navbar />
+      <Navbar signInHref={`${ROUTES.HOME}?auth=sign_in`} />
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
         {/* Back Link & Header */}

@@ -2,9 +2,9 @@
 
 [← Back to System Contracts Hub](../SYSTEM_CONTRACTS.md)
 
-> **Auto-Generated Contract Slice**: Compiled by [`scripts/generate-contracts-docs.js`](../../scripts/generate-contracts-docs.js) (`npm run docs:contracts` / `npm run docs:sync`). Edge middleware (`src/proxy.ts`), Next.js API & asset route handlers, `next.config.ts`, `public/sw.js`, and App Router layouts/pages.
+> **Auto-Generated Contract Slice**: Compiled by [`scripts/generate-contracts-docs.js`](../../scripts/generate-contracts-docs.js) (`npm run docs:contracts` / `npm run docs:sync`). Edge middleware (`src/proxy.ts`), server instrumentation (`src/instrumentation.ts`), Next.js API & asset route handlers, `next.config.ts`, `public/sw.js`, and App Router layouts/pages.
 
-### Layer: Edge Proxy & API Routes (15 Contracted)
+### Layer: Edge Proxy & API Routes (16 Contracted)
 
 #### [`src/app/api/books/content/asset-renders.ts`](../../src/app/api/books/content/asset-renders.ts) *(Tier-3 Protected)*
 
@@ -73,7 +73,7 @@
 
 - **Intended Scope (`@scope`)**: Read-only Edge/serverless catalog gateway serving paginated searches, ID lookups, and the 2-spread rotating quote pool (`?pool=quotes`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce strict parameter allowlisting (`ALLOWED_CATALOG_QUERY_KEYS`, dev-only `?country=`), `booksApiRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses.
+  - Enforce `guardScraperBotRequest` (`403 private, no-store` on disallowed scrapers), strict parameter allowlisting (`ALLOWED_CATALOG_QUERY_KEYS`, dev-only `?country=`), `booksApiRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses.
   - Fail closed with HTTP `504` on PostgreSQL statement timeouts (`57014`) and HTTP `503` with `Cache-Control: no-store, max-age=0` on transient Supabase outages or `pool=quotes` unavailability; never return static fixture fallback on live DB errors.
   - Differentiate CDN caching by query mode (`no-store, max-age=0` untagged for `result.source === 'cache'`; `s-maxage=43200` + `Vary: Accept-Encoding` + `Vercel-Cache-Tag: quotes` for `?pool=quotes`; `s-maxage=604800` + `Vary: Accept-Encoding` strictly for `include_restricted_metadata=true`; `s-maxage=86400` + `Vary: resolveVaryCountryHeader()` for country-filtered pages including plain `?ids=...&has_quotes=true`) while normalizing country-agnostic `?pool=quotes` and `include_restricted_metadata=true` metadata (`clientCountry: 'GLOBAL'`, `jurisdictionRule: 'US_PUBLIC_DOMAIN'`).
 - **Design Rationale (`@rationale`)**:
@@ -81,32 +81,32 @@
 - **Governing Decisions (`@adr`)**: [ADR-022](../decisions/adr-001-035.md), [ADR-038](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/api/books/route.test.ts`](../../src/app/api/books/route.test.ts) (11 tests)
+- **Test Contract**: [`src/app/api/books/route.test.ts`](../../src/app/api/books/route.test.ts) (12 tests)
 
 #### [`src/app/api/books/taxonomies/route.ts`](../../src/app/api/books/taxonomies/route.ts) *(Tier-1 Protected)*
 
 - **Intended Scope (`@scope`)**: Read-only Edge/serverless gateway serving weekly pre-aggregated Main Categories, Curated Reading Lists, and Top Authors from `public.catalog_taxonomies`, plus on-demand single-row full-corpus author stats (`?author_slug=<slug>`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce strict query allowlisting (`kind`: `'category' | 'reading_list' | 'author'`, or mutually exclusive `author_slug` matching `/^[a-z0-9-]{1,80}$/`), `catalogTaxonomiesRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses; keep standard directory projections excluding `stats` so payloads stay `< 150 KB`; shield `public.catalog_taxonomies` with separate 5-minute L4 `BoundedLruCache` instances (`__bookariumTaxonomiesCache`, max `8` entries, and `__bookariumAuthorStatsCache`, max `64` entries) and `coalesceInFlightWithLeader` cold-miss coalescing (caching strictly non-empty live Supabase responses); return `HTTP 503` with `Cache-Control: no-store, max-age=0` on live Supabase errors while returning curated/null fallbacks untagged with `no-store, max-age=0` only when Supabase is unconfigured or empty.
+  - Enforce `guardScraperBotRequest` (`403 private, no-store` on disallowed scrapers), strict query allowlisting (`kind`: `'category' | 'reading_list' | 'author'`, or mutually exclusive `author_slug` matching `/^[a-z0-9-]{1,80}$/`), `catalogTaxonomiesRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses; keep standard directory projections excluding `stats` so payloads stay `< 150 KB`; shield `public.catalog_taxonomies` with separate 5-minute L4 `BoundedLruCache` instances (`__bookariumTaxonomiesCache`, max `8` entries, and `__bookariumAuthorStatsCache`, max `64` entries) and `coalesceInFlightWithLeader` cold-miss coalescing (caching strictly non-empty live Supabase responses); return `HTTP 503` with `Cache-Control: no-store, max-age=0` on live Supabase errors while returning curated/null fallbacks untagged with `no-store, max-age=0` only when Supabase is unconfigured or empty.
 - **Design Rationale (`@rationale`)**:
   - Serving pre-aggregated taxonomies via a dedicated cookie-free endpoint keeps Catalog filter drawers synchronized 1:1 with `public.books` without runtime `GROUP BY` full-table scans on 78k+ rows.
 - **Governing Decisions (`@adr`)**: [ADR-022](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-091](../decisions/adr-085-092.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: DB Tables: `public.catalog_taxonomies`
-- **Test Contract**: [`src/app/api/books/taxonomies/route.test.ts`](../../src/app/api/books/taxonomies/route.test.ts) (6 tests)
+- **Test Contract**: [`src/app/api/books/taxonomies/route.test.ts`](../../src/app/api/books/taxonomies/route.test.ts) (7 tests)
 
 #### [`src/app/api/books/translations/route.ts`](../../src/app/api/books/translations/route.ts) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Stateless API route handler (`GET /api/books/translations`) serving FRBR-linked alternate language editions filtered by resolved client copyright jurisdiction.
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce IP rate limiting (`booksApiRateLimiter`), reject unknown query keys outside `id` (plus dev-only `country`), and validate numeric `bookId` within `1..MAX_BOOK_ID` (`10_000_000`).
+  - Enforce `guardScraperBotRequest` (`403 private, no-store` on disallowed scrapers), IP rate limiting (`booksApiRateLimiter`), reject unknown query keys outside `id` (plus dev-only `country`), and validate numeric `bookId` within `1..MAX_BOOK_ID` (`10_000_000`).
   - Emit `Cache-Control` with `Vary: isGloballyPublicDomain ? 'Accept-Encoding' : resolveVaryCountryHeader()` (`Accept-Encoding` when every readable non-copyrighted edition in the pre-country work cluster clears both `US` and `MX` `Life+100`, otherwise `x-vercel-ip-country, Accept-Encoding` default adding `cf-ipcountry` when `TRUST_CLOUDFLARE_HEADERS=true`) and `Vercel-Cache-Tag: translations` on `200` responses (disabling cookie-based jurisdiction fallback so cookies never poison Edge caches), and fail closed with `Cache-Control: no-store` (`createNoStoreErrorResponse`) on `400`/`503`/`504` outage or timeout errors (never poisoning Edge caches with `HTTP 200 []`).
 - **Design Rationale (`@rationale`)**:
   - Varying Edge caches strictly by Geo-IP country prevents cross-jurisdiction public-domain leakage while pinning error responses to `no-store` prevents Edge caching transient failures.
 - **Governing Decisions (`@adr`)**: [ADR-010](../decisions/adr-001-035.md), [ADR-016](../decisions/adr-001-035.md), [ADR-022](../decisions/adr-001-035.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/api/books/translations/route.test.ts`](../../src/app/api/books/translations/route.test.ts) (5 tests)
+- **Test Contract**: [`src/app/api/books/translations/route.test.ts`](../../src/app/api/books/translations/route.test.ts) (6 tests)
 
 #### [`src/app/api/profiles/card/profile-card-render.ts`](../../src/app/api/profiles/card/profile-card-render.ts) *(Tier-3 Protected)*
 
@@ -124,13 +124,13 @@
 
 - **Intended Scope (`@scope`)**: Stateless Next.js GET route orchestrating rate limits, handle validation (`isValidScholarHandle`), canonical `?s=` redirects (`createCanonicalShareCardRedirect`), and delegated Satori profile card rendering (`profile-card-render.ts`) with strict ADR-033 anti-enumeration fallback and isolate-cached neutral fallback bytes.
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce `profileCardRateLimiter` via `getRateLimitClientKey`, reject disallowed query keys outside `ALLOWED_PROFILE_CARD_QUERY_KEYS` with `createNoStoreErrorResponse` (`400 no-store`) and unexpected runtime failures with `503 no-store`, validate `?s=<token>` synchronously via `decodeProfileCardShareToken` ahead of Supabase queries (returning Edge-cached `307` canonical redirects via `createCanonicalShareCardRedirect` on invalid tokens), validate handles via `isValidScholarHandle` (`public-profile-queries.ts`), collapse missing/private profiles onto `NEUTRAL_CARD_HEADERS` (`s-maxage=86400`, untagged) vs. transient Supabase outages onto `UNAVAILABLE_NEUTRAL_CARD_HEADERS` (`no-store`) via `renderNeutralScholarCardResponse` while rendering public profiles via `renderPublicScholarCardResponse` with `max-age=300, s-maxage=300, stale-while-revalidate=3600` and `Vercel-Cache-Tag: scholar-card,scholar-card:<handle>`, and emit `Cross-Origin-Resource-Policy: cross-origin`.
+  - Enforce `guardScraperBotRequest` (`403 private, no-store` on disallowed scrapers), `profileCardRateLimiter` via `getRateLimitClientKey`, reject disallowed query keys outside `ALLOWED_PROFILE_CARD_QUERY_KEYS` with `createNoStoreErrorResponse` (`400 no-store`) and unexpected runtime failures with `503 no-store`, validate `?s=<token>` synchronously via `decodeProfileCardShareToken` ahead of Supabase queries (returning Edge-cached `307` canonical redirects via `createCanonicalShareCardRedirect` on invalid tokens), validate handles via `isValidScholarHandle` (`public-profile-queries.ts`), collapse missing/private profiles onto `NEUTRAL_CARD_HEADERS` (`s-maxage=86400`, untagged) vs. transient Supabase outages onto `UNAVAILABLE_NEUTRAL_CARD_HEADERS` (`no-store`) via `renderNeutralScholarCardResponse` while rendering public profiles via `renderPublicScholarCardResponse` with `max-age=300, s-maxage=300, stale-while-revalidate=3600` and `Vercel-Cache-Tag: scholar-card,scholar-card:<handle>`, and emit `Cross-Origin-Resource-Policy: cross-origin`.
 - **Design Rationale (`@rationale`)**:
   - Separating Satori card rendering (`profile-card-render.ts`) and shared canonical redirect helpers (`og-card-renderer.ts`) keeps security headers and rate limits crystal-clear in `route.ts` while blocking Satori CPU amplification and profile enumeration.
 - **Governing Decisions (`@adr`)**: [ADR-022](../decisions/adr-001-035.md), [ADR-033](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/api/profiles/card/route.test.ts`](../../src/app/api/profiles/card/route.test.ts) (4 tests)
+- **Test Contract**: [`src/app/api/profiles/card/route.test.ts`](../../src/app/api/profiles/card/route.test.ts) (5 tests)
 
 #### [`src/app/api/profiles/revalidate/route.ts`](../../src/app/api/profiles/revalidate/route.ts) *(Tier-1 Protected)*
 
@@ -149,13 +149,13 @@
 - **Intended Scope (`@scope`)**: OAuth PKCE code exchange (`GET /auth/callback`) and Login-CSRF-protected email OTP verification callback route (`GET` -> `/auth/verify` interstitial + `POST /auth/callback`).
 - **Behavioral Invariants (`@invariant`)**:
   - Enforce `authCallbackRateLimiter` (`429 no-store`) and bounded auth token lengths (`MAX_AUTH_TOKEN_LENGTH = 512`) ahead of Supabase Auth exchanges; validate origins via `resolveCanonicalAuthOrigin`, constrain `?next=` targets via `sanitizeRedirectPath`, strip recovery query routes on non-recovery flows (`stripRecoveryFromRedirectPath`), and allowlist strictly known `VALID_OTP_TYPES`.
-  - Redirect bare `GET` `token_hash` links (`307 no-store`) to `ROUTES.AUTH_VERIFY` without mutating auth state so email scanners and cross-site `<img src>`/`<a>` probes cannot consume single-use OTPs; require same-origin `Origin`/`Sec-Fetch-Site` validation on `POST /auth/callback` ahead of `verifyOtp`; wrap every redirect with `applyAuthRedirectHeaders` (`Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy: same-origin`), propagate protocol-aware `secure: secureCookie` to `createClient()`, catch transient `createClient()`/`exchangeCodeForSession`/`verifyOtp` exceptions cleanly into `/?auth_error=verification_failed` redirects, map cross-device PKCE verifier failures cleanly, and stamp `AUTH_HINT` + conditional `CLIENT_IP_SYNC` cookies (omitting `CLIENT_IP_SYNC` on recovery and `/auth/confirm-deletion` flows).
+  - Redirect bare `GET` `token_hash` links (`307 no-store`) to `ROUTES.AUTH_VERIFY` without mutating auth state so email scanners and cross-site `<img src>`/`<a>` probes cannot consume single-use OTPs; require same-origin `Origin`/`Sec-Fetch-Site` validation on `POST /auth/callback` ahead of `verifyOtp` (treating privacy-forced `Origin: null` as absent only when `Sec-Fetch-Site === 'same-origin'` and matching forwarded reverse-proxy `x-forwarded-host`/`host` + `x-forwarded-proto` origins alongside `targetOrigin` and `requestOrigin`); wrap every redirect with `applyAuthRedirectHeaders` (`Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy: same-origin`), propagate protocol-aware `secure: secureCookie` to `createClient()`, catch transient `createClient()`/`exchangeCodeForSession`/`verifyOtp` exceptions cleanly into `/?auth_error=verification_failed` redirects, map cross-device PKCE verifier failures cleanly, and stamp `AUTH_HINT` + conditional `CLIENT_IP_SYNC` cookies (omitting `CLIENT_IP_SYNC` on recovery and `/auth/confirm-deletion` flows).
 - **Design Rationale (`@rationale`)**:
   - Prevents Login CSRF, email-scanner single-use token burning, open redirects, brute-force/DoS amplification against Supabase Auth, accidental recovery-mode entry via normal logins, and confusing error screens on secondary mobile mail clients.
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-022](../decisions/adr-001-035.md), [ADR-072](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-auth-hint`, `bookarium-client-ip-sync`
-- **Test Contract**: [`src/app/auth/callback/route.test.ts`](../../src/app/auth/callback/route.test.ts) (16 tests)
+- **Test Contract**: [`src/app/auth/callback/route.test.ts`](../../src/app/auth/callback/route.test.ts) (17 tests)
 
 #### [`src/app/covers/[file]/route.ts`](../../src/app/covers/[file]/route.ts) *(Tier-3 Protected)*
 
@@ -173,19 +173,31 @@
 
 - **Intended Scope (`@scope`)**: Crawler-accessible stateless `1200x630` OpenGraph reading card endpoint (`/og/books/<id>.png`) operating outside `/api/*` for social unfurlers and fallback `Book.image` structured data.
 - **Behavioral Invariants (`@invariant`)**:
-  - Validate `<id>.png` pattern strictly, allow exclusively signed share tokens (`?s=`) while redirecting malformed `?s=` probes (`307` Edge-cached `24h`) to the clean canonical `/og/books/<id>.png` URL ahead of DB/Satori I/O, enforce `bookCardRateLimiter`, fail closed via top-level `try/catch` (`503 no-store`) on unexpected runtime errors, apply unified US + non-US `HTTP 451` / `503` jurisdiction gatekeeping (`enforceBookAssetJurisdictionGate`), and emit `Cross-Origin-Resource-Policy: cross-origin` with `24h` CDN caching.
+  - Enforce `guardScraperBotRequest` (`403 private, no-store` on disallowed scrapers), validate `<id>.png` pattern strictly, allow exclusively signed share tokens (`?s=`) while redirecting malformed `?s=` probes (`307` Edge-cached `24h`) to the clean canonical `/og/books/<id>.png` URL ahead of DB/Satori I/O, enforce `bookCardRateLimiter`, fail closed via top-level `try/catch` (`503 no-store`) on unexpected runtime errors, apply unified US + non-US `HTTP 451` / `503` jurisdiction gatekeeping (`enforceBookAssetJurisdictionGate`), and emit `Cross-Origin-Resource-Policy: cross-origin` with `24h` CDN caching.
 - **Design Rationale (`@rationale`)**:
   - Exposing clean `.png` OpenGraph card URLs outside `/api/*` satisfies `robots.txt`, prevents `?s=` cache-busting Satori CPU amplification without breaking truncated links, and guarantees zero `404` schema/social images even for volumes without R2 cover art.
 - **Governing Decisions (`@adr`)**: [ADR-016](../decisions/adr-001-035.md), [ADR-036](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/og/books/[file]/route.test.ts`](../../src/app/og/books/[file]/route.test.ts) (3 tests)
+- **Test Contract**: [`src/app/og/books/[file]/route.test.ts`](../../src/app/og/books/[file]/route.test.ts) (4 tests)
+
+#### [`src/instrumentation.ts`](../../src/instrumentation.ts) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Next.js 16 server instrumentation hooks (`register`, `onRequestError`) and sanitized structured JSON error formatting (`formatSanitizedRequestErrorLog`) for Vercel Runtime Logs.
+- **Behavioral Invariants (`@invariant`)**:
+  - Strip URL query strings and fragments (`stripQueryAndHash`) before logging `request.path`, never serialize cookies/headers/tokens, and emit single-line JSON via `console.error` so unhandled RSC, Route Handler, and Server Action failures are observable without PII or secret leakage.
+- **Design Rationale (`@rationale`)**:
+  - Adding Next.js's built-in `onRequestError` hook gives zero-dependency server error observability across App Router boundaries without shipping client telemetry SDKs or exposing auth callback parameters.
+- **Governing Decisions (`@adr`)**: [ADR-073](../decisions/adr-066-079.md), [ADR-085](../decisions/adr-085-092.md), [ADR-092](../decisions/adr-085-092.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/instrumentation.test.ts`](../../src/instrumentation.test.ts) (3 tests)
 
 #### [`src/proxy.ts`](../../src/proxy.ts) *(Tier-1 Protected)*
 
-- **Intended Scope (`@scope`)**: Edge middleware proxy coordinating scanner-probe fast-404 short-circuiting, early bulk-scraper `403` denial (`isDisallowedScraperBotUserAgent`), untrusted internal header scrubbing (`x-nonce`, `x-bookarium-*`), per-request cryptographic CSP nonce attachment on `(app)` HTML document routes, jurisdiction resolution (`x-vercel-ip-country` / `bookarium-geo-country`), share token forwarding (`?s=`), and conditional Supabase SSR session refresh while excluding stateless CDN-cached `/covers/*`, `/og/*`, `/api/books`, `/api/books/content`, `/api/books/taxonomies`, `/api/books/translations`, `/api/profiles/*`, and zero-auth `(public)` ISR discovery hubs (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`) from proxy execution.
+- **Intended Scope (`@scope`)**: Edge middleware proxy coordinating scanner-probe fast-404 short-circuiting, early bulk-scraper `403` denial (`isDisallowedScraperBotUserAgent`), untrusted internal header scrubbing (`x-nonce`, `x-bookarium-*`), per-request cryptographic CSP nonce attachment on `(app)` HTML document routes, jurisdiction resolution (`x-vercel-ip-country` / `bookarium-geo-country`), share token forwarding (`?s=`), and conditional Supabase SSR session refresh while excluding stateless CDN-cached `/covers/*`, `/og/*`, `/api/books`, `/api/books/content`, `/api/books/taxonomies`, `/api/books/translations`, `/api/profiles/*`, and zero-auth `(public)` static/ISR routes (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, `/privacy`, `/terms`, `/copyright`) from proxy execution.
 - **Behavioral Invariants (`@invariant`)**:
-  - Fast-reject automated CMS/webshell/secret/repo scanner paths (`isScannerProbePathname`, excluding `/.well-known/*`) with a cacheable `404` (`s-maxage=86400`, `nosniff`, `CORP: same-origin`) and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` (`isDisallowedScraperBotUserAgent`) with a non-cacheable `403` (`private, no-store, max-age=0`) ahead of `updateSession` and SSR; exclude stateless CDN routes (`/covers/*`, `/og/*`, `/api/books` exact, `/api/books/content`, `/api/books/taxonomies`, `/api/books/translations`, `/api/profiles/*`), `/.well-known/*`, and read-only `(public)` ISR discovery hubs (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages*`) in `config.matcher` (while keeping `guardContentAssetRequest` enforced directly inside `/api/books/content/route.ts` and `/covers/[file]/route.ts`); scrub incoming client-supplied `x-nonce`, `content-security-policy`, `content-security-policy-report-only`, `x-bookarium-share-token`, and `x-bookarium-country` headers before resolving trusted values; generate a fresh 128-bit CSP nonce (`generateCspNonce`) and enforce `'nonce-...' 'strict-dynamic'`, `worker-src 'self' blob:`, and HTTPS-gated `upgrade-insecure-requests` (`buildContentSecurityPolicy`) strictly on matched `(app)` HTML document navigations (`shouldAttachDocumentCspNonce`, skipping `/auth/callback`) without exposing `x-nonce` on `response.headers` or mutating stateless `/api/*`/`/covers/*`/`/og/*` CDN responses, while enforcing `Cache-Control: no-store, max-age=0` and `Referrer-Policy: no-referrer` on `/auth/verify`; skip `updateSession` on public `/api/books*`, `/api/profiles*`, `/covers/*`, and `/og/*` paths, `/auth/*` routes, service-worker precaches, and Next.js router prefetches while only emitting `bookarium-geo-country` cookies on human interactive requests when missing or changed (`!isPublicStatelessApi && !isSwPrecache && !isAuthCallback && !isPrefetchRequest && !isBotRequest`), and omit response `x-bookarium-country` stamps on stateless `/covers/*` and `/api/profiles/*` routes; configure browser-readable geo/override cookies with `sameSite: 'lax'` and protocol-aware `secure: isHttpsRequest(request)`.
+  - Fast-reject automated CMS/webshell/secret/repo scanner paths (`isScannerProbePathname`, excluding `/.well-known/*`) with a cacheable `404` (`s-maxage=86400`, `nosniff`, `CORP: same-origin`) and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` (`isDisallowedScraperBotUserAgent`) with a non-cacheable `403` (`private, no-store, max-age=0`) ahead of `updateSession` and SSR; exclude stateless CDN routes (`/covers/*`, `/og/*`, `/api/books` exact, `/api/books/content`, `/api/books/taxonomies`, `/api/books/translations`, `/api/profiles/*`), `/.well-known/*`, and read-only `(public)` static/ISR routes (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages*`, `/privacy*`, `/terms*`, `/copyright*`) in `config.matcher` (while keeping `guardContentAssetRequest` enforced directly inside `/api/books/content/route.ts` and `/covers/[file]/route.ts`); scrub incoming client-supplied `x-nonce`, `content-security-policy`, `content-security-policy-report-only`, `x-bookarium-share-token`, and `x-bookarium-country` headers before resolving trusted values; generate a fresh 128-bit CSP nonce (`generateCspNonce`) and enforce `'nonce-...' 'strict-dynamic'`, `worker-src 'self' blob:`, and HTTPS-gated `upgrade-insecure-requests` (`buildContentSecurityPolicy`) strictly on matched `(app)` HTML document navigations (`shouldAttachDocumentCspNonce`, skipping `/auth/callback`) without exposing `x-nonce` on `response.headers` or mutating stateless `/api/*`/`/covers/*`/`/og/*` CDN responses, while enforcing `Cache-Control: no-store, max-age=0` and `Referrer-Policy: origin` on `/auth/verify`; skip `updateSession` on public `/api/books*`, `/api/profiles*`, `/covers/*`, and `/og/*` paths, `/auth/*` routes, service-worker precaches, and Next.js router prefetches while only emitting `bookarium-geo-country` cookies on human interactive requests when missing or changed (`!isPublicStatelessApi && !isSwPrecache && !isAuthCallback && !isPrefetchRequest && !isBotRequest`), and omit response `x-bookarium-country` stamps on stateless `/covers/*` and `/api/profiles/*` routes; configure browser-readable geo/override cookies with `sameSite: 'lax'` and protocol-aware `secure: isHttpsRequest(request)`.
   - Bypass SSR token rotation on all App Router RSC navigations (`rsc: 1`); only set `x-middleware-override-headers` when `validShareToken` or scrubbed spoofed internal headers are present on content asset routes.
 - **Design Rationale (`@rationale`)**:
   - Excluding `/api/books/content` and `(public)` ISR discovery hubs eliminates duplicate Fluid Compute invocations on Edge cache hits while retaining direct `guardContentAssetRequest` isolation inside content handlers and strict per-request CSP nonces across every authenticated/interactive `(app)` route.
@@ -194,7 +206,14 @@
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-dev-country-override`, `bookarium-geo-country` · Env Vars: `NODE_ENV`
 - **Test Contract**: [`src/proxy.test.ts`](../../src/proxy.test.ts) (17 tests)
 
-### Layer: App Router Pages & Layouts (33 Contracted)
+### Layer: App Router Pages & Layouts (47 Contracted)
+
+#### [`src/app/(app)/account/layout.tsx`](<../../src/app/(app)/account/layout.tsx>)
+
+- **Intended Scope (`@scope`)**: Server layout defining canonical metadata and robots noindex directives for the Scholar Account Hub.
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/(app)/account/layout.test.tsx`](<../../src/app/(app)/account/layout.test.tsx>) (2 tests)
 
 #### [`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>)
 
@@ -208,6 +227,13 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/app/(app)/account/page.test.tsx`](<../../src/app/(app)/account/page.test.tsx>) (29 tests)
 
+#### [`src/app/(app)/auth/confirm-deletion/layout.tsx`](<../../src/app/(app)/auth/confirm-deletion/layout.tsx>)
+
+- **Intended Scope (`@scope`)**: Server layout enforcing `robots: { index: false, follow: false }` metadata on the account deletion confirmation route.
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/(app)/auth/confirm-deletion/layout.test.tsx`](<../../src/app/(app)/auth/confirm-deletion/layout.test.tsx>) (2 tests)
+
 #### [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>) *(Tier-2 Protected)*
 
 - **Intended Scope (`@scope`)**: Email-verified GDPR account deletion confirmation route enforcing fresh OTP JWT `amr` re-authentication ahead of irreversible erasure.
@@ -219,6 +245,13 @@
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/app/(app)/auth/confirm-deletion/page.test.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.test.tsx>) (7 tests)
+
+#### [`src/app/(app)/auth/verify/layout.tsx`](<../../src/app/(app)/auth/verify/layout.tsx>)
+
+- **Intended Scope (`@scope`)**: Server layout enforcing `robots: { index: false, follow: false }` metadata on the Login-CSRF-safe email verification interstitial (paired with `next.config.ts` `Cache-Control: no-store, max-age=0` & `Referrer-Policy: origin`).
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/(app)/auth/verify/layout.test.tsx`](<../../src/app/(app)/auth/verify/layout.test.tsx>) (2 tests)
 
 #### [`src/app/(app)/auth/verify/page.tsx`](<../../src/app/(app)/auth/verify/page.tsx>) *(Tier-2 Protected)*
 
@@ -232,6 +265,13 @@
 - **Cross-Boundary Coupling**: API Calls: `/auth/callback`
 - **Test Contract**: [`src/app/(app)/auth/verify/page.test.tsx`](<../../src/app/(app)/auth/verify/page.test.tsx>) (3 tests)
 
+#### [`src/app/(app)/compendium/layout.tsx`](<../../src/app/(app)/compendium/layout.tsx>)
+
+- **Intended Scope (`@scope`)**: Server layout defining canonical `/compendium` SEO, OpenGraph, and `/og/site.png` `summary_large_image` Twitter metadata for the Literary Compendium Reference Atlas.
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(app)/compendium/layout.test.tsx`](<../../src/app/(app)/compendium/layout.test.tsx>) (2 tests)
+
 #### [`src/app/(app)/compendium/page.tsx`](<../../src/app/(app)/compendium/page.tsx>) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Async Server Component entrypoint for `/compendium` hydrating 24h `unstable_cache`-backed `public.catalog_taxonomies` (`author`, `reading_list`, `category`) into the interactive `<CompendiumClient />` Reference Atlas under strict per-request nonce CSP.
@@ -244,25 +284,20 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/app/(app)/compendium/page.test.tsx`](<../../src/app/(app)/compendium/page.test.tsx>) (3 tests)
 
-#### [`src/app/(app)/copyright/page.tsx`](<../../src/app/(app)/copyright/page.tsx>) *(Tier-2 Protected)*
+#### [`src/app/(app)/error.tsx`](<../../src/app/(app)/error.tsx>)
 
-- **Intended Scope (`@scope`)**: Multi-jurisdictional public domain, Project Gutenberg compliance, HTTP 451 gatekeeping, and confidential notice/takedown governance page (`/copyright`).
-- **Behavioral Invariants (`@invariant`)**:
-  - Disclose global `copyright=false` exclusion, statutory cutoffs (`US <= 1930`, `Life+70`, `Life+80`, `Life+100`, Berne Art. 7bis & 2(3)), zero runtime Project Gutenberg HTTP traffic (`rsync`-only CLI mirrors `ftp.ibiblio.org` <-> `aleph.gutenberg.org` + private R2 edge delivery), dynamic `SITE_CONFIG.PUBLIC_USER_AGENT` & `Bookarium-Gatekeeper/1.0`, confidential intake portal / GitHub fallback links, and `100% Public Domain Governance`.
-- **Design Rationale (`@rationale`)**:
-  - Transparently documenting legal boundaries and takedown contacts keeps `/copyright` aligned with `copyright-engine.ts`, Pass 5 `auditLegalDocumentationParity`, and PGLAF trademark compliance.
-- **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-082](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md)
+- **Intended Scope (`@scope`)**: Route-level React Error Boundary providing graceful `rounded-3xl` recovery UI, alert `AmbientSanctuaryGlow` wash, and diagnostic fallback.
 - **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/(app)/copyright/page.test.tsx`](<../../src/app/(app)/copyright/page.test.tsx>) (12 tests)
+- **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-chunk-reload-path`
+- **Test Contract**: [`src/app/(app)/error.test.tsx`](<../../src/app/(app)/error.test.tsx>) (4 tests)
 
 #### [`src/app/(app)/layout.tsx`](<../../src/app/(app)/layout.tsx>) *(Tier-2 Protected)*
 
-- **Intended Scope (`@scope`)**: Next.js App Router dynamic root HTML layout for interactive/authenticated/legal routes (`(app)`), hydrating SSR jurisdiction (`resolveCountryFromHeaderAndCookieStore`), theme class (`light`/`dark`/`sepia`), auth hint state (`SUPABASE_AUTH_COOKIE_PATTERN`), per-request CSP nonce (`x-nonce`), JSON-LD structured metadata, and persistent `<AppShellChromeProvider />` wrapping route transitions without client flash.
+- **Intended Scope (`@scope`)**: Next.js App Router dynamic root HTML layout for interactive and authenticated routes (`(app)`), hydrating SSR jurisdiction (`resolveCountryFromHeaderAndCookieStore`), theme class (`light`/`dark`/`sepia`), auth hint state (`SUPABASE_AUTH_COOKIE_PATTERN`), per-request CSP nonce (`x-nonce`), JSON-LD structured metadata, and persistent `<AppShellChromeProvider />` wrapping route transitions without client flash.
 - **Behavioral Invariants (`@invariant`)**:
   - Read SSR headers/cookies defensively inside `try/catch` (delegating country precedence to `resolveCountryFromHeaderAndCookieStore`, auth cookie checks to `SUPABASE_AUTH_COOKIE_PATTERN`, alongside `CSP_NONCE_HEADER`, `STORAGE_KEYS.THEME`, and `STORAGE_KEYS.AUTH_HINT`) without requiring external secrets during build or offline rendering, bind `HOME_TITLE`/`HOME_DESCRIPTION` and `/og/site.png` (`summary_large_image`), emit `Organization` + `WebSite` + `WebApplication` JSON-LD `@id` links, and forward hydrated props cleanly into `Providers` wrapping `AppShellChromeProvider`.
 - **Design Rationale (`@rationale`)**:
-  - Computing country, theme class, optimistic auth hints, and per-request CSP nonces on the server eliminates first-paint theme flicker, incorrect guest/jurisdiction states, and strict-CSP third-party script blocking across interactive `(app)` routes while `(public)` discovery hubs compile separately as 24h Edge-cached ISR.
+  - Computing country, theme class, optimistic auth hints, and per-request CSP nonces on the server eliminates first-paint theme flicker, incorrect guest/jurisdiction states, and strict-CSP third-party script blocking across interactive `(app)` routes while `(public)` discovery hubs and legal documents compile separately as 24h Edge-cached ISR or build-time static HTML.
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-015](../decisions/adr-001-035.md), [ADR-022](../decisions/adr-001-035.md), [ADR-036](../decisions/adr-036-065.md), [ADR-042](../decisions/adr-036-065.md), [ADR-086](../decisions/adr-085-092.md), [ADR-090](../decisions/adr-085-092.md), [ADR-092](../decisions/adr-085-092.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: API Calls: `/og/site.png` · Storage/Cookies: `bookarium-auth-hint`, `bookarium-geo-country`, `bookarium-theme-preference` · Env Vars: `NEXT_PUBLIC_SUPABASE_URL`
@@ -280,6 +315,13 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/app/(app)/loading.test.tsx`](<../../src/app/(app)/loading.test.tsx>) (1 test)
 
+#### [`src/app/(app)/not-found.tsx`](<../../src/app/(app)/not-found.tsx>)
+
+- **Intended Scope (`@scope`)**: Editorial `rounded-3xl` 404 Not Found boundary with warm `AmbientSanctuaryGlow` illumination and direct navigation back to the public domain catalog.
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/(app)/not-found.test.tsx`](<../../src/app/(app)/not-found.test.tsx>) (1 test)
+
 #### [`src/app/(app)/page.tsx`](<../../src/app/(app)/page.tsx>)
 
 - **Intended Scope (`@scope`)**: Async Server Component root entry hydrating 24h-cached initial public-domain catalog cards (`fetchSsrHomeCatalogData`) into `HomeClient` while respecting regional copyright statutes (`resolveSsrRequestCountry`) and RSC navigation fast-paths (`isClientSideNavigation`).
@@ -291,18 +333,6 @@
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/app/(app)/page.test.tsx`](<../../src/app/(app)/page.test.tsx>) (2 tests)
-
-#### [`src/app/(app)/privacy/page.tsx`](<../../src/app/(app)/privacy/page.tsx>) *(Tier-2 Protected)*
-
-- **Intended Scope (`@scope`)**: Statutory privacy, ePrivacy cookie exemption, local-first storage, Rule-9 3-tier erasure, and global framework compliance disclosure page (`/privacy`).
-- **Behavioral Invariants (`@invariant`)**:
-  - Disclose zero third-party ad/behavioral trackers, enumerate every first-party cookie (`sb-*-auth-token`, `bookarium-client-ip-sync`, `bookarium-auth-hint`, `bookarium-geo-country`, `bookarium-theme-preference`), disclose `tos_accepted_version` auth metadata and cross-link `ROUTES.TERMS`, align 3-tier deletion disclosures across all `12` user tables (including `deletion challenge & invite throttle telemetry`), `bookarium-app-shell-*` Cache Storage, IndexedDB `offline_books` (including local taxonomy `subjects`/`bookshelves`/`languages`), and `15 public tables (16 total including internal migrations)`, and keep Turnstile placement synchronized across sign-in, sign-up, magic-link, password reset/update, email verification resend, and account deletion request/confirmation resend forms.
-- **Design Rationale (`@rationale`)**:
-  - Keeping `/privacy` copy synchronized with live schemas, cookies, and teardown hooks maintains Rule-9 deletion parity and Pass 5 `auditLegalDocumentationParity` compliance.
-- **Governing Decisions (`@adr`)**: [ADR-033](../decisions/adr-001-035.md), [ADR-072](../decisions/adr-066-079.md), [ADR-073](../decisions/adr-066-079.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/(app)/privacy/page.test.tsx`](<../../src/app/(app)/privacy/page.test.tsx>) (7 tests)
 
 #### [`src/app/(app)/read/[id]/layout.tsx`](<../../src/app/(app)/read/[id]/layout.tsx>) *(Tier-3 Protected)*
 
@@ -316,6 +346,13 @@
 - **Cross-Boundary Coupling**: API Calls: `/covers/[file]`, `/og/books/[file]`, `/og/site.png`
 - **Test Contract**: [`src/app/(app)/read/[id]/layout.test.tsx`](<../../src/app/(app)/read/[id]/layout.test.tsx>) (13 tests)
 
+#### [`src/app/(app)/read/[id]/page.tsx`](<../../src/app/(app)/read/[id]/page.tsx>)
+
+- **Intended Scope (`@scope`)**: Async Server Component validating bounded positive numeric book IDs via `parseStrictReaderBookId`, returning true HTTP `404` (`notFound()`) on invalid IDs or confirmed-missing Supabase records via layered `React.cache` `resolveReaderRequestBook`, resolving normalized `subjects`, `openingHook`, `primaryGenreHub` (`resolvePrimaryGenreHubForBook`), verified `primaryAuthorHub` & `collectionLinks`, `ssrTranslations` (filtered synchronously per `requestCountry` from sibling `bookarium-translation-index-v2` + `bookarium-reader-translation-books-v1` lookups alongside `bookarium-reader-book-v4`), and non-transition indexable `relatedBooks` (`fetchRelatedBooksForReader`), and hydrating interactive reading + collapsible SSR "About This Edition" links via `<BookReaderClient />`.
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/(app)/read/[id]/page.test.tsx`](<../../src/app/(app)/read/[id]/page.test.tsx>) (5 tests)
+
 #### [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../../src/app/(app)/read/[id]/reader-layout-utils.ts>) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Server-side Reader route ID validation (`parseStrictReaderBookId`), layered request-scoped `React.cache` resolvers (`resolveReaderRequestBook`, `resolveReaderLayoutContext`), core volume+cover bundle (`bookarium-reader-book-v4` via `createOptionalDataCache`, throwing `NotFoundMetadataSentinel` so missing IDs never persist in Data Cache) paired with sibling top-level translation cluster lookups (`bookarium-translation-index-v1` + `bookarium-reader-translation-books-v1`), shared content-metadata LRU warming (`getSharedBookMetadataCache`), sentinel-filtered `quote0` excerpt projection (`filterValidBookPassages`), cached R2 cover `HEAD` verification (`checkBookCoverAvailable`), deduplicated BCP-47 `hreflang` alternates (`buildHreflangAlternates`), isolate-memoized verified author/collection taxonomy lookups (`clearReaderTaxonomyLookupCache`), 5-minute TTL bounded negative-lookup LRU (`confirmedNotFoundIds`), and structured SEO schema/hub/locale builder for `/read/[id]`.
@@ -327,18 +364,6 @@
 - **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/(app)/read/[id]/layout.tsx`](<../../src/app/(app)/read/[id]/layout.tsx>), [`src/app/(app)/read/[id]/page.tsx`](<../../src/app/(app)/read/[id]/page.tsx>))
 - **Cross-Boundary Coupling**: DB Tables: `public.books`
 - **Test Contract**: [`src/app/(app)/read/[id]/reader-layout-utils.test.ts`](<../../src/app/(app)/read/[id]/reader-layout-utils.test.ts>) (27 tests)
-
-#### [`src/app/(app)/terms/page.tsx`](<../../src/app/(app)/terms/page.tsx>) *(Tier-2 Protected)*
-
-- **Intended Scope (`@scope`)**: Terms of Service disclosure page (`/terms`) covering guest vs. optional account terms, PGLAF non-affiliation, 13+ eligibility, acceptable use, user content ownership, MIT software vs. public-domain licensing, and contact channels.
-- **Behavioral Invariants (`@invariant`)**:
-  - Display `SITE_CONFIG.TOS_VERSION`, cross-link `ROUTES.PRIVACY`, `ROUTES.COPYRIGHT`, and `ROUTES.ACCOUNT + '?tab=security'`, disclose Project Gutenberg / PGLAF non-affiliation and the 13+ digital age of consent requirement, keep card/pill borders aligned on `border-border` (never `border-primary/20`), and route private inquiries via `SITE_CONFIG.LEGAL_CONTACT_FORM` with `SITE_CONFIG.GITHUB_REPO` fallback.
-- **Design Rationale (`@rationale`)**:
-  - Providing clear, versioned Terms of Service alongside explicit sign-up clickwrap protects both readers and instance operators while separating MIT software rights from public-domain literary works.
-- **Governing Decisions (`@adr`)**: [ADR-044](../decisions/adr-036-065.md), [ADR-092](../decisions/adr-085-092.md)
-- **AST Blast Radius**: Entrypoint / zero static importers
-- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/app/(app)/terms/page.test.tsx`](<../../src/app/(app)/terms/page.test.tsx>) (4 tests)
 
 #### [`src/app/(app)/u/[username]/layout.tsx`](<../../src/app/(app)/u/[username]/layout.tsx>) *(Tier-3 Protected)*
 
@@ -437,6 +462,25 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/app/(public)/collections/page.test.tsx`](<../../src/app/(public)/collections/page.test.tsx>) (1 test)
 
+#### [`src/app/(public)/copyright/layout.tsx`](<../../src/app/(public)/copyright/layout.tsx>)
+
+- **Intended Scope (`@scope`)**: Server layout defining canonical SEO, OpenGraph, and `/og/site.png` `summary_large_image` Twitter metadata for the build-time static (`revalidate = false`) Copyright & Public Domain Governance.
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/copyright/layout.test.tsx`](<../../src/app/(public)/copyright/layout.test.tsx>) (2 tests)
+
+#### [`src/app/(public)/copyright/page.tsx`](<../../src/app/(public)/copyright/page.tsx>) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Multi-jurisdictional public domain, Project Gutenberg compliance, HTTP 451 gatekeeping, and confidential notice/takedown governance page (`/copyright`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Disclose global `copyright=false` exclusion, statutory cutoffs (`US <= 1930`, `Life+70`, `Life+80`, `Life+100`, Berne Art. 7bis & 2(3)), zero runtime Project Gutenberg HTTP traffic (`rsync`-only CLI mirrors `ftp.ibiblio.org` <-> `aleph.gutenberg.org` + private R2 edge delivery), dynamic `SITE_CONFIG.PUBLIC_USER_AGENT` & `Bookarium-Gatekeeper/1.0`, confidential intake portal / GitHub fallback links, and `100% Public Domain Governance`.
+- **Design Rationale (`@rationale`)**:
+  - Transparently documenting legal boundaries and takedown contacts keeps `/copyright` aligned with `copyright-engine.ts`, Pass 5 `auditLegalDocumentationParity`, and PGLAF trademark compliance.
+- **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-082](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/(public)/copyright/page.test.tsx`](<../../src/app/(public)/copyright/page.test.tsx>) (12 tests)
+
 #### [`src/app/(public)/eras/[slug]/page.tsx`](<../../src/app/(public)/eras/[slug]/page.tsx>) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: 24h ISR indexable Server Component hub (`/eras/[slug]`) rendering popularity-ranked canonical `'US'` public-domain works across each of the `6` `ERA_HUBS` periods alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
@@ -460,6 +504,13 @@
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/app/(public)/eras/page.test.tsx`](<../../src/app/(public)/eras/page.test.tsx>) (1 test)
+
+#### [`src/app/(public)/error.tsx`](<../../src/app/(public)/error.tsx>)
+
+- **Intended Scope (`@scope`)**: Route-level React Error Boundary for `(public)` ISR discovery hubs providing `rounded-3xl` recovery UI and catalog link.
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/(public)/error.test.tsx`](<../../src/app/(public)/error.test.tsx>) (1 test)
 
 #### [`src/app/(public)/genres/[slug]/page.tsx`](<../../src/app/(public)/genres/[slug]/page.tsx>) *(Tier-3 Protected)*
 
@@ -511,15 +562,22 @@
 
 #### [`src/app/(public)/layout.tsx`](<../../src/app/(public)/layout.tsx>) *(Tier-2 Protected)*
 
-- **Intended Scope (`@scope`)**: Static/ISR-compatible Next.js App Router root layout serving Bookarium's 13 zero-auth, cookie-free SEO discovery hubs (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages/*`).
+- **Intended Scope (`@scope`)**: Static/ISR-compatible Next.js App Router root layout serving Bookarium's 13 zero-auth, cookie-free SEO discovery hubs (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages/*`) and 3 build-time static legal documents (`/privacy`, `/terms`, `/copyright`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Never export `dynamic = 'force-dynamic'`, never call `cookies()` or `headers()`, and never mount `<Providers>`, `<AuthModal>`, or Service Worker sync hooks so child discovery hubs compile cleanly to 24h Edge-cached ISR HTML (`revalidate = 86400`); emit the same fonts, metadata defaults, and `Organization` + `WebSite` + `WebApplication` JSON-LD `@graph` via `serializeJsonLd` alongside `<PublicShellClient />`.
+  - Never export `dynamic = 'force-dynamic'`, never call `cookies()` or `headers()`, and never mount `<Providers>`, `<AuthModal>`, or Service Worker sync hooks so child discovery hubs compile cleanly to 24h Edge-cached ISR HTML (`revalidate = 86400`) and legal documents compile to static HTML (`revalidate = false`); emit the same fonts, metadata defaults, and `Organization` + `WebSite` + `WebApplication` JSON-LD `@graph` via `serializeJsonLd` alongside `<PublicShellClient />`.
 - **Design Rationale (`@rationale`)**:
-  - Isolating cookie-free read-only SEO discovery hubs from the `(app)` nonce-CSP dynamic root layout unlocks Vercel Edge CDN HTML caching across public hub traffic without weakening per-request CSP nonces on authenticated or interactive routes.
+  - Isolating cookie-free read-only SEO discovery hubs and statutory legal pages from the `(app)` nonce-CSP dynamic root layout unlocks Vercel Edge CDN HTML caching across public traffic without weakening per-request CSP nonces on authenticated or interactive routes.
 - **Governing Decisions (`@adr`)**: [ADR-016](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-090](../decisions/adr-085-092.md), [ADR-091](../decisions/adr-085-092.md), [ADR-092](../decisions/adr-085-092.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: API Calls: `/og/site.png`
 - **Test Contract**: [`src/app/(public)/layout.test.tsx`](<../../src/app/(public)/layout.test.tsx>) (2 tests)
+
+#### [`src/app/(public)/not-found.tsx`](<../../src/app/(public)/not-found.tsx>)
+
+- **Intended Scope (`@scope`)**: Editorial `rounded-3xl` 404 Not Found boundary for `(public)` discovery hubs linking back to `/genres` and `/`.
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/(public)/not-found.test.tsx`](<../../src/app/(public)/not-found.test.tsx>) (1 test)
 
 #### [`src/app/(public)/popular/page.tsx`](<../../src/app/(public)/popular/page.tsx>) *(Tier-3 Protected)*
 
@@ -545,6 +603,51 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/app/(public)/popular/page/[page]/page.test.tsx`](<../../src/app/(public)/popular/page/[page]/page.test.tsx>) (2 tests)
 
+#### [`src/app/(public)/privacy/layout.tsx`](<../../src/app/(public)/privacy/layout.tsx>)
+
+- **Intended Scope (`@scope`)**: Server layout defining `SITE_CONFIG.SITE_URL` canonical SEO, OpenGraph, and `/og/site.png` `summary_large_image` Twitter metadata for the build-time static (`revalidate = false`) Privacy Architecture manifesto.
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/privacy/layout.test.tsx`](<../../src/app/(public)/privacy/layout.test.tsx>) (2 tests)
+
+#### [`src/app/(public)/privacy/page.tsx`](<../../src/app/(public)/privacy/page.tsx>) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Statutory privacy, ePrivacy cookie exemption, local-first storage, Rule-9 3-tier erasure, and global framework compliance disclosure page (`/privacy`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Disclose zero third-party ad/behavioral trackers, enumerate every first-party cookie (`sb-*-auth-token`, `bookarium-client-ip-sync`, `bookarium-auth-hint`, `bookarium-geo-country`, `bookarium-theme-preference`), disclose `tos_accepted_version` auth metadata and cross-link `ROUTES.TERMS`, align 3-tier deletion disclosures across all `12` user tables (including `deletion challenge & invite throttle telemetry`), `bookarium-app-shell-*` Cache Storage, IndexedDB `offline_books` (including local taxonomy `subjects`/`bookshelves`/`languages`), and `15 public tables (16 total including internal migrations)`, and keep Turnstile placement synchronized across sign-in, sign-up, magic-link, password reset/update, email verification resend, and account deletion request/confirmation resend forms.
+- **Design Rationale (`@rationale`)**:
+  - Keeping `/privacy` copy synchronized with live schemas, cookies, and teardown hooks maintains Rule-9 deletion parity and Pass 5 `auditLegalDocumentationParity` compliance.
+- **Governing Decisions (`@adr`)**: [ADR-033](../decisions/adr-001-035.md), [ADR-072](../decisions/adr-066-079.md), [ADR-073](../decisions/adr-066-079.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/(public)/privacy/page.test.tsx`](<../../src/app/(public)/privacy/page.test.tsx>) (7 tests)
+
+#### [`src/app/(public)/terms/layout.tsx`](<../../src/app/(public)/terms/layout.tsx>)
+
+- **Intended Scope (`@scope`)**: Server layout defining `SITE_CONFIG.SITE_URL` canonical SEO, OpenGraph, and `/og/site.png` `summary_large_image` Twitter metadata for the build-time static (`revalidate = false`) Terms of Service.
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: API Calls: `/og/site.png`
+- **Test Contract**: [`src/app/(public)/terms/layout.test.tsx`](<../../src/app/(public)/terms/layout.test.tsx>) (2 tests)
+
+#### [`src/app/(public)/terms/page.tsx`](<../../src/app/(public)/terms/page.tsx>) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Terms of Service disclosure page (`/terms`) covering guest vs. optional account terms, PGLAF non-affiliation, 13+ eligibility, acceptable use, user content ownership, MIT software vs. public-domain licensing, and contact channels.
+- **Behavioral Invariants (`@invariant`)**:
+  - Display `SITE_CONFIG.TOS_VERSION`, cross-link `ROUTES.PRIVACY`, `ROUTES.COPYRIGHT`, and `ROUTES.ACCOUNT + '?tab=security'`, disclose Project Gutenberg / PGLAF non-affiliation and the 13+ digital age of consent requirement, keep card/pill borders aligned on `border-border` (never `border-primary/20`), and route private inquiries via `SITE_CONFIG.LEGAL_CONTACT_FORM` with `SITE_CONFIG.GITHUB_REPO` fallback.
+- **Design Rationale (`@rationale`)**:
+  - Providing clear, versioned Terms of Service alongside explicit sign-up clickwrap protects both readers and instance operators while separating MIT software rights from public-domain literary works.
+- **Governing Decisions (`@adr`)**: [ADR-044](../decisions/adr-036-065.md), [ADR-092](../decisions/adr-085-092.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/(public)/terms/page.test.tsx`](<../../src/app/(public)/terms/page.test.tsx>) (4 tests)
+
+#### [`src/app/global-error.tsx`](../../src/app/global-error.tsx)
+
+- **Intended Scope (`@scope`)**: Root document-level React Error Boundary catching fatal top-level layout exceptions inside a `rounded-3xl` sanctuary card.
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/global-error.test.tsx`](../../src/app/global-error.test.tsx) (2 tests)
+
 #### [`src/app/global-not-found.tsx`](../../src/app/global-not-found.tsx)
 
 - **Intended Scope (`@scope`)**: Next.js 16 top-level document 404 boundary (`experimental.globalNotFound`) rendered for totally unmatched URLs when Bookarium uses dual `(app)` and `(public)` root layouts.
@@ -557,17 +660,24 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/app/global-not-found.test.tsx`](../../src/app/global-not-found.test.tsx) (1 test)
 
+#### [`src/app/manifest.ts`](../../src/app/manifest.ts)
+
+- **Intended Scope (`@scope`)**: Progressive Web App (PWA) Web App Manifest configuring standalone display, theme colors, and multi-resolution icons.
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/app/manifest.test.ts`](../../src/app/manifest.test.ts) (2 tests)
+
 #### [`src/app/providers.tsx`](../../src/app/providers.tsx) *(Tier-2 Protected)*
 
 - **Intended Scope (`@scope`)**: Client runtime provider orchestrating TanStack Query defaults, global Framer Motion `MotionConfig` accessibility, per-request `CspNonceContext` propagation, synchronous jurisdiction/theme initialization, auth notice consumption, online/focus/interval session validity polling, automation-filtered `@vercel/analytics/next` telemetry, and multi-store cloud sync triggers.
 - **Behavioral Invariants (`@invariant`)**:
-  - Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, subscribe to read-only cross-tab preference sync via `subscribeCrossTabPreferencesSync()`, wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, configure `QueryClient` with `refetchOnWindowFocus: false` and `refetchOnReconnect: false`, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS = 300_000ms` forwarded as `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `lastSyncTimeRef`), sequence `online` reconnects through `verifyActiveSessionValidity({ minCooldownMs: ONLINE_SESSION_CHECK_COOLDOWN_MS })` (`15_000ms`) before invoking `syncAllStoresWithCloud`, gate `bookarium:auth-token-refreshed` syncs behind visible-tab and `VISIBILITY_SYNC_COOLDOWN_MS`, trigger `verifyActiveSessionValidity` on `visibilitychange` (`visible`) and visible-tab `SESSION_HEARTBEAT_INTERVAL_MS` (`600_000ms`) intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), filter out headless `navigator.webdriver` sessions inside `@vercel/analytics/next` and `@vercel/speed-insights/next` (`sampleRate={0.1}`) `beforeSend`, and consume one-time `auth_notice` / `auth_error` / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing a dismissible `account-deleted-notice` confirmation banner for unauthenticated redirects from `/auth/confirm-deletion`).
+  - Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), short-circuit heavy client runtime effects (`initializeAuth`, `subscribeCrossTabPreferencesSync`, `syncAllStoresWithCloud`, reconnect/visibility/heartbeat listeners, `<ServiceWorkerRegister />`, `<GlobalTitleTooltip />`, `<SpeedInsights />`) on the transient `/auth/verify` interstitial while preserving `<CspNonceContext.Provider>`, `<QueryClientProvider>`, `<MotionConfig>`, and `<Analytics />`, register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, subscribe to read-only cross-tab preference sync via `subscribeCrossTabPreferencesSync()` and `STORAGE_QUOTA_EXCEEDED_EVENT` (rendering a dismissible `role="alert"` `storage-quota-warning-notice` banner when local storage stays full after emergency compaction), wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, configure `QueryClient` with `refetchOnWindowFocus: false` and `refetchOnReconnect: false`, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS = 300_000ms` forwarded as `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `lastSyncTimeRef`), sequence `online` reconnects through `verifyActiveSessionValidity({ minCooldownMs: ONLINE_SESSION_CHECK_COOLDOWN_MS })` (`15_000ms`) before invoking `syncAllStoresWithCloud`, gate `bookarium:auth-token-refreshed` syncs behind visible-tab and `VISIBILITY_SYNC_COOLDOWN_MS`, trigger `verifyActiveSessionValidity` on `visibilitychange` (`visible`) and visible-tab `SESSION_HEARTBEAT_INTERVAL_MS` (`600_000ms`) intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), filter out headless `navigator.webdriver` sessions inside `@vercel/analytics/next` and `@vercel/speed-insights/next` (`sampleRate={0.1}`) `beforeSend`, and consume one-time `auth=sign_in` / `auth_notice` / `auth_error` / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing a dismissible `account-deleted-notice` confirmation banner for unauthenticated redirects from `/auth/confirm-deletion`).
 - **Design Rationale (`@rationale`)**:
   - Consolidating session lifecycle listeners, token-refresh events (`bookarium:auth-token-refreshed`), CSP nonce distribution, and reconnect outbox synchronization in a single client boundary keeps Zustand stores decoupled from DOM/window listeners.
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-022](../decisions/adr-001-035.md), [ADR-069](../decisions/adr-066-079.md), [ADR-072](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(app)/layout.tsx`](<../../src/app/(app)/layout.tsx>), [`src/components/auth/TurnstileWidget.tsx`](../../src/components/auth/TurnstileWidget.tsx), [`src/components/presentation/Navbar.tsx`](../../src/components/presentation/Navbar.tsx))
-- **Cross-Boundary Coupling**: Signals: listens `CustomEvent:bookarium:auth-token-refreshed`
-- **Test Contract**: [`src/app/providers.test.tsx`](../../src/app/providers.test.tsx) (19 tests)
+- **Cross-Boundary Coupling**: Signals: listens `CustomEvent:bookarium:auth-token-refreshed`, `CustomEvent:bookarium:storage-quota-exceeded`
+- **Test Contract**: [`src/app/providers.test.tsx`](../../src/app/providers.test.tsx) (22 tests)
 
 #### [`src/app/robots.ts`](../../src/app/robots.ts) *(Tier-3 Protected)*
 

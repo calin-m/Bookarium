@@ -20,6 +20,18 @@ describe('GET /api/profiles/card', () => {
     vi.restoreAllMocks();
   });
 
+  it('rejects disallowed scraper bots with 403 private, no-store ahead of rate limiting', async () => {
+    const rateSpy = vi.spyOn(profileCardRateLimiter, 'check');
+    const botRes = await GET(
+      new NextRequest('http://localhost:3000/api/profiles/card?username=jane_austen', {
+        headers: { 'user-agent': 'GPTBot/1.0' },
+      })
+    );
+    expect(botRes.status).toBe(403);
+    expect(botRes.headers.get('Cache-Control')).toBe('private, no-store, max-age=0');
+    expect(rateSpy).not.toHaveBeenCalled();
+  });
+
   it('enforces profileCardRateLimiter (20/min) and rejects unexpected query parameters with 400 no-store', async () => {
     const unknownRes = await GET(
       new NextRequest('http://localhost:3000/api/profiles/card?username=jane_austen&extra=1')

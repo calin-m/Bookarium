@@ -82,7 +82,7 @@ const {
 const MAX_R2_COVER_BYTES = 2 * 1024 * 1024;
 const MAX_R2_STATE_BYTES = 8 * 1024 * 1024;
 const MAX_RSYNC_TEXT_WIRE_BYTES = 32 * 1024 * 1024;
-const MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES = 128 * 1024 * 1024;
+const MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES = 256 * 1024 * 1024;
 const UTF8_FATAL_DECODER = new TextDecoder('utf-8', { fatal: true });
 const WINDOWS_1252_DECODER = new TextDecoder('windows-1252', { fatal: false });
 
@@ -1492,7 +1492,7 @@ async function runR2AssetSync(customOptions = {}, deps = {}) {
   const SURGICAL_TAG_THRESHOLD = 16;
   const hardPurgeTags = [];
   if (purgedBookIds.size > SURGICAL_TAG_THRESHOLD) {
-    hardPurgeTags.push('book-content');
+    hardPurgeTags.push('book-content', 'book-og');
   } else {
     for (const id of purgedBookIds) {
       hardPurgeTags.push(`book:${id}`);

@@ -1,5 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 
+/**
+ * @module src/hooks/useAmbientDockScrollState
+ * @scope Shared scroll-idle dimming (`opacity-30`), top-threshold (`isAtTop`), and pointer wake (`onPointerEnter` / `onPointerLeave`) state machine for floating bottom capsule docks (`CatalogMobileBottomDock`, `CollectionBottomDock`, `CompendiumBottomDock`, `AccountBottomDock`).
+ */
+
 export interface UseAmbientDockScrollStateOptions {
   /** Optional external visibility override */
   isVisible?: boolean;

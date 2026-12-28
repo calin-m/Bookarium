@@ -70,7 +70,7 @@ export function useReaderSpeechOrchestrator({
   speechAutoPageAdvance,
   speechHighlightEnabled,
   readingMode,
-  isRichMode,
+  isRichMode: _isRichMode,
   isNextDisabled,
   activeChapterIndex,
   currentChapterPage,
@@ -129,7 +129,6 @@ export function useReaderSpeechOrchestrator({
     const metrics = viewportMetricsGetterRef.current?.();
     const sameChapterScrollBookmark =
       readingMode === 'scroll' &&
-      !isRichMode &&
       resolvedPinnedBookmark &&
       resolvedPinnedBookmark.chapterIndex === activeChapterIndex &&
       resolvedPinnedBookmark.bookmarkRow > 0
@@ -148,11 +147,10 @@ export function useReaderSpeechOrchestrator({
       bookmarkText: effectiveBookmarkText,
       maxBookmarkRows: metrics?.maxBookmarkRows,
       viewportStartOffset:
-        readingMode === 'scroll' && !isRichMode ? (metrics?.visibleStartOffset ?? 0) : 0,
+        readingMode === 'scroll' ? (metrics?.visibleStartOffset ?? 0) : 0,
     });
   }, [
     readingMode,
-    isRichMode,
     resolvedPinnedBookmark,
     activeChapterIndex,
     bookmarkRow,
@@ -167,14 +165,13 @@ export function useReaderSpeechOrchestrator({
     }
     const isRemote =
       resolvedPinnedBookmark.chapterIndex !== activeChapterIndex ||
-      ((readingMode === 'paginated' || isRichMode) &&
+      (readingMode === 'paginated' &&
         resolvedPinnedBookmark.chapterPage !== currentChapterPage);
     return isRemote ? resolvedPinnedBookmark.chapterPage : undefined;
   }, [
     resolvedPinnedBookmark,
     activeChapterIndex,
     readingMode,
-    isRichMode,
     currentChapterPage,
   ]);
 
@@ -232,7 +229,7 @@ export function useReaderSpeechOrchestrator({
     if (!pending) return;
     if (
       activeChapterIndex !== pending.chapterIndex ||
-      ((readingMode === 'paginated' || isRichMode) &&
+      (readingMode === 'paginated' &&
         currentChapterPage !== pending.chapterPage)
     ) {
       return;
@@ -252,7 +249,6 @@ export function useReaderSpeechOrchestrator({
     activeChapterIndex,
     currentChapterPage,
     readingMode,
-    isRichMode,
     textToRead,
     speechSentenceSpans,
     playSpeech,

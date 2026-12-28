@@ -1,14 +1,14 @@
 # Project Gutenberg Text Processing & Segmentation Engine — Bookarium
 
 > **Auto-Generated Living Reference**: Programmatically compiled from Source AST via `scripts/generate-parser-docs.js` (Governance Rule 2).  
-> **Last Synchronized**: `2026-12-25`  
+> **Last Synchronized**: `2026-12-28`  
 > **Target Subsystem**: `src/lib/gutenberg/` & `src/lib/epub/` (100% Client/Worker Compatible, Zero Node.js Dependencies)
 
 ---
 
 ## 🏛️ Pipeline Architecture & Text Flow
 
-Project Gutenberg books are distributed as plain ASCII/UTF-8 text files without HTML markup, structured metadata, or standardized chapter tags. Bookarium processes these files through a multi-stage deterministic pipeline (executed off-thread by `src/workers/gutenberg.worker.ts`, which caches `rawChapters` keyed by exact `contentText` so font-size recalculations re-run only `calculateVolumePageSpread`):
+Project Gutenberg books are distributed as plain ASCII/UTF-8 text files without HTML markup, structured metadata, or standardized chapter tags. Bookarium processes these files through a multi-stage deterministic pipeline (executed off-thread by `src/workers/gutenberg.worker.ts`, which caches `rawChapters` keyed by `bookIdentity` and exact `contentText` so font-size recalculations omit re-cloning `contentText` and duplicate `rawChapters`, re-running only `calculateVolumePageSpread`; rich EPUB/HTML-ZIP archives yield to the event loop every `12ms` in `parseRichArchive`):
 
 ```mermaid
 flowchart TD
@@ -208,7 +208,7 @@ Collects sanitized `EpubNode[]` trees into logical `EpubBlock[]` segments (`coll
 | `extractProseTextFromNodes` | `(nodes)` | Collects normalized inline prose text from an `EpubNode[]` tree while excluding `nonProse` subtrees (`svg`, `math`, `img`) so annotation and TTS offsets stay 1:1. |
 | `collectBlocksFromNodes` | `(nodes)` | Groups sanitized inline and block `EpubNode[]` trees into logical `EpubBlock[]` segments. |
 | `deriveChapterHeadingFromBlocks` | `(blocks, fallbackLabel)` | Derives a chapter heading from the opening `h1`–`h3` block when present, else falls back. |
-| `splitSingleHtmlBlocksIntoChapters` | `(blocks, startChapterId, fallbackTitle (optional))` | Splits a single-file HTML-ZIP block stream cleanly into chapters on top-level `h1`/`h2` headings. |
+| `splitSingleHtmlBlocksIntoChapters` | `(blocks, startChapterId, fallbackTitle (optional), sourceDocPath)` | Splits a single-file HTML-ZIP block stream cleanly into chapters on top-level `h1`/`h2` headings. |
 | `paginateRichChapterBlocks` | `(blocks, fontSize (optional))` | Paginates a rich chapter's `EpubBlock[]` AST sequence by character budget into synchronized plain-text `pages` and JSX `richPages` arrays. |
 | `buildPaginatedRichChapters` | `(chapters, fontSize (optional))` | Maps parsed rich chapters through `paginateRichChapterBlocks` into `ChapterSection[]` with global cumulative `startPageNumber` coordinates and `richPagesByChapter`. |
 
@@ -251,7 +251,7 @@ Splits prose without ever breaking words across virtual page turns using a 3-tie
 1. **Paragraph Boundary (`\n\n`)**: Preferred split within the search window `[0.75 * charsPerPage, charsPerPage + 60]`.
 2. **Sentence Boundary (`[.!?]["'”’»)]?\s+`)**: Snaps to full sentences (including UTF-8 curly quotes, guillemets, and parentheticals) if no paragraph break is present.
 3. **Word Boundary (`\s`)**: Snaps to the nearest word boundary before `charsPerPage`.
-4. **Off-Thread Worker `rawChapters` Reuse (`gutenberg.worker.ts`)**: Caches the most recent parsed `rawChapters` tree by exact `contentText` so live `fontSize` ticks recalculate virtual page breaks in `calculateVolumePageSpread` without re-parsing chapters.
+4. **Off-Thread Worker `bookIdentity`/`contentText` Reuse (`gutenberg.worker.ts`)**: Caches the most recent parsed `rawChapters` tree by `bookIdentity` and `contentText` so live `fontSize` ticks omit re-cloning multi-MB `contentText` and omit redundant `rawChapters` from `GutenbergWorkerOutput`, recalculating only `calculateVolumePageSpread` (while `parseRichArchive` yields to the browser every `12ms` across multi-spine EPUBs).
 
 ### 5. Paragraph Reflow & Typographic Polish (`reflowGutenbergParagraphs` & `formatGutenbergTypography`)
 - Joins single hard newlines (70–75 chars) with a single space for responsive fluid reading across any device viewport.

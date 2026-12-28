@@ -108,7 +108,7 @@ async function fetchAndParseRichArchive(
 
     const arrayBuffer = await res.arrayBuffer();
     const bytes = new Uint8Array(arrayBuffer);
-    return await parseRichArchive(bytes, format, { createBlobUrls: true });
+    return await parseRichArchive(bytes, format, { createBlobUrls: true, signal });
   } catch (err: unknown) {
     if (err instanceof LegalRestrictionError || signal?.aborted) {
       throw err;

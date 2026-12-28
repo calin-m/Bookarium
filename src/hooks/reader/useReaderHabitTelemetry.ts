@@ -3,7 +3,7 @@
 /**
  * @module src/hooks/reader/useReaderHabitTelemetry
  * @scope Focus Reader lifecycle telemetry hook coordinating book identity healing, canonical tab titles, reading status transitions, symposium progress sync, and immersion timing.
- * @invariant Self-heal sparse `readingPositions` unconditionally on metadata arrival (`enrichReadingPositions`), format client tab titles via `formatReaderDocumentTitle`, promote volumes to `'currently_reading'` only on genuine engagement (`>= page 3`, `chapter > 0`, bookmark, or saved position) and to `'finished'` on `isAtEnd`, flush pending debounced symposium progress via `flushPendingSymposiumProgress` on `pagehide` and unmount, and delegate immersion tracking to `useReadingTimer`.
+ * @invariant Self-heal sparse `readingPositions` unconditionally on metadata arrival (`enrichReadingPositions`), format client tab titles via `formatReaderDocumentTitle`, promote volumes to `'currently_reading'` only on genuine engagement (`>= page 3`, `chapter > 0`, bookmark, or saved position) and to `'finished'` on `isAtEnd`, persist dismissed Symposium companion milestone 25%-buckets (`25 | 50 | 75 | 100`) per session inside `useFellowshipStore.dismissedSymposiumMilestones` so dismissed notices stay quiet across remounts until the next bucket is crossed, flush pending debounced symposium progress via `flushPendingSymposiumProgress` on `pagehide` and unmount, and delegate immersion tracking to `useReadingTimer`.
  * @rationale Centralizing reader side-effects prevents phantom page-1 `'currently_reading'` pollution and ensures debounced symposium coordinates persist cleanly when leaving a volume.
  * @adr ADR-027, ADR-055, ADR-080, ADR-086
  */
@@ -114,8 +114,9 @@ export function useReaderHabitTelemetry({
     );
     const resolvedHasLifespans = hasAuthorLifespans(resolvedIdentity.authors);
 
-    if (booksData?.results?.[0]) {
-      const apiBook = booksData.results[0];
+    const matchingApiBook = booksData?.results?.find((b) => b.id === numericId);
+    if (matchingApiBook) {
+      const apiBook = matchingApiBook;
       const apiBookHasLifespans = hasAuthorLifespans(apiBook.authors);
       const needsEnrichment =
         initializedBookIdRef.current !== numericId ||
@@ -206,19 +207,28 @@ export function useReaderHabitTelemetry({
     return { username, displayName, isPublic, progress, currentChapterIndex };
   }, [activeSymposium, userId]);
 
-  const [isMilestoneDismissed, setIsMilestoneDismissed] = useState(false);
+  const dismissedSymposiumMilestones = useFellowshipStore((s) => s.dismissedSymposiumMilestones);
+  const recordDismissedMilestone = useFellowshipStore((s) => s.dismissSymposiumMilestone);
+  const [localDismissedBucket, setLocalDismissedBucket] = useState(0);
+
+  const companionMilestoneBucket =
+    symposiumCompanion && symposiumCompanion.progress >= 25
+      ? Math.min(100, Math.floor(symposiumCompanion.progress / 25) * 25)
+      : 0;
+  const persistedDismissedBucket = activeSymposium?.id
+    ? (dismissedSymposiumMilestones[activeSymposium.id] ?? 0)
+    : localDismissedBucket;
+
   const symposiumMilestoneNotice = useMemo(() => {
-    if (!symposiumCompanion || isMilestoneDismissed) return null;
-    if (symposiumCompanion.progress >= 25) {
-      return {
-        username: symposiumCompanion.username,
-        displayName: symposiumCompanion.displayName,
-        chapterIndex: symposiumCompanion.currentChapterIndex,
-        progress: symposiumCompanion.progress,
-      };
-    }
-    return null;
-  }, [symposiumCompanion, isMilestoneDismissed]);
+    if (!symposiumCompanion || companionMilestoneBucket < 25) return null;
+    if (companionMilestoneBucket <= persistedDismissedBucket) return null;
+    return {
+      username: symposiumCompanion.username,
+      displayName: symposiumCompanion.displayName,
+      chapterIndex: symposiumCompanion.currentChapterIndex,
+      progress: symposiumCompanion.progress,
+    };
+  }, [symposiumCompanion, companionMilestoneBucket, persistedDismissedBucket]);
 
   // Synchronize reading progress with active Literary Symposium session
   const activeSymposiumId = activeSymposium?.status === 'active' ? activeSymposium.id : undefined;
@@ -302,7 +312,14 @@ export function useReaderHabitTelemetry({
     activeSymposium,
     symposiumCompanion,
     symposiumMilestoneNotice,
-    dismissSymposiumMilestone: () => setIsMilestoneDismissed(true),
+    dismissSymposiumMilestone: () => {
+      if (companionMilestoneBucket < 25) return;
+      if (activeSymposium?.id) {
+        recordDismissedMilestone(activeSymposium.id, companionMilestoneBucket);
+      } else {
+        setLocalDismissedBucket((prev) => Math.max(prev, companionMilestoneBucket));
+      }
+    },
     isCompletionModalOpen,
     dismissCompletionModal: () => setIsCompletionDismissed(true),
   };

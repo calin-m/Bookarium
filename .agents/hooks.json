@@ -1,16 +1,14 @@
 {
   "preCommit": [
+    "npm run gate:approve",
     "npm run security:audit",
-    "npm run lint",
     "npm run typecheck",
-    "npm test"
+    "npm run lint"
   ],
   "prePush": [
-    "npm run audit:quality",
     "npm run verify:build"
   ],
   "postBuild": [
     "npm run docs:sync"
   ]
 }
-

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
-import RouteError from './error';
+import RouteError, { CHUNK_RELOAD_STORAGE_KEY, isChunkLoadError } from './error';
 
 describe('RouteError Component', () => {
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
@@ -55,6 +55,49 @@ describe('RouteError Component', () => {
     expect(resetMock).toHaveBeenCalledTimes(1);
     expect(consoleErrorSpy).toHaveBeenCalledWith('[AppRouter:FatalBoundary]', testError);
     expect(screen.getByRole('alert').firstElementChild).toHaveClass('rounded-3xl');
+  });
+
+  it('detects ChunkLoadError and performs a one-time online reload with offline/repeat fallback copy', () => {
+    window.sessionStorage.clear();
+    expect(isChunkLoadError(Object.assign(new Error('boom'), { name: 'ChunkLoadError' }))).toBe(true);
+    expect(isChunkLoadError(new Error('Loading chunk 42 failed.'))).toBe(true);
+    expect(isChunkLoadError(new Error('Failed to fetch dynamically imported module'))).toBe(true);
+    expect(isChunkLoadError(new Error('Unrelated error'))).toBe(false);
+
+    const reloadMock = vi.fn();
+    const chunkError = Object.assign(new Error('Loading chunk 99 failed.'), {
+      name: 'ChunkLoadError',
+    });
+
+    const { unmount } = render(
+      <RouteError error={chunkError} reset={vi.fn()} onReloadPage={reloadMock} />
+    );
+    expect(reloadMock).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(CHUNK_RELOAD_STORAGE_KEY)).toBe(window.location.pathname);
+    expect(screen.getByRole('heading', { name: /updated edition available/i })).toBeInTheDocument();
+    expect(screen.getByText(/newer version of bookarium was deployed/i)).toBeInTheDocument();
+    unmount();
+
+    // Repeat error on same pathname must not loop reload
+    render(<RouteError error={chunkError} reset={vi.fn()} onReloadPage={reloadMock} />);
+    expect(reloadMock).toHaveBeenCalledTimes(1);
+    window.sessionStorage.clear();
+
+    // Offline chunk error skips reload and surfaces reconnect guidance
+    const onlineDesc = Object.getOwnPropertyDescriptor(window.navigator, 'onLine');
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false });
+    try {
+      render(<RouteError error={chunkError} reset={vi.fn()} onReloadPage={reloadMock} />);
+      expect(reloadMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/could not load while offline/i)).toBeInTheDocument();
+    } finally {
+      if (onlineDesc) {
+        Object.defineProperty(window.navigator, 'onLine', onlineDesc);
+      } else {
+        Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => true });
+      }
+      window.sessionStorage.clear();
+    }
   });
 });
 

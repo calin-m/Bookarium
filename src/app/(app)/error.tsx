@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/app/(app)/error
+ * @scope Route-level React Error Boundary providing graceful `rounded-3xl` recovery UI, alert `AmbientSanctuaryGlow` wash, and diagnostic fallback.
+ */
+
 import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
@@ -7,16 +12,50 @@ import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { AlertTriangle, RotateCcw, Home } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
 
+export const CHUNK_RELOAD_STORAGE_KEY = 'bookarium-chunk-reload-path';
+
+const CHUNK_LOAD_ERROR_PATTERN =
+  /Loading chunk [\w-]+ failed|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i;
+
+export function isChunkLoadError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const errObj = error as { name?: unknown; message?: unknown };
+  if (errObj.name === 'ChunkLoadError') return true;
+  return typeof errObj.message === 'string' && CHUNK_LOAD_ERROR_PATTERN.test(errObj.message);
+}
+
 export interface RouteErrorProps {
   error: Error & { digest?: string };
   reset: () => void;
+  onReloadPage?: () => void;
 }
 
-export default function RouteError({ error, reset }: RouteErrorProps) {
+export default function RouteError({ error, reset, onReloadPage }: RouteErrorProps) {
+  const isChunkFault = isChunkLoadError(error);
+  const isOffline =
+    typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean' && !navigator.onLine;
+
   useEffect(() => {
     // Surface boundary exception for diagnostic tracing
     console.error('[AppRouter:FatalBoundary]', error);
-  }, [error]);
+
+    if (!isChunkFault || typeof window === 'undefined') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+    const currentPath = window.location.pathname || '/';
+    try {
+      if (window.sessionStorage.getItem(CHUNK_RELOAD_STORAGE_KEY) !== currentPath) {
+        window.sessionStorage.setItem(CHUNK_RELOAD_STORAGE_KEY, currentPath);
+        if (onReloadPage) {
+          onReloadPage();
+        } else {
+          window.location.reload();
+        }
+      }
+    } catch {
+      // sessionStorage may be blocked in strict privacy contexts
+    }
+  }, [error, isChunkFault, onReloadPage]);
 
   return (
     <div className="min-h-[70vh] flex items-center justify-center p-6" role="alert">
@@ -28,10 +67,14 @@ export default function RouteError({ error, reset }: RouteErrorProps) {
         </div>
         <div className="relative z-10 space-y-2">
           <h1 className="text-2xl font-serif font-bold text-foreground">
-            A Disturbance in the Library
+            {isChunkFault ? 'Updated Edition Available' : 'A Disturbance in the Library'}
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            The volume or section you requested encountered an unexpected rendering fault.
+            {isChunkFault
+              ? isOffline
+                ? 'A newer interface component could not load while offline. Reconnect to the internet and try again.'
+                : 'A newer version of Bookarium was deployed while this tab was open. Reload to finish loading this view.'
+              : 'The volume or section you requested encountered an unexpected rendering fault.'}
           </p>
           {error.digest && (
             <p className="text-[11px] font-mono text-muted-foreground/60 break-all">

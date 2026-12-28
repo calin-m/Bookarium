@@ -289,6 +289,69 @@ describe('GET /auth/callback', () => {
       'https://bookarium.vercel.app/account?tab=security'
     );
 
+    // 2b. Origin: null + Sec-Fetch-Site: same-origin succeeds (Firefox/Safari Referrer-Policy privacy flow)
+    mockVerifyOtp.mockResolvedValueOnce({ error: null });
+    const nullOriginForm = new FormData();
+    nullOriginForm.set('token_hash', 'null-origin-hash');
+    nullOriginForm.set('type', 'magiclink');
+    nullOriginForm.set('next', '/account');
+    const nullOriginRes = await POST(
+      new Request('https://bookarium.vercel.app/auth/callback', {
+        method: 'POST',
+        headers: {
+          origin: 'null',
+          'sec-fetch-site': 'same-origin',
+        },
+        body: nullOriginForm,
+      })
+    );
+    expect(nullOriginRes.status).toBe(303);
+    expect(nullOriginRes.headers.get('location')).toBe('https://bookarium.vercel.app/account');
+
+    // 2c. Origin: null + cross-site or missing Sec-Fetch-Site fails closed with 403
+    const nullOriginCrossSite = await POST(
+      new Request('https://bookarium.vercel.app/auth/callback', {
+        method: 'POST',
+        headers: {
+          origin: 'null',
+          'sec-fetch-site': 'cross-site',
+        },
+        body: nullOriginForm,
+      })
+    );
+    expect(nullOriginCrossSite.status).toBe(403);
+
+    const nullOriginNoSecFetch = await POST(
+      new Request('https://bookarium.vercel.app/auth/callback', {
+        method: 'POST',
+        headers: {
+          origin: 'null',
+        },
+        body: nullOriginForm,
+      })
+    );
+    expect(nullOriginNoSecFetch.status).toBe(403);
+
+    // 2d. Reverse-proxy POST matching x-forwarded-proto + x-forwarded-host succeeds
+    mockVerifyOtp.mockResolvedValueOnce({ error: null });
+    const proxiedForm = new FormData();
+    proxiedForm.set('token_hash', 'proxied-hash');
+    proxiedForm.set('type', 'signup');
+    proxiedForm.set('next', '/account');
+    const proxiedRes = await POST(
+      new Request('http://127.0.0.1:3000/auth/callback', {
+        method: 'POST',
+        headers: {
+          origin: 'https://reader.example.org',
+          'x-forwarded-proto': 'https',
+          'x-forwarded-host': 'reader.example.org',
+          'sec-fetch-site': 'same-origin',
+        },
+        body: proxiedForm,
+      })
+    );
+    expect(proxiedRes.status).toBe(303);
+
     // 3. Verified PKCE recovery exchange (redirectType: 'recovery') keeps ?recovery=true
     mockExchangeCodeForSession.mockResolvedValueOnce({
       data: { user: { id: 'u1' }, session: {}, redirectType: 'recovery' },
@@ -556,6 +619,31 @@ describe('GET /auth/callback', () => {
     );
     expect(throttledPostRes.status).toBe(429);
     expect(throttledPostRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    checkSpy.mockRestore();
+  });
+
+  it('exempts stateless GET ?token_hash= 307 redirects and upstream error redirects from authCallbackRateLimiter quota', async () => {
+    const { authCallbackRateLimiter } = await import('@/lib/rate-limiter');
+    const checkSpy = vi.spyOn(authCallbackRateLimiter, 'check');
+    checkSpy.mockClear();
+
+    for (let i = 0; i < 20; i++) {
+      const res = await GET(
+        new Request(
+          `https://bookarium.vercel.app/auth/callback?token_hash=hash_${i}&type=signup`
+        )
+      );
+      expect(res.status).toBe(307);
+      expect(res.headers.get('location')).toBe(
+        `https://bookarium.vercel.app/auth/verify?token_hash=hash_${i}&type=signup`
+      );
+    }
+
+    const errRes = await GET(
+      new Request('https://bookarium.vercel.app/auth/callback?error=access_denied')
+    );
+    expect(errRes.status).toBe(307);
+    expect(checkSpy).not.toHaveBeenCalled();
     checkSpy.mockRestore();
   });
 });

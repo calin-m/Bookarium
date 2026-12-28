@@ -206,7 +206,7 @@ function classifyTriggers(targetPaths, { ciGeneratedArtifacts = [] } = {}) {
     if (
       relPath === 'supabase/schema.sql' ||
       relPath === 'src/types/database.types.ts' ||
-      /^src\/app\/\(app\)\/(?:privacy|terms|copyright)\//.test(relPath) ||
+      /^src\/app\/\((?:app|public)\)\/(?:privacy|terms|copyright)\//.test(relPath) ||
       relPath === 'src/components/account/AccountDeleteModal.tsx' ||
       relPath === 'public/sw.js'
     ) {

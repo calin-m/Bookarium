@@ -1,7 +1,7 @@
 /**
  * @module src/lib/catalog/curated-fallback
  * @scope Keyless Mode 0/offline catalog search fallback (`searchCuratedCatalogFallback`) backed by bundled `FEATURED_HERO_BOOKS` fixtures.
- * @invariant Enforce `isBookPublicDomainInJurisdiction` filtering before applying `ids`, `search` (`length >= 2`), `topic`, `languages`, author era, MIME, or quote-pool predicates unless `includeRestrictedMetadata` is explicitly enabled, never performing network or Supabase I/O.
+ * @invariant Enforce `isBookPublicDomainInJurisdiction` filtering before applying `ids`, `search` (`length >= 2`, matched via diacritic/ligature/transliteration-aware `matchesSmartSearch` + `getBookSearchHaystack` covering `translators`), `topic`, `languages`, author era, MIME, or quote-pool predicates unless `includeRestrictedMetadata` is explicitly enabled, never performing network or Supabase I/O.
  * @rationale Keeps fresh developer sandboxes, CI smoke tests, and unconfigured previews functional and legally compliant in every Berne/US jurisdiction without upstream DB credentials.
  * @adr ADR-038, ADR-040, ADR-084
  */
@@ -12,6 +12,7 @@ import { expandTopicTokens } from '@/config/catalog-filters';
 import { FEATURED_HERO_BOOKS, type FeaturedHeroBook } from '@/config/featured-books';
 import { featuredHeroToCatalogBook } from '@/lib/book-metadata';
 import { getJurisdictionRule, isBookPublicDomainInJurisdiction } from '@/lib/copyright-engine';
+import { getBookSearchHaystack, matchesSmartSearch } from '@/lib/smart-search';
 import { buildR2BookFormats } from '@/lib/utils';
 import { matchesBookMimeTypeFilter } from './catalog-mappers';
 
@@ -107,16 +108,9 @@ export function searchCuratedCatalogFallback(options: CatalogQueryOptions): Cata
     }
   }
 
-  const cleanSearch = options.search?.trim().toLowerCase();
+  const cleanSearch = options.search?.trim();
   if (cleanSearch && cleanSearch.length >= 2) {
-    filtered = filtered.filter((b) => {
-      const titleMatch = b.title.toLowerCase().includes(cleanSearch);
-      const authorMatch = (b.authors || []).some((a) => a.name.toLowerCase().includes(cleanSearch));
-      const subjectMatch = [...(b.subjects || []), ...(b.bookshelves || [])].some((s) =>
-        s.toLowerCase().includes(cleanSearch)
-      );
-      return titleMatch || authorMatch || subjectMatch;
-    });
+    filtered = filtered.filter((b) => matchesSmartSearch(b, cleanSearch, getBookSearchHaystack));
   }
 
   if (options.topic && options.topic.trim().length > 0) {

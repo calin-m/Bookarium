@@ -2,12 +2,14 @@ import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useReaderHabitTelemetry } from './useReaderHabitTelemetry';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
+import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import type { CatalogResponse } from '@/types/book.types';
 
 describe('useReaderHabitTelemetry', () => {
   beforeEach(() => {
     useBookshelfStore.getState().clearBookshelf();
+    useFellowshipStore.getState().clearFellowshipState();
     useReaderStore.setState({
       currentBook: null,
       readingProgress: {},
@@ -469,5 +471,131 @@ describe('useReaderHabitTelemetry', () => {
     unmount();
     expect(flushSpy).toHaveBeenCalledWith('user-flush-1');
     flushSpy.mockRestore();
+  });
+
+  it('ignores mismatched booksData entries whose id differs from numericId', () => {
+    useBookshelfStore.setState({ recentBooks: [], savedBooks: [], favoriteBooks: [] });
+    const mismatchBook = {
+      id: 9999,
+      title: 'Wrong Book',
+      authors: [{ name: 'Wrong Author', birth_year: 1800, death_year: 1870 }],
+      translators: [],
+      subjects: [],
+      bookshelves: [],
+      languages: ['en'],
+      copyright: false,
+      media_type: 'Text',
+      formats: {},
+      download_count: 10,
+    };
+
+    renderHook(() =>
+      useReaderHabitTelemetry({
+        numericId: 1342,
+        userId: undefined,
+        isContentLoading: false,
+        isContentError: false,
+        contentText: 'Sample text',
+        isPlayingTTS: false,
+        isAtEnd: false,
+        readingStatus: null,
+        setReadingStatus: vi.fn(),
+        symposiums: [],
+        activeChapterIndex: 0,
+        currentChapterPage: 1,
+        currentGlobalPage: 1,
+        bookmarkRow: 0,
+        volumeProgress: 0,
+        syncSymposiumProgress: vi.fn(),
+        booksData: { count: 1, next: null, previous: null, results: [mismatchBook] },
+        resolvedIdentity: {
+          id: 1342,
+          title: 'Pride and Prejudice',
+          author: 'Jane Austen',
+          displayAuthor: 'Jane Austen',
+          authors: [{ name: 'Jane Austen', birth_year: 1775, death_year: 1817 }],
+          translators: [],
+          primarySubject: 'Fiction',
+          subjects: [],
+          bookshelves: [],
+          languages: ['en'],
+          isPublicDomain: true,
+        },
+        refetch: vi.fn(),
+        updateBookMetadata: vi.fn(),
+      })
+    );
+
+    expect(useBookshelfStore.getState().recentBooks.find((b) => b.id === 9999)).toBeUndefined();
+  });
+
+  it('Batch D (F-09.4): persists dismissed 25% milestone bucket across remounts and re-surfaces at 50%', () => {
+    const makeProps = (fellowProgress: number) => ({
+      numericId: 1342,
+      userId: 'user-host',
+      isContentLoading: false,
+      isContentError: false,
+      contentText: 'Sample book content',
+      isPlayingTTS: false,
+      isAtEnd: false,
+      readingStatus: 'currently_reading' as const,
+      setReadingStatus: vi.fn(),
+      symposiums: [
+        {
+          id: 'symp-persist',
+          host_id: 'user-host',
+          host_username: 'host_scholar',
+          host_display_name: 'Dr. Host',
+          fellow_id: 'user-fellow',
+          fellow_username: 'fellow_scholar',
+          fellow_display_name: 'Dr. Fellow',
+          book_id: 1342,
+          book_title: 'Pride and Prejudice',
+          status: 'active' as const,
+          host_chapter: 1,
+          host_progress: 20,
+          fellow_chapter: 2,
+          fellow_progress: fellowProgress,
+          created_at: '2026-12-01T00:00:00Z',
+          updated_at: '2026-12-01T00:00:00Z',
+        },
+      ],
+      activeChapterIndex: 1,
+      volumeProgress: 20,
+      syncSymposiumProgress: vi.fn(),
+      resolvedIdentity: {
+        id: 1342,
+        title: 'Pride and Prejudice',
+        author: 'Jane Austen',
+        displayAuthor: 'Jane Austen',
+        authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+        translators: [],
+        primarySubject: 'Fiction',
+        subjects: ['Fiction'],
+        bookshelves: [],
+        languages: ['en'],
+        isPublicDomain: true,
+      },
+      refetch: vi.fn(),
+      updateBookMetadata: vi.fn(),
+    });
+
+    const first = renderHook(() => useReaderHabitTelemetry(makeProps(30)));
+    expect(first.result.current.symposiumMilestoneNotice?.progress).toBe(30);
+
+    act(() => {
+      first.result.current.dismissSymposiumMilestone();
+    });
+    expect(first.result.current.symposiumMilestoneNotice).toBeNull();
+    first.unmount();
+
+    // Remount at 40% (same 25% bucket) -> stays dismissed
+    const second = renderHook(() => useReaderHabitTelemetry(makeProps(40)));
+    expect(second.result.current.symposiumMilestoneNotice).toBeNull();
+    second.unmount();
+
+    // Remount at 50% (next bucket) -> re-surfaces automatically
+    const third = renderHook(() => useReaderHabitTelemetry(makeProps(50)));
+    expect(third.result.current.symposiumMilestoneNotice?.progress).toBe(50);
   });
 });

@@ -13,6 +13,18 @@ describe('GET /api/books route handler', () => {
     vi.restoreAllMocks();
   });
 
+  it('should reject disallowed scraper bots with 403 private, no-store ahead of rate limiting and DB work', async () => {
+    const rateSpy = vi.spyOn(booksApiRateLimiter, 'check');
+    const botRes = await GET(
+      new NextRequest('http://localhost:3000/api/books?search=Austen', {
+        headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.0)' },
+      })
+    );
+    expect(botRes.status).toBe(403);
+    expect(botRes.headers.get('Cache-Control')).toBe('private, no-store, max-age=0');
+    expect(rateSpy).not.toHaveBeenCalled();
+  });
+
   it('should reject unsupported query params and production ?country= overrides with 400 no-store and same-origin CORP', async () => {
     const unknownReq = new NextRequest('http://localhost:3000/api/books?search=Austen&foo=bar');
     const unknownRes = await GET(unknownReq);

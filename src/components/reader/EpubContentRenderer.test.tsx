@@ -69,7 +69,7 @@ describe('EpubContentRenderer', () => {
 
     const marks = screen.getAllByTestId('fellow-annotation-highlight');
     expect(marks.length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByTestId('fellow-highlight-badge')).toHaveTextContent('@newton');
+    expect(screen.getByTestId('fellow-highlight-badge')).toHaveTextContent('Isaac Newton');
     fireEvent.click(marks[0]);
     expect(onSelectAnnotation).toHaveBeenCalledTimes(1);
 
@@ -370,7 +370,7 @@ describe('EpubContentRenderer', () => {
     expect(speechMarks.map((el) => el.textContent).join('')).toBe(
       'Shared italic sentence continues.'
     );
-    expect(screen.getByTestId('fellow-highlight-badge')).toHaveTextContent('@galileo');
+    expect(screen.getByTestId('fellow-highlight-badge')).toHaveTextContent('Galileo');
 
     // Annotation click remains intact when speech highlight overlaps
     fireEvent.click(screen.getAllByTestId('user-annotation-highlight')[0]);
@@ -401,5 +401,163 @@ describe('EpubContentRenderer', () => {
     );
     expect(container.textContent).not.toContain('Too deep leaf');
     expect(container.querySelectorAll('div').length).toBeLessThanOrEqual(66);
+  });
+
+  it('matches cross-block, <br>, list, and table highlights/TTS, inherits lineHeight, renders overlap ring, and invokes onImageLoad', () => {
+    const onImageLoad = vi.fn();
+    const nodes: EpubNode[] = [
+      {
+        type: 'element',
+        tag: 'p',
+        attrs: {},
+        children: [{ type: 'text', text: 'First paragraph ends here.' }],
+      },
+      {
+        type: 'element',
+        tag: 'p',
+        attrs: {},
+        children: [
+          { type: 'text', text: 'Line one' },
+          { type: 'element', tag: 'br', attrs: {}, children: [] },
+          { type: 'text', text: 'Line two starts.' },
+        ],
+      },
+      {
+        type: 'element',
+        tag: 'ul',
+        attrs: {},
+        children: [
+          {
+            type: 'element',
+            tag: 'li',
+            attrs: {},
+            children: [{ type: 'text', text: 'Item alpha' }],
+          },
+          {
+            type: 'element',
+            tag: 'li',
+            attrs: {},
+            children: [{ type: 'text', text: 'Item beta' }],
+          },
+        ],
+      },
+      {
+        type: 'element',
+        tag: 'img',
+        nonProse: true,
+        attrs: { src: 'blob:diagram-1', alt: 'Figure 1' },
+        children: [],
+      },
+    ];
+
+    const { container } = render(
+      <EpubContentRenderer
+        nodes={nodes}
+        theme="light"
+        highlightedSentence="Line one Line two starts."
+        annotations={[
+          {
+            id: 'cross-p',
+            bookId: 100,
+            chapterIndex: 0,
+            chapterPage: 1,
+            selectedText: 'ends here.\n\nLine one',
+            color: 'mint',
+            createdAt: '2026-12-28T00:00:00Z',
+            updatedAt: '2026-12-28T00:00:00Z',
+          },
+          {
+            id: 'cross-li',
+            bookId: 100,
+            chapterIndex: 0,
+            chapterPage: 1,
+            selectedText: 'alpha Item beta',
+            color: 'sky',
+            createdAt: '2026-12-28T00:00:00Z',
+            updatedAt: '2026-12-28T00:00:00Z',
+          },
+          {
+            id: 'self-ov',
+            bookId: 100,
+            chapterIndex: 0,
+            chapterPage: 1,
+            selectedText: 'First paragraph',
+            color: 'yellow',
+            createdAt: '2026-12-28T00:00:00Z',
+            updatedAt: '2026-12-28T00:00:00Z',
+          },
+          {
+            id: 'fellow-ov',
+            bookId: 100,
+            chapterIndex: 0,
+            chapterPage: 1,
+            selectedText: 'First paragraph',
+            color: 'amber',
+            createdAt: '2026-12-28T00:00:00Z',
+            updatedAt: '2026-12-28T00:00:00Z',
+            isFellow: true,
+            fellowUsername: 'ada',
+            fellowDisplayName: 'Ada Lovelace',
+          },
+        ]}
+        onImageLoad={onImageLoad}
+      />
+    );
+
+    // No hardcoded leading-relaxed on <p> or <li>
+    for (const el of Array.from(container.querySelectorAll('p, li'))) {
+      expect(el.className).not.toContain('leading-relaxed');
+    }
+
+    // Cross-<p> and cross-<li> highlights render marks
+    const userMarks = screen.getAllByTestId('user-annotation-highlight');
+    expect(userMarks.some((el) => el.getAttribute('data-annotation-id') === 'cross-p')).toBe(true);
+    expect(userMarks.some((el) => el.getAttribute('data-annotation-id') === 'cross-li')).toBe(true);
+
+    // <br> TTS highlight spans both lines
+    const speechText = screen.getAllByTestId('speech-highlight').map((el) => el.textContent).join('');
+    expect(speechText).toContain('Line one');
+    expect(speechText).toContain('Line two starts.');
+
+    // Overlapping inner highlight includes ring-1 ring-inset and fellow display name
+    expect(screen.getByTestId('overlapping-inner-highlight').className).toContain('ring-1');
+    expect(screen.getByTestId('fellow-highlight-badge')).toHaveTextContent('Ada Lovelace');
+
+    // Late-loaded image triggers onImageLoad
+    fireEvent.load(screen.getByAltText('Figure 1'));
+    expect(onImageLoad).toHaveBeenCalledTimes(1);
+  });
+
+  it('delegates cross-page and cross-spine fragment links to onNavigateFragment', () => {
+    const onNavigateFragment = vi.fn();
+    render(
+      <EpubContentRenderer
+        nodes={[
+          {
+            type: 'element',
+            tag: 'p',
+            attrs: {},
+            children: [
+              {
+                type: 'element',
+                tag: 'a',
+                attrs: {
+                  href: '#epub-fn-9',
+                  'data-epub-target-doc': 'OEBPS/notes.xhtml',
+                },
+                children: [{ type: 'text', text: '[9]' }],
+              },
+            ],
+          },
+        ]}
+        currentDocPath="OEBPS/ch1.xhtml"
+        onNavigateFragment={onNavigateFragment}
+        theme="light"
+        annotations={[]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('link', { name: '[9]' }));
+    expect(onNavigateFragment).toHaveBeenCalledWith('epub-fn-9', 'OEBPS/notes.xhtml');
   });
 });

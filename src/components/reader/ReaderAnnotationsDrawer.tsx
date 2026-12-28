@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Highlighter, Search, BookOpen, Shield, Unlock } from 'lucide-react';
+import { Highlighter, Search, BookOpen, Shield, Unlock, RefreshCw } from 'lucide-react';
 import { ReaderDrawerShell } from './ReaderDrawerShell';
 import { ReaderDrawerBookmarkCard } from './ReaderDrawerBookmarkCard';
 import { ReaderAnnotationCard } from './ReaderAnnotationCard';
@@ -50,6 +50,8 @@ export interface ReaderAnnotationsDrawerProps {
   onSourceFilterChange?: (filter: MarginaliaSourceFilter) => void;
   spoilerShieldEnabled?: boolean;
   onToggleSpoilerShield?: (enabled: boolean) => void;
+  onRefreshFellowAnnotations?: () => Promise<void> | void;
+  isRefreshingFellowAnnotations?: boolean;
   bookTitle?: string;
   theme?: ReaderTheme;
   onJumpToAnnotation: (chapterIndex: number, chapterPage: number, annotationId?: string) => void;
@@ -83,6 +85,8 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
   onSourceFilterChange,
   spoilerShieldEnabled,
   onToggleSpoilerShield,
+  onRefreshFellowAnnotations,
+  isRefreshingFellowAnnotations = false,
   bookTitle,
   theme = 'light',
   onJumpToAnnotation,
@@ -281,7 +285,7 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                   onClick={() => handleSourceChange('fellows')}
                   className={`px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition-colors cursor-pointer active:scale-95 truncate max-w-[120px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                     effectiveSourceFilter === 'fellows'
-                      ? 'bg-amber-600 text-white shadow-2xs'
+                      ? 'bg-amber-700 text-white shadow-2xs'
                       : 'text-amber-700 dark:text-amber-400 sepia:text-amber-300 hover:bg-amber-500/10'
                   }`}
                 >
@@ -289,39 +293,56 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                 </button>
               </div>
 
-              <button
-                type="button"
-                data-testid="drawer-spoiler-shield-btn"
-                onClick={handleToggleShield}
-                title={
-                  effectiveSpoilerShield
-                    ? shieldBoundary.chapterPage !== undefined
-                      ? `Spoiler Shield ON: Hiding Fellow highlights beyond Section ${shieldBoundary.chapterIndex + 1}, Page ${shieldBoundary.chapterPage}`
-                      : `Spoiler Shield ON: Hiding Fellow highlights beyond Section ${shieldBoundary.chapterIndex + 1}`
-                    : 'Spoiler Shield OFF: Showing all Fellow highlights across the entire volume'
-                }
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-colors shrink-0 cursor-pointer ${
-                  effectiveSpoilerShield
-                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                    : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                }`}
-              >
-                {effectiveSpoilerShield ? (
-                  <>
-                    <Shield className="w-3 h-3 shrink-0" />
-                    <span>
-                      {shieldBoundary.chapterPage !== undefined
-                        ? `Ch. 1–${shieldBoundary.chapterIndex + 1} · p.${shieldBoundary.chapterPage}`
-                        : `Ch. 1–${shieldBoundary.chapterIndex + 1}`}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Unlock className="w-3 h-3 shrink-0" />
-                    <span>All</span>
-                  </>
+              <div className="flex items-center gap-1 shrink-0">
+                {onRefreshFellowAnnotations && (
+                  <button
+                    type="button"
+                    data-testid="drawer-refresh-fellows-btn"
+                    onClick={() => void onRefreshFellowAnnotations()}
+                    disabled={isRefreshingFellowAnnotations}
+                    aria-label="Refresh companion highlights and progress"
+                    title="Refresh companion highlights and progress"
+                    className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${activeTheme.pill} ${activeTheme.drawerHover}`}
+                  >
+                    <RefreshCw
+                      className={`w-3 h-3 shrink-0 ${isRefreshingFellowAnnotations ? 'animate-spin' : ''}`}
+                    />
+                  </button>
                 )}
-              </button>
+                <button
+                  type="button"
+                  data-testid="drawer-spoiler-shield-btn"
+                  onClick={handleToggleShield}
+                  title={
+                    effectiveSpoilerShield
+                      ? shieldBoundary.chapterPage !== undefined
+                        ? `Spoiler Shield ON: Hiding Fellow highlights beyond Section ${shieldBoundary.chapterIndex + 1}, Page ${shieldBoundary.chapterPage}`
+                        : `Spoiler Shield ON: Hiding Fellow highlights beyond Section ${shieldBoundary.chapterIndex + 1}`
+                      : 'Spoiler Shield OFF: Showing all Fellow highlights across the entire volume'
+                  }
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-colors shrink-0 cursor-pointer ${
+                    effectiveSpoilerShield
+                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                      : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                  }`}
+                >
+                  {effectiveSpoilerShield ? (
+                    <>
+                      <Shield className="w-3 h-3 shrink-0" />
+                      <span>
+                        {shieldBoundary.chapterPage !== undefined
+                          ? `Ch. 1–${shieldBoundary.chapterIndex + 1} · p.${shieldBoundary.chapterPage}`
+                          : `Ch. 1–${shieldBoundary.chapterIndex + 1}`}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Unlock className="w-3 h-3 shrink-0" />
+                      <span>All</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           )}
 

@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
+  foldSearchDiacritics,
   normalizeSearchText,
   extractSearchTokens,
+  expandSearchTokenVariants,
   matchesSmartSearch,
   getBookSearchHaystack,
   filterBooksSmart,
@@ -277,6 +279,29 @@ describe('getBookSearchHaystack', () => {
       download_count: 0,
     });
     expect(sparseBook.trim()).toBe('');
+  });
+
+  it('Batch D (F-11.2): folds Latin ligatures/diacritics and expands classical author transliterations bidirectionally', () => {
+    expect(foldSearchDiacritics('Brontë · Molière · Les Misérables · Straße · Æsop · Cœur')).toBe(
+      'Bronte · Moliere · Les Miserables · Strasse · AEsop · Coeur'
+    );
+    expect(normalizeSearchText('Große Straße')).toBe('grosse strasse');
+    expect(expandSearchTokenVariants('Dostoyevsky')).toContain('dostoevsky');
+    expect(expandSearchTokenVariants('Tolstoi')).toContain('tolstoy');
+    expect(expandSearchTokenVariants('Tchekhov')).toContain('chekhov');
+    expect(expandSearchTokenVariants('Vergil')).toContain('virgil');
+
+    const russianBooks: CatalogBook[] = [
+      {
+        ...mockBooks[0],
+        id: 2554,
+        title: 'Crime and Punishment',
+        authors: [{ name: 'Dostoevsky, Fyodor', birth_year: 1821, death_year: 1881 }],
+        translators: [{ name: 'Garnett, Constance', birth_year: 1861, death_year: 1946 }],
+      },
+    ];
+    expect(filterBooksSmart(russianBooks, 'Dostoyevsky').map((b) => b.id)).toEqual([2554]);
+    expect(filterBooksSmart(russianBooks, 'Garnett').map((b) => b.id)).toEqual([2554]);
   });
 });
 

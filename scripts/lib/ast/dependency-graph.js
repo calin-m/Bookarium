@@ -484,6 +484,7 @@ function detectOrphanedModules(graph) {
     /src\/app\/providers\.tsx$/,
     /src\/app\/globals\.css$/,
     /src\/proxy\.ts$/,
+    /src\/instrumentation\.ts$/,
     /src\/components\/motion\/.*\.tsx$/,
   ];
 

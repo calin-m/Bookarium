@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/reader/useReaderDrawers
+ * @scope Mutual exclusivity coordination for in-reader tool drawers and modals.
+ */
+
 import { useState, useCallback } from 'react';
 
 export type ReaderDrawerType = 'toc' | 'search' | 'controls' | 'translations' | 'annotations';

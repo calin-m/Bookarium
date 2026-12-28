@@ -23,7 +23,7 @@ const CONTRACT_SLICE_SPECS = [
     title: 'Edge Proxy, API Routes & App Router Pages',
     layers: ['Edge Proxy & API Routes', 'App Router Pages & Layouts'],
     summary:
-      'Edge middleware (`src/proxy.ts`), Next.js API & asset route handlers, `next.config.ts`, `public/sw.js`, and App Router layouts/pages.',
+      'Edge middleware (`src/proxy.ts`), server instrumentation (`src/instrumentation.ts`), Next.js API & asset route handlers, `next.config.ts`, `public/sw.js`, and App Router layouts/pages.',
   },
   {
     file: 'docs/contracts/domain-engines.md',
@@ -97,7 +97,7 @@ function resolveCoLocatedTestMetrics(relPath) {
   const baseNoExt = relPath.replace(/\.(ts|tsx|js|jsx)$/, '');
   let primaryCandidates;
   if (relPath === 'public/sw.js') {
-    primaryCandidates = ['src/components/pwa/ServiceWorkerRegister.test.tsx'];
+    primaryCandidates = ['src/test/service-worker.test.ts'];
   } else if (relPath === 'next.config.ts') {
     primaryCandidates = ['scripts/lib/sast-validators.test.ts'];
   } else if (relPath.endsWith('.js')) {

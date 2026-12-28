@@ -1,7 +1,7 @@
 /**
  * @module src/lib/fellowship-mutations
  * @scope Reader Circle & Literary Symposium CRUD mutation factory (`createFellowshipMutations`) composed into `useFellowshipStore`: handle/profile invitations, circle accept/decline/removal, symposium creation/response/leave, and epoch-guarded optimistic rollbacks.
- * @invariant Validate every participant ID via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit and network error surfacing, guard every optimistic rollback strictly behind `getEpoch() === mutationEpoch`, track `circleDeleted` so partial `removeFellow` failures never resurrect an already-deleted circle, and invalidate fellowship/annotation cooldowns cleanly on mutations.
+ * @invariant Validate every participant ID via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit, 24h post-decline cooldown (`P0001`), and network error surfacing across both Reader Circle and Symposium invitations, guard every optimistic rollback strictly behind `getEpoch() === mutationEpoch`, track `circleDeleted` so partial `removeFellow` failures never resurrect an already-deleted circle, and invalidate fellowship/annotation cooldowns cleanly on mutations.
  * @rationale Extracting ~700 lines of CRUD mutation logic keeps `useFellowshipStore.ts` focused on persisted state, selectors, and epoch ownership while maintaining zero circular runtime imports (`import type` only).
  * @adr ADR-055, ADR-069, ADR-080, ADR-086, ADR-087
  */
@@ -594,6 +594,19 @@ export function createFellowshipMutations(
             .single();
 
           const { data, error } = res ?? {};
+          if (
+            error &&
+            (error.code === 'P0001' ||
+              /too many symposium invitations|wait before inviting/i.test(
+                String(error.message || '')
+              ))
+          ) {
+            return {
+              error: new Error(
+                'Too many Symposium invitations sent recently. Please wait before inviting this scholar again.'
+              ),
+            };
+          }
           if (error) {
             return {
               error:

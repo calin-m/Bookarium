@@ -1,4 +1,9 @@
 import { useState, useCallback } from 'react';
+
+/**
+ * @module src/hooks/reader/useReaderAnnotationActions
+ * @scope Encapsulated Focus Reader text-selection popover state (`selectionPopover` tracking `activeAnnotation`, `fellowAnnotation`, and `isFellowOnly`), Save-gated interactive highlight selection boundary editing (`adjustingAnnotation`, `startAdjustingSelection`, `cancelAdjustingSelection`, `commitAdjustedSelection`), and highlight/note CRUD handlers (`src/components/reader/BookReaderClient.tsx`).
+ */
 import {
   areAnnotationsOverlapping,
   findCanonicalTextSpan,

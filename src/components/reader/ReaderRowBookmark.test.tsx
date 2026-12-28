@@ -29,19 +29,27 @@ describe('ReaderRowBookmark', () => {
     expect(slider).toHaveAttribute('aria-valuetext', 'Line 4');
     expect(screen.queryByTestId('reader-bookmark-line-badge')).toBeNull();
     const tabEl = screen.getByTestId('reader-bookmark-tab');
-    expect(tabEl).toHaveClass('mr-0.5', 'sm:mr-2', 'opacity-35', 'backdrop-blur-xs');
+    expect(tabEl).toHaveClass('right-full', 'mr-0.5', 'sm:mr-2', 'origin-right', 'after:-right-2', 'opacity-35', 'backdrop-blur-xs');
 
     fireEvent.click(screen.getByTestId('reader-bookmark-rail'), { clientY: 140 });
     expect(onEmitRowChange).toHaveBeenCalledWith(5);
 
+    vi.useFakeTimers();
     fireEvent.pointerDown(slider);
     expect(onStartDrag).toHaveBeenCalledTimes(1);
 
+    // Synthesized mouseDown/touchStart right after pointerDown are deduplicated
+    fireEvent.mouseDown(slider);
+    fireEvent.touchStart(slider);
+    expect(onStartDrag).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(150);
     fireEvent.mouseDown(slider);
     expect(onStartDrag).toHaveBeenCalledTimes(2);
 
     fireEvent.touchStart(slider);
     expect(onStartDrag).toHaveBeenCalledTimes(3);
+    vi.useRealTimers();
 
     fireEvent.keyDown(slider, { key: 'ArrowDown' });
     expect(onEmitRowChange).toHaveBeenCalledWith(4);
@@ -51,6 +59,9 @@ describe('ReaderRowBookmark', () => {
 
     fireEvent.keyDown(slider, { key: 'Home' });
     expect(onEmitRowChange).toHaveBeenCalledWith(0);
+
+    fireEvent.keyDown(slider, { key: 'End' });
+    expect(onEmitRowChange).toHaveBeenCalledWith(15);
 
     fireEvent.doubleClick(slider);
     expect(onEmitRowChange).toHaveBeenLastCalledWith(0);

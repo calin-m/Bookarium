@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/useCooldownTimer
+ * @scope Shared 1-second resend/action countdown timer hook (`secondsLeft`, `startCooldown`, `resetCooldown`) with automatic interval cleanup on completion or unmount (`AuthModal`, `useAccountSecurityActions`).
+ */
+
 import { useState, useEffect, useCallback } from 'react';
 
 /**

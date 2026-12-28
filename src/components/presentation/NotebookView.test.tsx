@@ -2359,6 +2359,53 @@ describe('NotebookView component', () => {
       fireEvent.click(within(drawer).getByTestId('collection-filter-drawer-close-btn'));
       expect(screen.queryByTestId('collection-filter-drawer')).not.toBeInTheDocument();
     });
+
+    it('Batch B (F-08.3): shows fellow marginalia truncation notice only when filter is not mine', () => {
+      useAnnotationStore.setState({
+        annotations: [
+          {
+            id: 'ann-1',
+            bookId: 1342,
+            bookTitle: 'Pride and Prejudice',
+            bookAuthor: 'Jane Austen',
+            chapterIndex: 0,
+            chapterPage: 1,
+            selectedText: 'Mine quote',
+            color: 'yellow',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+        ],
+        fellowAnnotations: [],
+        isFellowMarginaliaTruncated: true,
+        marginaliaSourceFilter: 'all',
+      });
+
+      const { rerender } = render(<NotebookView />);
+      expect(screen.getByTestId('fellow-marginalia-truncation-notice')).toHaveTextContent(
+        'Showing the 5,000 most recent shared symposium notes.'
+      );
+
+      act(() => {
+        useAnnotationStore.getState().setMarginaliaSourceFilter('mine');
+      });
+      rerender(
+        <QueryClientProvider client={testQueryClient}>
+          <NotebookView />
+        </QueryClientProvider>
+      );
+      expect(screen.queryByTestId('fellow-marginalia-truncation-notice')).not.toBeInTheDocument();
+
+      act(() => {
+        useAnnotationStore.getState().setMarginaliaSourceFilter('fellows');
+      });
+      rerender(
+        <QueryClientProvider client={testQueryClient}>
+          <NotebookView />
+        </QueryClientProvider>
+      );
+      expect(screen.getByTestId('fellow-marginalia-truncation-notice')).toBeInTheDocument();
+    });
   });
 });
 

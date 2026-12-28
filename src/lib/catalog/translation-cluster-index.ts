@@ -1,7 +1,7 @@
 /**
  * @module src/lib/catalog/translation-cluster-index
- * @scope Server/client FRBR translation cluster index backed by a 24h `createOptionalDataCache` (`bookarium-translation-index-v1`, `tags: ['translations']`) and isolate-level `__bookariumTranslationIndexCache` capped at `MAX_IN_MEMORY_TRANSLATION_ROWS` (`10_000`), with automatic 2-step indexed Supabase fallback (`eq('book_id')` -> `in('work_id')`) and abort/timeout guards (`TRANSLATIONS_QUERY_TIMEOUT_MS`, `applyOptionalAbortTimeout`, `isAbortOrTimeoutFailure`).
- * @invariant Deduplicate multi-`work_id` cluster editions with `is_original` OR-merge; enforce `TRANSLATIONS_QUERY_TIMEOUT_MS` `AbortSignal.timeout` on every query; fall back transparently to 2-step indexed lookups on index overflow, injected test clients, or mocks lacking `.range()`; coalesce concurrent cold index builds via `coalesceInFlight`; and propagate errors as `CatalogProviderError` `503`/`504` so callers never cache empty `[]` on outage.
+ * @scope Server/client FRBR translation cluster index backed by a 24h `createOptionalDataCache` (`bookarium-translation-index-v2`, `tags: ['translations']`) using compact 4-tuples (`tuples`) and isolate-level `__bookariumTranslationIndexCache` capped at `MAX_IN_MEMORY_TRANSLATION_ROWS` (`50_000`), with deterministic `work_id, book_id` paging, estimated-count overflow pre-check, automatic 2-step indexed Supabase fallback (`eq('book_id')` -> `in('work_id')`), and abort/timeout guards (`TRANSLATIONS_QUERY_TIMEOUT_MS`, `applyOptionalAbortTimeout`, `isAbortOrTimeoutFailure`).
+ * @invariant Deduplicate multi-`work_id` cluster editions with `is_original` OR-merge; serialize cached index payloads as compact 4-tuples (`[workId, bookId, language, isOriginalBit]`, keeping legacy `rows` hydration backwards-compatible); enforce deterministic `.order('work_id').order('book_id')` paging and `TRANSLATIONS_QUERY_TIMEOUT_MS` `AbortSignal.timeout` on every query; fall back transparently to 2-step indexed lookups on index overflow, injected test clients, or mocks lacking `.range()`; coalesce concurrent cold index builds via `coalesceInFlight`; and propagate errors as `CatalogProviderError` `503`/`504` so callers never cache empty `[]` on outage.
  * @rationale Isolating the FRBR translation cluster cache and timeout primitives from `supabase-provider.ts` cuts module coupling while preserving exact 24h cache reuse, zero circular imports, and fail-closed outage semantics.
  * @adr ADR-038, ADR-080, ADR-086, ADR-087
  */
@@ -16,7 +16,7 @@ import { isStatementTimeoutError } from './catalog-mappers';
 
 export const TRANSLATIONS_QUERY_TIMEOUT_MS = 4000;
 const TRANSLATION_INDEX_PAGE_SIZE = 1000;
-export const MAX_IN_MEMORY_TRANSLATION_ROWS = 10_000;
+export const MAX_IN_MEMORY_TRANSLATION_ROWS = 50_000;
 const TRANSLATION_INDEX_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface BookTranslationClusterEdition {
@@ -29,8 +29,16 @@ interface BookTranslationIndexRow extends BookTranslationClusterEdition {
   work_id: string;
 }
 
+export type BookTranslationIndexTuple = [
+  workId: string,
+  bookId: number,
+  language: string,
+  isOriginal: 0 | 1,
+];
+
 interface SerializedBookTranslationIndex {
-  rows: BookTranslationIndexRow[];
+  tuples?: BookTranslationIndexTuple[];
+  rows?: BookTranslationIndexRow[];
   overflowed: boolean;
 }
 
@@ -85,27 +93,42 @@ function buildBookTranslationIndex(
   const byBookId = new Map<number, string[]>();
   const byWorkId = new Map<string, BookTranslationClusterEdition[]>();
 
-  if (!serialized.overflowed) {
-    for (const row of serialized.rows) {
-      let workIds = byBookId.get(row.book_id);
-      if (!workIds) {
-        workIds = [];
-        byBookId.set(row.book_id, workIds);
-      }
-      if (!workIds.includes(row.work_id)) {
-        workIds.push(row.work_id);
-      }
+  const appendTuple = (
+    workId: string,
+    bookId: number,
+    language: string,
+    isOriginal: boolean
+  ): void => {
+    let workIds = byBookId.get(bookId);
+    if (!workIds) {
+      workIds = [];
+      byBookId.set(bookId, workIds);
+    }
+    if (!workIds.includes(workId)) {
+      workIds.push(workId);
+    }
 
-      let editions = byWorkId.get(row.work_id);
-      if (!editions) {
-        editions = [];
-        byWorkId.set(row.work_id, editions);
+    let editions = byWorkId.get(workId);
+    if (!editions) {
+      editions = [];
+      byWorkId.set(workId, editions);
+    }
+    editions.push({
+      book_id: bookId,
+      language,
+      is_original: Boolean(isOriginal),
+    });
+  };
+
+  if (!serialized.overflowed) {
+    if (Array.isArray(serialized.tuples)) {
+      for (const [workId, bookId, language, isOriginalBit] of serialized.tuples) {
+        appendTuple(workId, bookId, language, isOriginalBit === 1);
       }
-      editions.push({
-        book_id: row.book_id,
-        language: row.language,
-        is_original: Boolean(row.is_original),
-      });
+    } else if (Array.isArray(serialized.rows)) {
+      for (const row of serialized.rows) {
+        appendTuple(row.work_id, row.book_id, row.language, Boolean(row.is_original));
+      }
     }
   }
 
@@ -151,18 +174,64 @@ async function fetchAllBookTranslationRowsRaw(
   maxRows: number,
   firstPageSelect?: ReturnType<ReturnType<SupabaseClient<Database>['from']>['select']>
 ): Promise<SerializedBookTranslationIndex> {
-  const rows: BookTranslationIndexRow[] = [];
+  const tuples: BookTranslationIndexTuple[] = [];
   const safeMaxRows = Math.max(1, maxRows);
+
+  // Fast metadata-only overflow pre-check (duck-typed so lightweight test mocks without head-count stubs keep working).
+  try {
+    const tableRef = supabase.from('book_translations') as unknown as {
+      select?: (
+        cols: string,
+        opts?: { count?: 'estimated'; head?: boolean }
+      ) => Promise<{ count?: number | null; error?: unknown }>;
+    };
+    if (typeof tableRef?.select === 'function') {
+      const countQuery = applyOptionalAbortTimeout(
+        tableRef.select('work_id', { count: 'estimated', head: true }),
+        timeoutMs
+      );
+      const countRes = await countQuery;
+      if (
+        countRes &&
+        !countRes.error &&
+        typeof countRes.count === 'number' &&
+        countRes.count > safeMaxRows
+      ) {
+        return { tuples: [], overflowed: true };
+      }
+    }
+  } catch {
+    // Ignore head-count pre-check failure and proceed to standard paged query.
+  }
+
   let offset = 0;
 
-  while (rows.length <= safeMaxRows) {
-    const pageLimit = Math.min(TRANSLATION_INDEX_PAGE_SIZE, safeMaxRows - rows.length + 1);
-    const selectBuilder =
+  while (tuples.length <= safeMaxRows) {
+    const pageLimit = Math.min(TRANSLATION_INDEX_PAGE_SIZE, safeMaxRows - tuples.length + 1);
+    const baseSelect =
       offset === 0 && firstPageSelect
         ? firstPageSelect
         : supabase.from('book_translations').select('work_id, book_id, language, is_original');
+    const orderedBuilder =
+      typeof (baseSelect as { order?: unknown }).order === 'function'
+        ? (
+            baseSelect as unknown as {
+              order: (
+                col: string,
+                opts: { ascending: boolean }
+              ) => {
+                order: (
+                  col: string,
+                  opts: { ascending: boolean }
+                ) => typeof baseSelect;
+              };
+            }
+          )
+            .order('work_id', { ascending: true })
+            .order('book_id', { ascending: true })
+        : baseSelect;
     const query = applyOptionalAbortTimeout(
-      selectBuilder.range(offset, offset + pageLimit - 1),
+      orderedBuilder.range(offset, offset + pageLimit - 1),
       timeoutMs
     );
     const { data, error } = await query;
@@ -177,21 +246,23 @@ async function fetchAllBookTranslationRowsRaw(
 
     const batch = (data ?? []) as BookTranslationIndexRow[];
     if (batch.length === 0) {
-      return { rows, overflowed: false };
+      return { tuples, overflowed: false };
     }
 
-    rows.push(...batch);
-    if (rows.length > safeMaxRows) {
-      return { rows: [], overflowed: true };
+    for (const row of batch) {
+      tuples.push([row.work_id, row.book_id, row.language, row.is_original ? 1 : 0]);
+    }
+    if (tuples.length > safeMaxRows) {
+      return { tuples: [], overflowed: true };
     }
 
     if (batch.length < pageLimit) {
-      return { rows, overflowed: false };
+      return { tuples, overflowed: false };
     }
     offset += batch.length;
   }
 
-  return { rows: [], overflowed: true };
+  return { tuples: [], overflowed: true };
 }
 
 const fetchCachedBookTranslationIndex = createOptionalDataCache(
@@ -201,7 +272,7 @@ const fetchCachedBookTranslationIndex = createOptionalDataCache(
       TRANSLATIONS_QUERY_TIMEOUT_MS,
       MAX_IN_MEMORY_TRANSLATION_ROWS
     ),
-  ['bookarium-translation-index-v1'],
+  ['bookarium-translation-index-v2'],
   { revalidate: 86400, tags: ['translations'] }
 );
 
@@ -269,7 +340,7 @@ async function queryBookTranslationClusterIndexed(
 
 /**
  * Resolves deduplicated FRBR cluster editions for `bookId` using the 24h cached
- * `bookarium-translation-index-v1` table snapshot when enabled and within
+ * `bookarium-translation-index-v2` compact 4-tuple snapshot when enabled and within
  * `MAX_IN_MEMORY_TRANSLATION_ROWS`, falling back transparently to the 2-step indexed
  * lookup on overflow, injected test clients, or mocks lacking `.range()`.
  */

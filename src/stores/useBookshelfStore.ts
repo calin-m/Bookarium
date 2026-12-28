@@ -1,8 +1,8 @@
 /**
  * @module src/stores/useBookshelfStore
  * @scope Personal library state (saved volumes, queue, favorites, custom named shelves, ratings, statuses), tombstone tracking, and offline outbox orchestration.
- * @invariant Preserve authentic contributor lifespans (`isPlaceholderAuthor`) and heal placeholder titles (`isPlaceholderTitle`, `"Volume #<id>"`) during `enrichSavedBooks` and `syncFavoriteBooks`, register the cycle-free in-memory lookup pool (`registerLocalBookPoolResolver`) for Reader cloud sync, sanitize persisted legacy Gutenberg covers to same-origin R2 routes locally (`sanitizeCatalogBookCover`), scrub retired bibliographic fields from persisted `outbox` and `cloudBookshelfItems` entries on rehydration (`sanitizeBookshelfOutboxAction`), and retain IndexedDB `offline_books` whenever a removed book still exists on another shelf, in `favoriteBookIds`, or in active reading progress.
- * @invariant Route all Supabase persistence through `bookshelf-cloud-sync.ts` lean relational outbox queues (queueing `DELETE_BOOK` with `user_id` on failed `clearCustomShelfBooks` / `clearSavedBooks` / `toggleSaveBook` deletes and `DELETE_FAVORITE` on failed `clearFavoriteBooks` deletes, plus supporting numeric `toggleFavoriteBook` cloud/outbox upserts), tombstone filters (`deletedBookIds`, `deletedFavoriteBookIds`), and passive mount cooldown invalidation (`invalidateBookshelfSyncCooldown`, `PASSIVE_SYNC_COOLDOWN_MS`).
+ * @invariant Preserve authentic contributor lifespans (`isPlaceholderAuthor`) and heal placeholder titles (`isPlaceholderTitle`, `"Volume #<id>"`) during `enrichSavedBooks` and `syncFavoriteBooks`, register the cycle-free in-memory lookup pool (`registerLocalBookPoolResolver`) for Reader cloud sync, sanitize persisted legacy Gutenberg covers to same-origin R2 routes locally (`sanitizeCatalogBookCover`), scrub retired bibliographic fields from persisted `outbox` and `cloudBookshelfItems` entries on rehydration (`sanitizeBookshelfOutboxAction`), strip transient `isSyncing` and multi-KB `quotes` (`stripPersistedCatalogBook`, preserving `subjects` and `bookshelves`) while capping tombstones at `MAX_PERSISTED_BOOKSHELF_TOMBSTONES` (`500`) in `partialize` / `onRehydrateStorage`, and retain IndexedDB `offline_books` whenever a removed book still exists on another shelf, in `favoriteBookIds`, or in active reading progress.
+ * @invariant Route all Supabase persistence through `bookshelf-cloud-sync.ts` lean relational outbox queues (queueing `DELETE_BOOK` with `user_id` on failed `clearCustomShelfBooks` / `clearSavedBooks` / `toggleSaveBook` deletes and `DELETE_FAVORITE` on failed `clearFavoriteBooks` deletes, plus supporting numeric `toggleFavoriteBook` cloud/outbox upserts), prune confirmed deletion tombstones immediately on successful online deletes when `!bookshelfSyncController.isInFlight`, track `lastCurationSyncAt`, and invalidate passive mount cooldowns (`invalidateBookshelfSyncCooldown`, `PASSIVE_SYNC_COOLDOWN_MS`).
  * @rationale Scoped IndexedDB retention prevents losing downloaded chapters while organizing multiple shelves, outbox + tombstone separation keeps offline edits deterministic across multi-device syncs, and stripping retired metadata columns from persisted outboxes keeps returning offline PWAs 100% compatible.
  * @adr ADR-003, ADR-069, ADR-080, ADR-087
  */
@@ -39,6 +39,7 @@ import {
 } from '@/lib/reader-cloud-sync';
 import {
   applyDeterministicItemOrdering,
+  bookshelfSyncController,
   enrichNonRegressiveCatalogBook,
   executeFlushOutbox,
   executeBookshelfCloudSync,
@@ -69,6 +70,61 @@ function scheduleBatchedOfflineRemovals(bookIds: number[]): void {
 
 export { applyDeterministicItemOrdering, type OutboxActionInput, type OutboxAction };
 
+export const MAX_PERSISTED_BOOKSHELF_TOMBSTONES = 500;
+
+/**
+ * Strips multi-KB `quotes` (`BookPassage[]`) from a persisted `CatalogBook` snapshot while
+ * preserving `subjects` and `bookshelves` needed for offline category filtering.
+ */
+export function stripPersistedCatalogBook(book: CatalogBook): CatalogBook {
+  if (!book.quotes || book.quotes.length === 0) {
+    return book;
+  }
+  const rest = { ...book };
+  delete rest.quotes;
+  return rest;
+}
+
+/**
+ * Retains at most `maxEntries` newest ISO-timestamped tombstone keys in a numeric ID record.
+ */
+export function capIsoTombstoneRecord(
+  record: Record<number, string> | undefined,
+  maxEntries = MAX_PERSISTED_BOOKSHELF_TOMBSTONES
+): Record<number, string> {
+  if (!record || typeof record !== 'object') return {};
+  const entries = Object.entries(record);
+  if (entries.length <= maxEntries) return record;
+  entries.sort((a, b) => {
+    const msA = Date.parse(a[1]);
+    const msB = Date.parse(b[1]);
+    const safeA = Number.isFinite(msA) ? msA : 0;
+    const safeB = Number.isFinite(msB) ? msB : 0;
+    return safeB - safeA;
+  });
+  const capped: Record<number, string> = {};
+  for (const [key, val] of entries.slice(0, maxEntries)) {
+    capped[Number(key)] = val;
+  }
+  return capped;
+}
+
+function pruneConfirmedTombstones(
+  current: Record<number, string>,
+  confirmedTimestamps: Record<number, string>
+): Record<number, string> | null {
+  let changed = false;
+  const next = { ...current };
+  for (const [rawId, confirmedIso] of Object.entries(confirmedTimestamps)) {
+    const id = Number(rawId);
+    if (next[id] === confirmedIso) {
+      delete next[id];
+      changed = true;
+    }
+  }
+  return changed ? next : null;
+}
+
 export interface BookshelfState {
   savedBooks: CatalogBook[];
   readingQueue: CatalogBook[];
@@ -84,6 +140,7 @@ export interface BookshelfState {
   deletedFavoriteBookIds: Record<number, string>;
   lastFavoritesSyncAt: string | null;
   lastBookshelfSyncAt: string | null;
+  lastCurationSyncAt: string | null;
 
   // Cloud State
   cloudBookshelves: Bookshelf[];
@@ -145,6 +202,7 @@ export const useBookshelfStore = create<BookshelfState>()(
       deletedFavoriteBookIds: {},
       lastFavoritesSyncAt: null,
       lastBookshelfSyncAt: null,
+      lastCurationSyncAt: null,
       cloudBookshelves: [],
       cloudBookshelfItems: [],
       activeBookshelfId: null,
@@ -239,8 +297,9 @@ export const useBookshelfStore = create<BookshelfState>()(
           : [sanitizedBook, ...savedBooks];
 
         const nextDeleted = { ...deletedBookIds };
-        if (exists && !remainsOnAnotherShelf) {
-          nextDeleted[book.id] = new Date().toISOString();
+        const createdTombstoneIso = exists && !remainsOnAnotherShelf ? new Date().toISOString() : null;
+        if (createdTombstoneIso) {
+          nextDeleted[book.id] = createdTombstoneIso;
         } else if (!exists) {
           delete nextDeleted[book.id];
         }
@@ -267,6 +326,14 @@ export const useBookshelfStore = create<BookshelfState>()(
                   .eq('bookshelf_id', shelfId)
                   .eq('book_id', book.id);
                 if (error) throw error;
+              }
+              if (createdTombstoneIso && !bookshelfSyncController.isInFlight(currentUserId)) {
+                set((state) => {
+                  const pruned = pruneConfirmedTombstones(state.deletedBookIds, {
+                    [book.id]: createdTombstoneIso,
+                  });
+                  return pruned ? { deletedBookIds: pruned } : {};
+                });
               }
             } else if (targetShelfId) {
               const insertPayload = toCloudBookInsert(book, currentUserId, targetShelfId);
@@ -321,9 +388,11 @@ export const useBookshelfStore = create<BookshelfState>()(
 
         const now = new Date().toISOString();
         const nextDeleted = { ...deletedBookIds };
+        const clearedTombstoneTimestamps: Record<number, string> = {};
         const offlineRemovalIds: number[] = [];
         for (const b of savedBooks) {
           nextDeleted[b.id] = now;
+          clearedTombstoneTimestamps[b.id] = now;
           if (
             !retainedCustomShelfIds.has(b.id) &&
             !favoriteBookIds.includes(b.id) &&
@@ -364,6 +433,17 @@ export const useBookshelfStore = create<BookshelfState>()(
                 : await query;
             if (error) {
               queueClearedDeletes();
+            } else if (
+              Object.keys(clearedTombstoneTimestamps).length > 0 &&
+              !bookshelfSyncController.isInFlight(currentUserId)
+            ) {
+              set((state) => {
+                const pruned = pruneConfirmedTombstones(
+                  state.deletedBookIds,
+                  clearedTombstoneTimestamps
+                );
+                return pruned ? { deletedBookIds: pruned } : {};
+              });
             }
           } catch {
             queueClearedDeletes();
@@ -528,8 +608,9 @@ export const useBookshelfStore = create<BookshelfState>()(
         const sanitizedFavorite = !isNumeric ? sanitizeCatalogBookCover(bookOrId) : null;
 
         const nextDeletedFavorites = { ...deletedFavoriteBookIds };
-        if (exists) {
-          nextDeletedFavorites[id] = new Date().toISOString();
+        const createdFavoriteTombstoneIso = exists ? new Date().toISOString() : null;
+        if (exists && createdFavoriteTombstoneIso) {
+          nextDeletedFavorites[id] = createdFavoriteTombstoneIso;
           set({
             favoriteBookIds: favoriteBookIds.filter((item) => item !== id),
             favoriteBooks: favoriteBooks.filter((b) => b.id !== id),
@@ -559,6 +640,17 @@ export const useBookshelfStore = create<BookshelfState>()(
                 .eq('user_id', currentUserId)
                 .eq('book_id', id);
               if (error) throw error;
+              if (
+                createdFavoriteTombstoneIso &&
+                !bookshelfSyncController.isInFlight(currentUserId)
+              ) {
+                set((state) => {
+                  const pruned = pruneConfirmedTombstones(state.deletedFavoriteBookIds, {
+                    [id]: createdFavoriteTombstoneIso,
+                  });
+                  return pruned ? { deletedFavoriteBookIds: pruned } : {};
+                });
+              }
             } else {
               const { error } = await supabase.from('user_favorites').upsert(favoritePayload);
               if (error) throw error;
@@ -646,8 +738,10 @@ export const useBookshelfStore = create<BookshelfState>()(
         );
         const now = new Date().toISOString();
         const nextDeletedFavorites = { ...deletedFavoriteBookIds };
+        const clearedFavoriteTimestamps: Record<number, string> = {};
         for (const id of clearedIds) {
           nextDeletedFavorites[id] = now;
+          clearedFavoriteTimestamps[id] = now;
         }
         set({
           favoriteBooks: [],
@@ -673,6 +767,14 @@ export const useBookshelfStore = create<BookshelfState>()(
               .eq('user_id', currentUserId);
             if (error) {
               queueFavoriteDeletes();
+            } else if (!bookshelfSyncController.isInFlight(currentUserId)) {
+              set((state) => {
+                const pruned = pruneConfirmedTombstones(
+                  state.deletedFavoriteBookIds,
+                  clearedFavoriteTimestamps
+                );
+                return pruned ? { deletedFavoriteBookIds: pruned } : {};
+              });
             }
           } catch {
             queueFavoriteDeletes();
@@ -702,6 +804,7 @@ export const useBookshelfStore = create<BookshelfState>()(
           deletedFavoriteBookIds: {},
           lastFavoritesSyncAt: null,
           lastBookshelfSyncAt: null,
+          lastCurationSyncAt: null,
           cloudBookshelves: [],
           cloudBookshelfItems: [],
           activeBookshelfId: null,
@@ -847,13 +950,33 @@ export const useBookshelfStore = create<BookshelfState>()(
     {
       name: STORAGE_KEYS.BOOKSHELF,
       storage: createJSONStorage(() => safeLocalStorage),
+      partialize: (state) => ({
+        savedBooks: state.savedBooks.map(stripPersistedCatalogBook),
+        readingQueue: state.readingQueue.map(stripPersistedCatalogBook),
+        favoriteBooks: state.favoriteBooks.map(stripPersistedCatalogBook),
+        favoriteBookIds: state.favoriteBookIds,
+        recentBooks: state.recentBooks.map(stripPersistedCatalogBook),
+        bookRatings: state.bookRatings,
+        bookStatuses: state.bookStatuses,
+        curationHistory: state.curationHistory,
+        deletedBookIds: capIsoTombstoneRecord(state.deletedBookIds),
+        deletedFavoriteBookIds: capIsoTombstoneRecord(state.deletedFavoriteBookIds),
+        lastFavoritesSyncAt: state.lastFavoritesSyncAt,
+        lastBookshelfSyncAt: state.lastBookshelfSyncAt,
+        lastCurationSyncAt: state.lastCurationSyncAt,
+        cloudBookshelves: state.cloudBookshelves,
+        cloudBookshelfItems: state.cloudBookshelfItems,
+        activeBookshelfId: state.activeBookshelfId,
+        outbox: state.outbox,
+      }),
       onRehydrateStorage: () => (state) => {
         if (!state) return;
+        state.isSyncing = false;
         const sanitizePool = (list: CatalogBook[] | undefined) => {
           if (!Array.isArray(list) || list.length === 0) return { next: list, changed: false };
           let changed = false;
           const next = list.map((b) => {
-            const clean = sanitizeCatalogBookCover(b);
+            const clean = stripPersistedCatalogBook(sanitizeCatalogBookCover(b));
             if (clean !== b) changed = true;
             return clean;
           });
@@ -863,6 +986,14 @@ export const useBookshelfStore = create<BookshelfState>()(
         const favRes = sanitizePool(state.favoriteBooks);
         const recentRes = sanitizePool(state.recentBooks);
         const queueRes = sanitizePool(state.readingQueue);
+        const cappedDeletedBooks = capIsoTombstoneRecord(state.deletedBookIds);
+        const cappedDeletedFavorites = capIsoTombstoneRecord(state.deletedFavoriteBookIds);
+        if (cappedDeletedBooks !== state.deletedBookIds) {
+          state.deletedBookIds = cappedDeletedBooks;
+        }
+        if (cappedDeletedFavorites !== state.deletedFavoriteBookIds) {
+          state.deletedFavoriteBookIds = cappedDeletedFavorites;
+        }
         let cloudChanged = false;
         const nextCloud = Array.isArray(state.cloudBookshelfItems)
           ? state.cloudBookshelfItems.map((item) => {

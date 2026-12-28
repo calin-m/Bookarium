@@ -276,7 +276,7 @@ export const AccountBottomDock: React.FC<AccountBottomDockProps> = ({
               {pendingInvitesCount > 0 && (
                 <span
                   data-testid="account-dock-invites-badge"
-                  className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-600 text-white"
+                  className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-700 text-white"
                 >
                   {pendingInvitesCount}
                 </span>

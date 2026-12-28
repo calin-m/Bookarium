@@ -15,10 +15,10 @@ Run `npm.cmd run plan:impact -- <planned-files>` first to generate exact `T1`–
 - [ ] **T1 — New / Split / Moved `src/` or `scripts/` Module**:
   - 1:1 co-located `*.test.ts(x)` (+ `src/mocks/handlers.ts` if API/route)
   - Parent module JSDoc `@scope` / `@invariant` / `@adr` (e.g., `ast-parser.js` if new helper/export)
-  - `scripts/generate-architecture-matrix.js` (`scriptMetaMap`, `scriptSuiteMetaMap`, lookup maps) + `CODEBASE_MAP.md` (`scripts/lib/architecture/doc-syncers.js`)
+  - `scripts/generate-architecture-matrix.js` (`scriptMetaMap`, lookup maps) + `CODEBASE_MAP.md` (`scripts/lib/architecture/doc-syncers.js`)
   - `TIER_1`..`TIER_4` in `scripts/lib/ast-parser.js` if cross-boundary or security-critical
 - [ ] **T2 — New or Sharded Generated Doc / Artifact**:
-  - `.github/workflows/ci.yml` (`git diff --exit-code`) + `.husky/pre-commit`
+  - `.github/workflows/ci.yml` (`git diff --exit-code`) + `.husky/pre-push` (`verify-build.js`)
   - `scripts/verify-build.js` (`Pass 4` + `Pass 5`) + `scripts/generate-architecture-matrix.js` (`livingDocs`)
   - `README.md` (Living Docs table + `docs:sync`), `docs/PIPELINE_GUIDE.md`, `docs/GITHUB_ACTIONS.md`, `.github/pull_request_template.md`, `.agents/AGENTS.md`
 - [ ] **T3 — New / Changed `package.json` Script or Dependency**:

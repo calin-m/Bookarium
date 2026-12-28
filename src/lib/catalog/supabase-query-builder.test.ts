@@ -3,6 +3,7 @@ import type { DatabaseBook } from '@/types/database.types';
 import {
   buildCatalogFacetRpcParams,
   buildCatalogSearchQuery,
+  buildCatalogSearchTsQuery,
   filterCatalogBatch,
 } from './supabase-query-builder';
 import { CATALOG_METADATA_COLUMNS, CATALOG_WITH_QUOTES_COLUMNS } from './catalog-mappers';
@@ -250,5 +251,41 @@ describe('supabase-query-builder', () => {
         true
       )
     ).toBeNull();
+  });
+
+  it('Batch D (F-11.2): builds accent-folded, transliteration-expanded, and prefix-rescue tsquery specs while preserving websearch phrases', () => {
+    expect(buildCatalogSearchTsQuery('Brontë Molière')).toEqual({
+      query: 'Bronte Moliere',
+      type: 'websearch',
+      config: 'english',
+      isPrefixQuery: false,
+    });
+
+    expect(buildCatalogSearchTsQuery('"Crime and Punishment"')).toEqual({
+      query: '"Crime and Punishment"',
+      type: 'websearch',
+      config: 'english',
+      isPrefixQuery: false,
+    });
+
+    expect(buildCatalogSearchTsQuery('Fyodor Dostoyevsky')).toEqual({
+      query: 'fyodor & (dostoevsky | dostoyevsky | dostoievsky)',
+      config: 'english',
+      isPrefixQuery: false,
+    });
+
+    expect(buildCatalogSearchTsQuery('Dostoev', { prefixFallback: true })).toEqual({
+      query: 'dostoev:*',
+      config: 'english',
+      isPrefixQuery: true,
+    });
+
+    // Short (<4 char) tokens skip prefix fallback
+    expect(buildCatalogSearchTsQuery('poe', { prefixFallback: true })).toEqual({
+      query: 'poe',
+      type: 'websearch',
+      config: 'english',
+      isPrefixQuery: false,
+    });
   });
 });

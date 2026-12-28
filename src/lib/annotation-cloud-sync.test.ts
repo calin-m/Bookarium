@@ -510,5 +510,98 @@ describe('annotation-cloud-sync', () => {
       invalidateAnnotationSyncCooldown();
     }
   });
+
+  it('Batch B (F-03.2 & F-08.2): drops stale offline UPSERT_ANNOTATION before flush and chains id ASC tie-breaker', async () => {
+    invalidateAnnotationSyncCooldown();
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const secondaryOrderSpy = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: 'ann-lww-1',
+          user_id: 'u-ann-lww',
+          book_id: 1342,
+          chapter_index: 0,
+          chapter_page: 2,
+          selected_text: 'Remote newer text',
+          color: 'mint',
+          note: 'Remote note',
+          created_at: '2026-10-01T00:00:00Z',
+          updated_at: '2026-10-10T12:00:00Z',
+        },
+      ],
+      error: null,
+    });
+    const firstOrderSpy = vi.fn().mockReturnValue({ order: secondaryOrderSpy });
+    const upsertSpy = vi.fn().mockResolvedValue({ error: null });
+    const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({ order: firstOrderSpy }),
+        }),
+        upsert: upsertSpy,
+      }),
+    } as never);
+
+    try {
+      let sliceState: AnnotationSyncSlice = {
+        annotations: [
+          {
+            id: 'ann-lww-1',
+            userId: 'u-ann-lww',
+            bookId: 1342,
+            bookTitle: 'Pride and Prejudice',
+            chapterIndex: 0,
+            chapterPage: 2,
+            selectedText: 'Stale offline text',
+            color: 'yellow',
+            createdAt: '2026-10-01T00:00:00Z',
+            updatedAt: '2026-10-02T00:00:00Z',
+          },
+        ],
+        fellowAnnotations: [],
+        outbox: [
+          {
+            id: 'outbox-stale-1',
+            type: 'UPSERT_ANNOTATION',
+            timestamp: '2026-10-02T00:00:00Z',
+            payload: {
+              id: 'ann-lww-1',
+              user_id: 'u-ann-lww',
+              book_id: 1342,
+              selected_text: 'Stale offline text',
+              updated_at: '2026-10-02T00:00:00Z',
+            },
+          },
+        ],
+        tombstones: [],
+        lastAnnotationSyncAt: '2026-10-01T00:00:00Z',
+        isSyncing: false,
+        queueOutboxAction: vi.fn(),
+        flushOutbox: vi.fn().mockResolvedValue(undefined),
+        fetchAllFellowAnnotations: vi.fn().mockResolvedValue([]),
+      };
+
+      await executeAnnotationCloudSync(
+        'u-ann-lww',
+        () => sliceState,
+        (partial) => {
+          const patch = typeof partial === 'function' ? partial(sliceState) : partial;
+          sliceState = { ...sliceState, ...patch };
+        },
+        { skipFellowAnnotations: true }
+      );
+
+      expect(firstOrderSpy).toHaveBeenCalledWith('created_at', { ascending: false });
+      expect(secondaryOrderSpy).toHaveBeenCalledWith('id', { ascending: true });
+      expect(secondaryOrderSpy).toHaveBeenCalledTimes(1); // Pre-fetched result reused!
+      expect(sliceState.outbox).toHaveLength(0);
+      expect(sliceState.annotations[0].selectedText).toBe('Remote newer text');
+      expect(sliceState.annotations[0].bookTitle).toBe('Pride and Prejudice');
+      expect(upsertSpy).not.toHaveBeenCalled();
+    } finally {
+      clientSpy.mockRestore();
+      invalidateAnnotationSyncCooldown();
+    }
+  });
 });
 

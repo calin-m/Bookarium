@@ -16,6 +16,19 @@ describe('GET /og/books/[file] crawler-accessible OpenGraph card handler', () =>
     vi.unstubAllEnvs();
   });
 
+  it('rejects disallowed scraper bots with 403 private, no-store ahead of rate limiting and Satori rendering', async () => {
+    const rateSpy = vi.spyOn(bookCardRateLimiter, 'check');
+    const botRes = await GET(
+      new NextRequest('http://localhost:3000/og/books/1342.png', {
+        headers: { 'user-agent': 'CCBot/2.0' },
+      }),
+      { params: Promise.resolve({ file: '1342.png' }) }
+    );
+    expect(botRes.status).toBe(403);
+    expect(botRes.headers.get('Cache-Control')).toBe('private, no-store, max-age=0');
+    expect(rateSpy).not.toHaveBeenCalled();
+  });
+
   it('renders 1200x630 PNG social card cleanly for valid .png IDs and verified ?s= share tokens', async () => {
     const signedToken = encodeReadingCardShareToken({
       bookId: 1342,

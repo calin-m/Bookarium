@@ -1995,6 +1995,42 @@ describe('useAnnotationStore', () => {
       });
     }
   });
+
+  it('Batch B (F-06): partialize excludes transient fellowAnnotations/isFellowMarginaliaTruncated/isSyncing and caps tombstones at 500', () => {
+    useAnnotationStore.setState({
+      annotations: [],
+      fellowAnnotations: [
+        {
+          id: 'fa-drop',
+          bookId: 1342,
+          chapterIndex: 0,
+          chapterPage: 1,
+          selectedText: 'Transient fellow note',
+          color: 'amber',
+          isFellow: true,
+          fellowUsername: 'peer',
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+      isFellowMarginaliaTruncated: true,
+      isSyncing: true,
+      tombstones: Array.from({ length: 520 }, (_, i) => `tomb-${i + 1}`),
+      spoilerShieldEnabled: false,
+    });
+
+    const partial = useAnnotationStore.persist
+      .getOptions()
+      .partialize!(useAnnotationStore.getState()) as Record<string, unknown>;
+    expect('fellowAnnotations' in partial).toBe(false);
+    expect('isFellowMarginaliaTruncated' in partial).toBe(false);
+    expect('isSyncing' in partial).toBe(false);
+    expect(partial.spoilerShieldEnabled).toBe(false);
+    const tombs = partial.tombstones as string[];
+    expect(tombs).toHaveLength(500);
+    expect(tombs[0]).toBe('tomb-21');
+    expect(tombs[499]).toBe('tomb-520');
+  });
 });
 
 

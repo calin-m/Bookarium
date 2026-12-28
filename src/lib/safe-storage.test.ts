@@ -3,6 +3,9 @@ import {
   safeLocalStorage,
   resolveClientCookieSecureAttribute,
   getCookieValue,
+  isQuotaExceededStorageError,
+  resetStorageQuotaNoticeThrottleForTests,
+  STORAGE_QUOTA_EXCEEDED_EVENT,
 } from './safe-storage';
 
 describe('safeLocalStorage adapter', () => {
@@ -10,6 +13,7 @@ describe('safeLocalStorage adapter', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    resetStorageQuotaNoticeThrottleForTests();
     localStorage.clear();
   });
 
@@ -119,6 +123,51 @@ describe('safeLocalStorage adapter', () => {
 
       vi.stubGlobal('document', undefined);
       expect(getCookieValue('bookarium-theme')).toBeNull();
+    });
+  });
+
+  describe('Batch B (F-06): QuotaExceededError compaction and throttled warning event', () => {
+    it('detects QuotaExceededError variants, compacts transient caches on retry, and dispatches throttled warning on persistent failure', () => {
+      const quotaErr = new DOMException('Quota exceeded', 'QuotaExceededError');
+      expect(isQuotaExceededStorageError(quotaErr)).toBe(true);
+      expect(isQuotaExceededStorageError({ name: 'NS_ERROR_DOM_QUOTA_REACHED' })).toBe(true);
+      expect(isQuotaExceededStorageError({ code: 22 })).toBe(true);
+      expect(isQuotaExceededStorageError(new Error('Other'))).toBe(false);
+
+      // 1. Emergency compaction clears transient quote/passage caches & legacy fellowAnnotations then retries once
+      window.localStorage.setItem('bookarium-extracted-passages-v1', '{"cached":true}');
+      window.localStorage.setItem(
+        'bookarium-annotations-storage',
+        JSON.stringify({ state: { annotations: [{ id: 'a1' }], fellowAnnotations: [{ id: 'f1' }] } })
+      );
+      const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+      setItemSpy.mockImplementationOnce(() => {
+        throw quotaErr;
+      });
+      const eventSpy = vi.fn();
+      window.addEventListener(STORAGE_QUOTA_EXCEEDED_EVENT, eventSpy);
+
+      try {
+        safeLocalStorage.setItem('bookarium-reader-preferences', '{"ok":true}');
+        expect(setItemSpy).toHaveBeenCalled();
+        expect(window.localStorage.getItem('bookarium-extracted-passages-v1')).toBeNull();
+        expect(window.localStorage.getItem('bookarium-reader-preferences')).toBe('{"ok":true}');
+        const compactedAnnot = JSON.parse(window.localStorage.getItem('bookarium-annotations-storage')!);
+        expect(compactedAnnot.state.fellowAnnotations).toBeUndefined();
+        expect(compactedAnnot.state.annotations).toEqual([{ id: 'a1' }]);
+        expect(eventSpy).not.toHaveBeenCalled();
+
+        // 2. Persistent quota failure dispatches throttled event without throwing
+        setItemSpy.mockImplementation(() => {
+          throw quotaErr;
+        });
+        expect(() => safeLocalStorage.setItem('k1', 'v1')).not.toThrow();
+        expect(() => safeLocalStorage.setItem('k2', 'v2')).not.toThrow();
+        expect(eventSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        setItemSpy.mockRestore();
+        window.removeEventListener(STORAGE_QUOTA_EXCEEDED_EVENT, eventSpy);
+      }
     });
   });
 });

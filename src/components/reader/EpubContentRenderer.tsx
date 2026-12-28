@@ -3,7 +3,7 @@
 /**
  * @module src/components/reader/EpubContentRenderer
  * @scope Pure React JSX AST renderer translating sanitized `EpubNode[]` trees (`epub-reader.ts`) into styled typography, illustrations, SVG/MathML figures, personal/symposium highlights, `@username` marginalia badges, and TTS sentence spans.
- * @invariant Never emit `dangerouslySetInnerHTML`, raw HTML strings, or `data-archive-path` attributes into the DOM; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` so character offsets stay 1:1 with annotations and canonical TTS (`resolveHighlightedSentenceSpan` / `splitSliceWithSpeechRange`); apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; normalize element `id` props with the `epub-` prefix and scope `#epub-...` fragment anchor `scrollIntoView` lookups strictly inside `containerRef.current`.
+ * @invariant Never emit `dangerouslySetInnerHTML`, raw HTML strings, or `data-archive-path` attributes into the DOM; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` and emitting synchronized single-space virtual separators at `<br>` and `PROSE_BOUNDARY_TAGS` block/cell boundaries in both `collectDomProseText()` and `renderNode()` so cross-block character offsets stay 1:1 with annotations and canonical TTS (`resolveHighlightedSentenceSpan` / `splitSliceWithSpeechRange`); avoid hardcoded `leading-relaxed` on `<p>`/`<li>` so dynamic `lineHeight` cascades from `ReaderSurface`; apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; normalize element `id` props with the `epub-` prefix and scope `#epub-...` fragment anchor `scrollIntoView` lookups strictly inside `containerRef.current`.
  * @rationale Rendering sanitized AST nodes directly through `React.createElement` preserves Focus Reader highlights, fellow marginalia, and Read-Aloud parity across `.epub` and `.html.zip` editions with zero XSS surface.
  * @adr ADR-018, ADR-089
  */
@@ -34,7 +34,37 @@ export interface EpubContentRendererProps {
     overlappingFellow?: FellowAnnotation
   ) => void;
   priorityAnnotationId?: string;
+  onImageLoad?: () => void;
+  currentDocPath?: string;
+  onNavigateFragment?: (targetId: string, targetDocPath?: string) => void;
 }
+
+const PROSE_BOUNDARY_TAGS = new Set([
+  'p',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'li',
+  'dt',
+  'dd',
+  'blockquote',
+  'pre',
+  'tr',
+  'td',
+  'th',
+  'figcaption',
+  'caption',
+  'div',
+  'section',
+  'article',
+  'aside',
+  'header',
+  'footer',
+  'hr',
+]);
 
 function collectDomProseText(nodes: EpubNode[]): string {
   const parts: string[] = [];
@@ -44,8 +74,13 @@ function collectDomProseText(nodes: EpubNode[]): string {
       if (node.nonProse) continue;
       if (node.type === 'text') {
         parts.push(node.text);
+      } else if (node.tag === 'br') {
+        parts.push(' ');
       } else {
         walk(node.children, depth + 1);
+        if (PROSE_BOUNDARY_TAGS.has(node.tag)) {
+          parts.push(' ');
+        }
       }
     }
   };
@@ -60,13 +95,12 @@ const PROSE_TAG_CLASS_MAP: Record<string, string> = {
   h4: 'text-base sm:text-lg font-semibold mt-4 mb-2',
   h5: 'text-base font-semibold mt-3 mb-1.5',
   h6: 'text-sm font-semibold uppercase tracking-wider mt-3 mb-1.5',
-  p: 'mb-4 leading-relaxed',
+  p: 'mb-4',
   blockquote: 'my-4 pl-4 border-l-2 border-primary/40 italic opacity-90',
   pre: 'my-4 p-3 rounded-lg bg-muted/40 font-mono text-xs overflow-x-auto',
   code: 'font-mono text-[0.9em] px-1 py-0.5 rounded bg-muted/40',
   ul: 'my-4 pl-6 list-disc space-y-1',
   ol: 'my-4 pl-6 list-decimal space-y-1',
-  li: 'leading-relaxed',
   dl: 'my-4 space-y-2',
   dt: 'font-semibold',
   dd: 'pl-4 mb-2',
@@ -93,6 +127,9 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
   theme,
   onSelectAnnotation,
   priorityAnnotationId,
+  onImageLoad,
+  currentDocPath,
+  onNavigateFragment,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const domProseText = useMemo(() => collectDomProseText(nodes), [nodes]);
@@ -236,21 +273,23 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
           {hasOverlap ? (
             <span
               data-testid="overlapping-inner-highlight"
-              className={colorConfig.surfaceHighlightClass}
+              className={`py-[0.5px] px-0.5 rounded-xs ring-1 ring-inset ${colorConfig.overlapRingClass} ${colorConfig.surfaceHighlightClass}`}
             >
               {renderedSegment}
             </span>
           ) : (
             renderedSegment
           )}
-          {isFinalSpanSegment && span.fellowAnnotation?.fellowUsername && (
-            <sup
-              data-testid="fellow-highlight-badge"
-              className="ml-0.5 px-1 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 sepia:text-amber-300 select-none"
-            >
-              @{span.fellowAnnotation.fellowUsername}
-            </sup>
-          )}
+          {isFinalSpanSegment &&
+            (span.fellowAnnotation?.fellowDisplayName || span.fellowAnnotation?.fellowUsername) && (
+              <sup
+                data-testid="fellow-highlight-badge"
+                className="ml-0.5 px-1 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 sepia:text-amber-300 select-none"
+              >
+                {span.fellowAnnotation.fellowDisplayName ||
+                  `@${span.fellowAnnotation.fellowUsername}`}
+              </sup>
+            )}
         </mark>
       );
       localPos = segEnd;
@@ -311,6 +350,9 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
       props.className = node.inlineEquation
         ? `inline-block align-middle max-h-12 w-auto mx-0.5 select-none ${darkBacking}`
         : `max-w-full h-auto mx-auto my-3 rounded-lg select-none ${darkBacking}`;
+      if (onImageLoad) {
+        props.onLoad = onImageLoad;
+      }
       return React.createElement('img', props);
     }
 
@@ -324,25 +366,42 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
     if (tag === 'a' && typeof node.attrs.href === 'string' && node.attrs.href.startsWith('#')) {
       const rawTargetId = node.attrs.href.slice(1);
       const targetId = rawTargetId.startsWith('epub-') ? rawTargetId : `epub-${rawTargetId}`;
+      const targetDocPath =
+        typeof node.attrs['data-epub-target-doc'] === 'string'
+          ? node.attrs['data-epub-target-doc']
+          : undefined;
       props.href = `#${targetId}`;
       props.onClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
         e.preventDefault();
-        if (typeof document !== 'undefined') {
+        const isDifferentDoc = Boolean(
+          targetDocPath &&
+            currentDocPath &&
+            targetDocPath.toLowerCase() !== currentDocPath.toLowerCase()
+        );
+        if (typeof document !== 'undefined' && !isDifferentDoc) {
           const targetEl = document.getElementById(targetId);
           if (targetEl && containerRef.current?.contains(targetEl)) {
             targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return;
           }
         }
+        onNavigateFragment?.(targetId, targetDocPath);
       };
     }
 
     if (SELF_CLOSING_HTML_TAGS.has(tag)) {
+      if (!node.nonProse && (tag === 'br' || PROSE_BOUNDARY_TAGS.has(tag))) {
+        cursorRef.pos += 1;
+      }
       return React.createElement(tag, props);
     }
 
     const renderedChildren = node.children.map((child, idx) =>
       renderNode(child, `${key}-${idx}`, depth + 1)
     );
+    if (!node.nonProse && PROSE_BOUNDARY_TAGS.has(tag)) {
+      cursorRef.pos += 1;
+    }
     return React.createElement(tag, props, renderedChildren);
   };
 

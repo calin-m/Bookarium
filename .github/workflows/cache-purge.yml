@@ -29,6 +29,11 @@ on:
         required: false
         type: boolean
         default: false
+      purge_book_og:
+        description: "Purge 'book-og' Edge cache tag (/og/books/[file] reading share cards)"
+        required: false
+        type: boolean
+        default: false
       target:
         description: 'Vercel deployment environment to invalidate'
         required: true
@@ -79,6 +84,7 @@ jobs:
           INPUT_PURGE_TRANSLATIONS: ${{ inputs.purge_translations }}
           INPUT_PURGE_COVERS: ${{ inputs.purge_covers }}
           INPUT_PURGE_BOOK_CONTENT: ${{ inputs.purge_book_content }}
+          INPUT_PURGE_BOOK_OG: ${{ inputs.purge_book_og }}
           INPUT_TARGET: ${{ inputs.target }}
           INPUT_HARD_DELETE: ${{ inputs.hard_delete }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
@@ -104,14 +110,17 @@ jobs:
           if [ "${INPUT_PURGE_BOOK_CONTENT:-false}" = "true" ]; then
             TAGS+=("book-content")
           fi
+          if [ "${INPUT_PURGE_BOOK_OG:-false}" = "true" ]; then
+            TAGS+=("book-og")
+          fi
 
           if [ "${#TAGS[@]}" -eq 0 ]; then
-            echo "::error::At least one cache tag checkbox (purge_catalog, purge_quotes, purge_translations, purge_covers, or purge_book_content) must be checked." >&2
+            echo "::error::At least one cache tag checkbox (purge_catalog, purge_quotes, purge_translations, purge_covers, purge_book_content, or purge_book_og) must be checked." >&2
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
                 echo "## ❌ Manual Cache Purge Aborted"
                 echo ""
-                echo "At least one cache tag checkbox (\`purge_catalog\`, \`purge_quotes\`, \`purge_translations\`, \`purge_covers\`, or \`purge_book_content\`) must be checked before running this workflow."
+                echo "At least one cache tag checkbox (\`purge_catalog\`, \`purge_quotes\`, \`purge_translations\`, \`purge_covers\`, \`purge_book_content\`, or \`purge_book_og\`) must be checked before running this workflow."
               } >> "$GITHUB_STEP_SUMMARY"
             fi
             exit 1

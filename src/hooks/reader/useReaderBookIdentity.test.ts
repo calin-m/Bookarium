@@ -163,4 +163,34 @@ describe('useReaderBookIdentity', () => {
 
     expect(bookIdentityMocks.useBooks).toHaveBeenCalledWith(expect.anything(), { enabled: false });
   });
+
+  it('resolves offline unshelved EPUB/HTML-ZIP contentFormat from IndexedDB and clears isOfflineFormatPending', async () => {
+    const offlineEpubRecord: OfflineBookRecord = {
+      bookId: 55179,
+      title: 'Principia Mathematica',
+      authors: [{ name: 'Newton, Isaac', birth_year: 1643, death_year: 1727 }],
+      text: '',
+      contentFormat: 'epub',
+      byteSize: 4096,
+      downloadedAt: '2026-12-28T00:00:00.000Z',
+    };
+    bookIdentityMocks.getOfflineBookRecord.mockResolvedValue(offlineEpubRecord);
+
+    const { result } = renderHook(() =>
+      useReaderBookIdentity({
+        numericId: 55179,
+        currentBook: null,
+        initialBook: null,
+        contentText: undefined,
+        isOffline: true,
+      })
+    );
+
+    expect(result.current.isOfflineFormatPending).toBe(true);
+    await waitFor(() => {
+      expect(result.current.isOfflineFormatPending).toBe(false);
+    });
+    expect(result.current.contentFormat).toBe('epub');
+    expect(result.current.bookTitle).toBe('Principia Mathematica');
+  });
 });

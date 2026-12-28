@@ -2,7 +2,7 @@
  * @module
  * @scope Stateless API route handler (`GET /api/books/translations`) serving FRBR-linked alternate language
  *        editions filtered by resolved client copyright jurisdiction.
- * @invariant Enforce IP rate limiting (`booksApiRateLimiter`), reject unknown query keys outside `id` (plus dev-only `country`), and validate numeric `bookId` within `1..MAX_BOOK_ID` (`10_000_000`).
+ * @invariant Enforce `guardScraperBotRequest` (`403 private, no-store` on disallowed scrapers), IP rate limiting (`booksApiRateLimiter`), reject unknown query keys outside `id` (plus dev-only `country`), and validate numeric `bookId` within `1..MAX_BOOK_ID` (`10_000_000`).
  * @invariant Emit `Cache-Control` with `Vary: isGloballyPublicDomain ? 'Accept-Encoding' : resolveVaryCountryHeader()` (`Accept-Encoding` when every readable non-copyrighted edition in the pre-country work cluster clears both `US` and `MX` `Life+100`, otherwise `x-vercel-ip-country, Accept-Encoding` default adding `cf-ipcountry` when `TRUST_CLOUDFLARE_HEADERS=true`) and `Vercel-Cache-Tag: translations` on `200` responses (disabling cookie-based jurisdiction fallback so cookies never poison Edge caches), and fail closed with `Cache-Control: no-store` (`createNoStoreErrorResponse`) on `400`/`503`/`504` outage or timeout errors (never poisoning Edge caches with `HTTP 200 []`).
  * @rationale Varying Edge caches strictly by Geo-IP country prevents cross-jurisdiction public-domain leakage while pinning error responses to `no-store` prevents Edge caching transient failures.
  * @adr ADR-010, ADR-016, ADR-022
@@ -17,6 +17,7 @@ import {
   buildApiSecurityHeaders,
   hasUnexpectedQueryParams,
   createNoStoreErrorResponse,
+  guardScraperBotRequest,
   parsePositiveBookId,
 } from '@/lib/api-utils';
 import { supabaseCatalogProvider } from '@/lib/catalog/supabase-provider';
@@ -32,6 +33,9 @@ const DEV_ONLY_TRANSLATIONS_QUERY_KEYS = new Set(['country']);
 export const maxDuration = 15; // seconds
 
 export async function GET(request: NextRequest) {
+  const blockedBotResponse = guardScraperBotRequest(request);
+  if (blockedBotResponse) return blockedBotResponse;
+
   const clientIp = getRateLimitClientKey(request);
   const rateLimit = booksApiRateLimiter.check(clientIp);
   if (!rateLimit.success) {

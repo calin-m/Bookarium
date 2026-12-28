@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/useViewSwipeTransition
+ * @scope Shared horizontal `?dir=` query parameter reader, `history.replaceState` URL stripper, and bounded CSS slide-class animator (`animate-view-slide-left` / `animate-view-slide-right`) unifying view-swipe transitions across `HomeClient.tsx`, `CompendiumClient.tsx`, and `src/app/(app)/account/page.tsx`.
+ */
+
 import type React from 'react';
 import { useCallback, useState } from 'react';
 

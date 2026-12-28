@@ -1569,4 +1569,236 @@ describe('bookshelf-cloud-sync', () => {
     await executeBookshelfCloudSync('u-up-err', get, set);
     expect(state.lastBookshelfSyncAt).not.toBeNull();
   });
+
+  it('Batch B (F-03.1): preserves newer remote re-saves over stale tombstones and prunes confirmed tombstones', async () => {
+    const deleteFavEq2 = vi.fn().mockResolvedValue({ error: null });
+    state.deletedBookIds = {
+      10: '2026-10-10T10:00:00.000Z', // Older than remote created_at -> resurrected
+      20: '2026-10-10T12:00:00.000Z', // Newer than remote created_at -> deleted & pruned
+    };
+    state.deletedFavoriteBookIds = {
+      30: '2026-10-10T10:00:00.000Z', // Older than remote created_at -> resurrected
+      40: '2026-10-10T12:00:00.000Z', // Newer than remote created_at -> deleted & pruned
+      50: '2026-10-10T12:00:00.000Z', // Still pending in outbox -> retained
+    };
+    state.outbox = [
+      {
+        id: 'pending-del-fav',
+        timestamp: '2026-10-10T12:00:00.000Z',
+        type: 'DELETE_FAVORITE',
+        payload: { user_id: 'u-tomb', book_id: 50 },
+      },
+    ];
+    state.flushOutbox = vi.fn().mockResolvedValue(undefined);
+    state.lastBookshelfSyncAt = '2026-10-01T00:00:00.000Z';
+    state.lastFavoritesSyncAt = '2026-10-01T00:00:00.000Z';
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelves') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () =>
+                Promise.resolve({
+                  data: [{ id: 'shelf-1', user_id: 'u-tomb', name: 'General', is_default: true }],
+                  error: null,
+                }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelf_items') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () =>
+                Promise.resolve({
+                  data: [
+                    {
+                      bookshelf_id: 'shelf-1',
+                      user_id: 'u-tomb',
+                      book_id: 10,
+                      created_at: '2026-10-10T11:00:00.000Z',
+                    },
+                    {
+                      bookshelf_id: 'shelf-1',
+                      user_id: 'u-tomb',
+                      book_id: 20,
+                      created_at: '2026-10-10T11:00:00.000Z',
+                    },
+                  ],
+                  error: null,
+                }),
+            }),
+          }),
+          delete: () => ({
+            eq: () => ({
+              eq: () => Promise.resolve({ error: null }),
+            }),
+          }),
+        };
+      }
+      if (table === 'user_favorites') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () =>
+                Promise.resolve({
+                  data: [
+                    { user_id: 'u-tomb', book_id: 30, created_at: '2026-10-10T11:00:00.000Z' },
+                    { user_id: 'u-tomb', book_id: 40, created_at: '2026-10-10T11:00:00.000Z' },
+                  ],
+                  error: null,
+                }),
+            }),
+          }),
+          delete: () => ({
+            eq: () => ({
+              eq: deleteFavEq2,
+            }),
+          }),
+        };
+      }
+      if (table === 'user_book_curation') {
+        return {
+          select: () => ({ eq: () => Promise.resolve({ data: [], error: null }) }),
+        };
+      }
+      return {
+        select: () => ({ in: () => Promise.resolve({ data: [], error: null }) }),
+      };
+    });
+
+    await executeBookshelfCloudSync('u-tomb', get, set);
+    expect(state.savedBooks.map((b) => b.id)).toEqual([10]);
+    expect(state.deletedBookIds).toEqual({});
+    expect(state.favoriteBookIds).toEqual([30]);
+    expect(deleteFavEq2).toHaveBeenCalledTimes(1);
+    expect(state.deletedFavoriteBookIds).toEqual({ 50: '2026-10-10T12:00:00.000Z' });
+  });
+
+  it('Batch B (F-03.2 & F-03.3): drops stale offline UPSERT_CURATION before flush and prunes cleared remote curations', async () => {
+    const curationUpsertSpy = vi.fn().mockResolvedValue({ error: null });
+    state.lastBookshelfSyncAt = '2026-10-05T00:00:00.000Z';
+    state.lastCurationSyncAt = '2026-10-05T00:00:00.000Z';
+    state.bookRatings = { 100: 2, 200: 5 };
+    state.curationHistory = {
+      100: '2026-10-01T00:00:00.000Z', // Older than remote rating=4
+      200: '2026-10-02T00:00:00.000Z', // Older than lastCurationSyncAt & absent remotely -> pruned
+    };
+    state.outbox = [
+      {
+        id: 'stale-cur',
+        timestamp: '2026-10-01T00:00:00.000Z',
+        type: 'UPSERT_CURATION',
+        payload: {
+          user_id: 'u-cur',
+          book_id: 100,
+          rating: 2,
+          updated_at: '2026-10-01T00:00:00.000Z',
+        },
+      },
+    ];
+    state.flushOutbox = vi.fn().mockResolvedValue(undefined);
+
+    const curationSelectOrderSpy = vi.fn().mockResolvedValue({
+      data: [
+        {
+          user_id: 'u-cur',
+          book_id: 100,
+          rating: 4,
+          reading_status: 'reading',
+          created_at: '2026-10-01T00:00:00.000Z',
+          updated_at: '2026-10-06T00:00:00.000Z',
+        },
+      ],
+      error: null,
+    });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelves') {
+        return {
+          select: () => ({
+            eq: () => ({ order: () => Promise.resolve({ data: [], error: null }) }),
+          }),
+        };
+      }
+      if (table === 'bookshelf_items' || table === 'user_favorites') {
+        return {
+          select: () => ({
+            eq: () => ({ order: () => Promise.resolve({ data: [], error: null }) }),
+          }),
+        };
+      }
+      if (table === 'user_book_curation') {
+        return {
+          select: () => ({
+            eq: () => ({ order: curationSelectOrderSpy }),
+          }),
+          upsert: curationUpsertSpy,
+        };
+      }
+      return {};
+    });
+
+    await executeBookshelfCloudSync('u-cur', get, set);
+    expect(state.outbox).toHaveLength(0);
+    expect(curationSelectOrderSpy).toHaveBeenCalledTimes(1); // Pre-fetched result reused!
+    expect(state.bookRatings[100]).toBe(4);
+    expect(state.bookRatings[200]).toBeUndefined(); // Cleared remotely, not resurrected
+    expect(curationUpsertSpy).not.toHaveBeenCalled();
+    expect(state.lastCurationSyncAt).not.toBeNull();
+  });
+
+  it('Batch B (F-08.1): chunks >500 bookshelf item upserts cleanly', async () => {
+    const upsertSpy = vi.fn().mockImplementation((rows: unknown[]) => ({
+      select: () => Promise.resolve({ data: rows, error: null }),
+    }));
+    state.savedBooks = Array.from({ length: 550 }, (_, idx) => ({
+      id: idx + 1,
+      title: `Book ${idx + 1}`,
+      authors: [{ name: 'Author' }],
+      translators: [],
+      media_type: 'Text',
+      formats: {},
+      download_count: 10,
+      languages: ['en'],
+      subjects: [],
+      bookshelves: [],
+      copyright: false,
+    }));
+    state.lastBookshelfSyncAt = null;
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelves') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () =>
+                Promise.resolve({
+                  data: [{ id: 'shelf-chunk', user_id: 'u-chunk', name: 'General', is_default: true }],
+                  error: null,
+                }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelf_items') {
+        return {
+          select: () => ({
+            eq: () => ({ order: () => Promise.resolve({ data: [], error: null }) }),
+          }),
+          upsert: upsertSpy,
+        };
+      }
+      return {
+        select: () => ({ eq: () => Promise.resolve({ data: [], error: null }) }),
+      };
+    });
+
+    await executeBookshelfCloudSync('u-chunk', get, set);
+    expect(upsertSpy).toHaveBeenCalledTimes(2);
+    expect(upsertSpy.mock.calls[0][0]).toHaveLength(500);
+    expect(upsertSpy.mock.calls[1][0]).toHaveLength(50);
+  });
 });

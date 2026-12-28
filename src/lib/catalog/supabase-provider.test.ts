@@ -2362,11 +2362,13 @@ describe('SupabaseCatalogProvider', () => {
         { book_id: 1342, language: 'en', is_original: false },
         { book_id: 9001, language: 'fr', is_original: false },
       ]);
-      expect(fromMock).toHaveBeenCalledTimes(1);
+      expect(rangeMock).toHaveBeenCalledTimes(1);
+      expect(selectMock).toHaveBeenCalledWith('work_id', { count: 'estimated', head: true });
+      expect(fromMock).toHaveBeenCalledTimes(2);
     });
 
     it('falls back to 2-step indexed query when table overflows maxRows and when useGlobalCache is false', async () => {
-      expect(MAX_IN_MEMORY_TRANSLATION_ROWS).toBe(10_000);
+      expect(MAX_IN_MEMORY_TRANSLATION_ROWS).toBe(50_000);
       const rangeMock = vi.fn().mockResolvedValue({
         data: [
           { work_id: 'Q1', book_id: 1, language: 'en', is_original: true },
@@ -2497,6 +2499,68 @@ describe('SupabaseCatalogProvider', () => {
       expect(first.results.map((b) => b.id).sort((a, b) => a - b)).toEqual([84, 1342]);
       expect(second.results.map((b) => b.id).sort((a, b) => a - b)).toEqual([84, 1342]);
       expect(selectSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('Batch D (F-11.2): runs a single GIN prefix-rescue query on page 1 when Pass 1 search returns zero rows', async () => {
+      const textSearchCalls: Array<{ q: string; opts?: Record<string, unknown> }> = [];
+      let attempt = 0;
+      const rescuedRow = {
+        id: 2554,
+        title: 'Crime and Punishment',
+        authors: [{ name: 'Dostoevsky, Fyodor', birth_year: 1821, death_year: 1881 }],
+        translators: [],
+        subjects: [],
+        bookshelves: [],
+        languages: ['en'],
+        copyright: false,
+        content_format: 'txt',
+        download_count: 25000,
+      };
+      const builder: Record<string, unknown> = {
+        eq: vi.fn().mockReturnThis(),
+        neq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        textSearch: vi.fn((_col: string, q: string, opts?: Record<string, unknown>) => {
+          textSearchCalls.push({ q, opts });
+          return builder;
+        }),
+        or: vi.fn().mockReturnThis(),
+        overlaps: vi.fn().mockReturnThis(),
+        gte: vi.fn().mockReturnThis(),
+        lte: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        range: vi.fn().mockReturnThis(),
+        then: vi.fn((resolve: (val: unknown) => unknown) => {
+          attempt += 1;
+          return resolve(
+            attempt === 1
+              ? { data: [], count: 0, error: null }
+              : { data: [rescuedRow], count: 1, error: null }
+          );
+        }),
+      };
+      const client = {
+        from: vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue(builder) }),
+      };
+
+      const provider = new SupabaseCatalogProvider(client as never);
+      const result = await provider.searchBooks({
+        search: 'Dostoev',
+        page: 1,
+        limit: 24,
+        country: 'US',
+      });
+
+      expect(attempt).toBe(2);
+      expect(textSearchCalls[0]).toEqual({
+        q: 'Dostoev',
+        opts: { type: 'websearch', config: 'english' },
+      });
+      expect(textSearchCalls[1]).toEqual({
+        q: 'dostoev:*',
+        opts: { config: 'english' },
+      });
+      expect(result.results.map((b) => b.id)).toEqual([2554]);
     });
   });
 });

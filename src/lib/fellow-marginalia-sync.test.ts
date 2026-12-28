@@ -494,4 +494,46 @@ describe('fellow-marginalia-sync', () => {
     expect(bookRes).toEqual([]);
     expect(mockFrom).not.toHaveBeenCalled();
   });
+
+  it('Batch B (F-08.2 & F-08.3): chains id ASC tie-breaker and flags isFellowMarginaliaTruncated at 5000 rows', async () => {
+    clearFellowMarginaliaCooldowns();
+    const rows = Array.from({ length: 5000 }, (_, i) => ({
+      id: `fa-${i + 1}`,
+      user_id: 'u2',
+      book_id: 1342,
+      chapter_index: 0,
+      chapter_page: 1,
+      selected_text: `Quote ${i + 1}`,
+      color: 'amber',
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    }));
+    const secondaryOrderSpy = vi.fn().mockReturnValue({
+      range: (from: number, to: number) =>
+        Promise.resolve({ data: rows.slice(from, to + 1), error: null }),
+    });
+    const firstOrderSpy = vi.fn().mockReturnValue({ order: secondaryOrderSpy });
+    mockFrom.mockReturnValue({
+      select: () => ({ neq: () => ({ order: firstOrderSpy }) }),
+    });
+    mockRpc.mockResolvedValue({
+      data: [{ id: 'u2', username: 'austen', display_name: 'Jane Austen' }],
+      error: null,
+    });
+
+    const set = vi.fn();
+    await executeFetchAllFellowAnnotations(
+      'u1',
+      undefined,
+      undefined,
+      () => ({ annotations: [], fellowAnnotations: [] }),
+      set,
+      () => undefined
+    );
+    expect(firstOrderSpy).toHaveBeenCalledWith('created_at', { ascending: false });
+    expect(secondaryOrderSpy).toHaveBeenCalledWith('id', { ascending: true });
+    expect(set).toHaveBeenCalledWith(
+      expect.objectContaining({ isFellowMarginaliaTruncated: true })
+    );
+  });
 });

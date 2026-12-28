@@ -16,6 +16,8 @@ const {
   fetchWikidataTranslations,
   loadFallbackSnapshot,
   isTransientSupabaseError,
+  fetchCatalogBooksForTranslationValidation,
+  clusterAndValidateTranslations,
   filterValidCatalogBookIds,
   upsertTranslationBatchesWithRetry,
   generateAtomicSeedSql,
@@ -353,10 +355,107 @@ describe('scripts/ingest-translations Engine', () => {
       );
 
       await expect(
-        fetchWikidataTranslations(10, { timeoutMs: 250, httpsGet: mockHttpsGet })
+        fetchWikidataTranslations(10, { timeoutMs: 250, retries: 1, retryDelayMs: 0, httpsGet: mockHttpsGet })
       ).rejects.toThrow(/timed out after 250ms/);
       expect(capturedTimeoutMs).toBe(250);
       expect(destroyMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('traverses FRBR P629 links and retries transient 429/503 Wikidata errors', async () => {
+      const requestedUrls: string[] = [];
+      let callCount = 0;
+      const mockHttpsGet = vi.fn(
+        (url: string, _opts: unknown, cb: (res: EventEmitter & { statusCode: number }) => void) => {
+          requestedUrls.push(url);
+          callCount++;
+          const reqEmitter = new EventEmitter();
+          queueMicrotask(() => {
+            const res = new EventEmitter() as EventEmitter & { statusCode: number };
+            if (callCount === 1) {
+              res.statusCode = 429;
+              cb(res);
+              res.emit('data', 'rate limited');
+              res.emit('end');
+            } else {
+              res.statusCode = 200;
+              cb(res);
+              res.emit(
+                'data',
+                JSON.stringify({
+                  results: {
+                    bindings: [
+                      {
+                        work: { value: 'http://www.wikidata.org/entity/Q170583' },
+                        gutenbergId: { value: '1342' },
+                        itemLangCode: { value: 'en' },
+                        workLangCode: { value: 'en' },
+                      },
+                    ],
+                  },
+                })
+              );
+              res.emit('end');
+            }
+          });
+          return reqEmitter;
+        }
+      );
+
+      const bindings = await fetchWikidataTranslations(null, {
+        retries: 3,
+        retryDelayMs: 0,
+        httpsGet: mockHttpsGet,
+      });
+      expect(callCount).toBe(2);
+      expect(decodeURIComponent(requestedUrls[0])).toContain('wdt:P629');
+      expect(bindings).toHaveLength(1);
+    });
+
+    it('overrides edition language from catalog, resolves is_original from workLangCode, quarantines omnibus titles, and drops disparate authors', async () => {
+      const catalogMap = new Map([
+        [1342, { id: 1342, title: 'Pride and Prejudice', authors: [{ name: 'Austen, Jane' }], languages: ['en'], copyright: false, content_format: 'txt' }],
+        [43647, { id: 43647, title: 'Orgueil et Préjugé', authors: [{ name: 'Austen, Jane' }], languages: ['fr'], copyright: false, content_format: 'txt' }],
+        [55555, { id: 55555, title: 'The Complete Works of Jane Austen', authors: [{ name: 'Austen, Jane' }], languages: ['en'], copyright: false, content_format: 'txt' }],
+        [66666, { id: 66666, title: 'Mislinked Book', authors: [{ name: 'Tolstoy, Leo' }], languages: ['ru'], copyright: false, content_format: 'txt' }],
+      ]);
+
+      const clustered = clusterAndValidateTranslations(
+        [
+          { work: { value: 'http://www.wikidata.org/entity/Q170583' }, gutenbergId: { value: '1342' }, itemLangCode: { value: 'en' }, workLangCode: { value: 'en' } },
+          { work: { value: 'http://www.wikidata.org/entity/Q170583' }, gutenbergId: { value: '43647' }, itemLangCode: { value: 'en' }, workLangCode: { value: 'en' } },
+          { work: { value: 'http://www.wikidata.org/entity/Q170583' }, gutenbergId: { value: '55555' }, itemLangCode: { value: 'en' }, workLangCode: { value: 'en' } },
+          { work: { value: 'http://www.wikidata.org/entity/Q170583' }, gutenbergId: { value: '66666' }, itemLangCode: { value: 'ru' }, workLangCode: { value: 'en' } },
+          { work: { value: 'http://www.wikidata.org/entity/Q170583' }, gutenbergId: { value: '999999' }, itemLangCode: { value: 'de' }, workLangCode: { value: 'en' } },
+        ],
+        catalogMap
+      );
+
+      expect(clustered.omnibusQuarantinedCount).toBe(1);
+      expect(clustered.authorMismatchCount).toBe(1);
+      expect(clustered.skippedInvalidBookCount).toBe(1);
+      expect(clustered.translationsToInsert).toEqual([
+        { work_id: 'Q170583', book_id: 1342, language: 'en', is_original: true },
+        { work_id: 'Q170583', book_id: 43647, language: 'fr', is_original: false },
+      ]);
+
+      const mockSupabase = {
+        from: () => ({
+          select: () => ({
+            in: async () => ({
+              data: [
+                { id: 1342, title: 'Pride', authors: [], languages: ['en'], copyright: false, content_format: 'txt' },
+                { id: 777, title: 'Blocked', authors: [], languages: ['en'], copyright: true, content_format: 'txt' },
+                { id: 888, title: 'Unreadable', authors: [], languages: ['en'], copyright: false, content_format: 'none' },
+              ],
+              error: null,
+            }),
+          }),
+        }),
+      };
+      const loaded = await fetchCatalogBooksForTranslationValidation(mockSupabase, [1342, 777, 888]);
+      expect(loaded?.has(1342)).toBe(true);
+      expect(loaded?.has(777)).toBe(false);
+      expect(loaded?.has(888)).toBe(false);
     });
 
     it('retries transient FK pre-checks, honors throwOnError, and returns empty Set when catalog is empty', async () => {

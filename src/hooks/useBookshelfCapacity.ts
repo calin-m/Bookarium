@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/useBookshelfCapacity
+ * @scope Hydration-safe physical shelf spine capacity hook (`useSyncExternalStore`) dynamically coupling Bookshelf page size (2 shelves x capacity) and row limits across mobile (6), tablet (10), laptop (14), and desktop (18).
+ */
+
 import { useSyncExternalStore } from 'react';
 import { calculateShelfCapacity } from '@/components/presentation/BookshelfRack';
 

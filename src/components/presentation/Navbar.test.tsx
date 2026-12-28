@@ -356,7 +356,7 @@ describe('Navbar component', () => {
     rerender(<Navbar activeView="notebook" />);
     subtitle = screen.getByTestId('navbar-active-view-subtitle');
     expect(subtitle).toHaveTextContent('Notebook');
-    expect(subtitle).toHaveClass('text-amber-600');
+    expect(subtitle).toHaveClass('text-amber-700');
 
     rerender(<Navbar activeView="bookmarks" />);
     subtitle = screen.getByTestId('navbar-active-view-subtitle');
@@ -372,6 +372,13 @@ describe('Navbar component', () => {
     subtitle = screen.getByTestId('navbar-active-view-subtitle');
     expect(subtitle).toHaveTextContent('Account');
     expect(subtitle).toHaveClass('text-primary');
+  });
+
+  it('routes Sign In clicks via signInHref when mounted on static (public) pages', () => {
+    mockPush.mockClear();
+    render(<Navbar activeView="catalog" signInHref="/?auth=sign_in" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
+    expect(mockPush).toHaveBeenCalledWith('/?auth=sign_in');
   });
 
   it('applies hidden and lg:inline responsive classes to navigation and action text labels', () => {

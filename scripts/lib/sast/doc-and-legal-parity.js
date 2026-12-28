@@ -151,11 +151,11 @@ function auditLegalDocumentationParity({
   const cleanDeleteModalSource = stripJsxAndScriptComments(deleteModalSource);
 
   if (typeof privacySource !== 'string' || privacySource.trim().length === 0) {
-    violations.push('src/app/(app)/privacy/page.tsx is missing or empty.');
+    violations.push('src/app/(public)/privacy/page.tsx is missing or empty.');
   } else {
     if (swCacheName && !cleanPrivacySource.includes(swCacheName)) {
       violations.push(
-        `Privacy documentation drift in src/app/(app)/privacy/page.tsx: missing active Service Worker cache name "${swCacheName}".`
+        `Privacy documentation drift in src/app/(public)/privacy/page.tsx: missing active Service Worker cache name "${swCacheName}".`
       );
     }
     if (
@@ -163,12 +163,12 @@ function auditLegalDocumentationParity({
       !new RegExp(`\\b${maxCachedCovers}\\s+covers\\b`, 'i').test(cleanPrivacySource)
     ) {
       violations.push(
-        `Privacy documentation drift in src/app/(app)/privacy/page.tsx: expected cover_cache bound "${maxCachedCovers} covers" matching MAX_CACHED_COVERS.`
+        `Privacy documentation drift in src/app/(public)/privacy/page.tsx: expected cover_cache bound "${maxCachedCovers} covers" matching MAX_CACHED_COVERS.`
       );
     }
     if (coverCacheTtlDays > 0 && !cleanPrivacySource.includes(`${coverCacheTtlDays}-day`)) {
       violations.push(
-        `Privacy documentation drift in src/app/(app)/privacy/page.tsx: expected "${coverCacheTtlDays}-day" cover_cache TTL matching COVER_CACHE_TTL_MS.`
+        `Privacy documentation drift in src/app/(public)/privacy/page.tsx: expected "${coverCacheTtlDays}-day" cover_cache TTL matching COVER_CACHE_TTL_MS.`
       );
     }
     if (
@@ -176,13 +176,13 @@ function auditLegalDocumentationParity({
       !new RegExp(`\\b${defaultOfflineStorageLimitMb}\\s*MiB\\b`, 'i').test(cleanPrivacySource)
     ) {
       violations.push(
-        `Privacy documentation drift in src/app/(app)/privacy/page.tsx: expected default offline storage cap "${defaultOfflineStorageLimitMb} MiB" matching DEFAULT_OFFLINE_STORAGE_LIMIT_MB.`
+        `Privacy documentation drift in src/app/(public)/privacy/page.tsx: expected default offline storage cap "${defaultOfflineStorageLimitMb} MiB" matching DEFAULT_OFFLINE_STORAGE_LIMIT_MB.`
       );
     }
     for (const cookieName of requiredCookies) {
       if (cookieName && !cleanPrivacySource.includes(cookieName)) {
         violations.push(
-          `Privacy documentation drift in src/app/(app)/privacy/page.tsx: active cookie "${cookieName}" is undocumented.`
+          `Privacy documentation drift in src/app/(public)/privacy/page.tsx: active cookie "${cookieName}" is undocumented.`
         );
       }
     }
@@ -194,28 +194,28 @@ function auditLegalDocumentationParity({
     ]) {
       if (!cleanPrivacySource.includes(requiredToken)) {
         violations.push(
-          `Privacy documentation drift in src/app/(app)/privacy/page.tsx: missing required disclosure "${requiredToken}".`
+          `Privacy documentation drift in src/app/(public)/privacy/page.tsx: missing required disclosure "${requiredToken}".`
         );
       }
     }
     if (/Infrastructure Partners/i.test(cleanPrivacySource)) {
       violations.push(
-        'Privacy documentation drift in src/app/(app)/privacy/page.tsx: found retired/implied endorsement claim "Infrastructure Partners".'
+        'Privacy documentation drift in src/app/(public)/privacy/page.tsx: found retired/implied endorsement claim "Infrastructure Partners".'
       );
     }
   }
 
   if (typeof copyrightSource !== 'string' || copyrightSource.trim().length === 0) {
-    violations.push('src/app/(app)/copyright/page.tsx is missing or empty.');
+    violations.push('src/app/(public)/copyright/page.tsx is missing or empty.');
   } else {
     if (cdnTextSeconds > 0 && !cleanCopyrightSource.includes(String(cdnTextSeconds))) {
       violations.push(
-        `Copyright documentation drift in src/app/(app)/copyright/page.tsx: missing Edge CDN text TTL "${cdnTextSeconds}".`
+        `Copyright documentation drift in src/app/(public)/copyright/page.tsx: missing Edge CDN text TTL "${cdnTextSeconds}".`
       );
     }
     if (cdnCoverSeconds > 0 && !cleanCopyrightSource.includes(String(cdnCoverSeconds))) {
       violations.push(
-        `Copyright documentation drift in src/app/(app)/copyright/page.tsx: missing Edge CDN cover TTL "${cdnCoverSeconds}".`
+        `Copyright documentation drift in src/app/(public)/copyright/page.tsx: missing Edge CDN cover TTL "${cdnCoverSeconds}".`
       );
     }
     if (
@@ -223,12 +223,12 @@ function auditLegalDocumentationParity({
       !new RegExp(`\\b${maxCachedCovers}\\s+covers\\b`, 'i').test(cleanCopyrightSource)
     ) {
       violations.push(
-        `Copyright documentation drift in src/app/(app)/copyright/page.tsx: expected cover_cache bound "${maxCachedCovers} covers".`
+        `Copyright documentation drift in src/app/(public)/copyright/page.tsx: expected cover_cache bound "${maxCachedCovers} covers".`
       );
     }
     if (coverCacheTtlDays > 0 && !cleanCopyrightSource.includes(`${coverCacheTtlDays}-day`)) {
       violations.push(
-        `Copyright documentation drift in src/app/(app)/copyright/page.tsx: expected "${coverCacheTtlDays}-day" cover_cache TTL.`
+        `Copyright documentation drift in src/app/(public)/copyright/page.tsx: expected "${coverCacheTtlDays}-day" cover_cache TTL.`
       );
     }
     for (const requiredToken of [
@@ -246,14 +246,14 @@ function auditLegalDocumentationParity({
     ]) {
       if (!cleanCopyrightSource.includes(requiredToken)) {
         violations.push(
-          `Copyright documentation drift in src/app/(app)/copyright/page.tsx: missing required compliance detail "${requiredToken}".`
+          `Copyright documentation drift in src/app/(public)/copyright/page.tsx: missing required compliance detail "${requiredToken}".`
         );
       }
     }
     for (const legacy of forbiddenLegacyPatterns) {
       if (legacy?.regex && legacy.regex.test(cleanCopyrightSource)) {
         violations.push(
-          `Copyright documentation drift in src/app/(app)/copyright/page.tsx: found retired/stale claim "${legacy.label}".`
+          `Copyright documentation drift in src/app/(public)/copyright/page.tsx: found retired/stale claim "${legacy.label}".`
         );
       }
     }
@@ -274,7 +274,7 @@ function auditLegalDocumentationParity({
   if (termsSource !== undefined) {
     const cleanTermsSource = stripJsxAndScriptComments(termsSource);
     if (typeof termsSource !== 'string' || termsSource.trim().length === 0) {
-      violations.push('src/app/(app)/terms/page.tsx is missing or empty.');
+      violations.push('src/app/(public)/terms/page.tsx is missing or empty.');
     } else {
       for (const requiredToken of [
         'SITE_CONFIG.TOS_VERSION',
@@ -285,7 +285,7 @@ function auditLegalDocumentationParity({
       ]) {
         if (!cleanTermsSource.includes(requiredToken)) {
           violations.push(
-            `Terms documentation drift in src/app/(app)/terms/page.tsx: missing required clause "${requiredToken}".`
+            `Terms documentation drift in src/app/(public)/terms/page.tsx: missing required clause "${requiredToken}".`
           );
         }
       }

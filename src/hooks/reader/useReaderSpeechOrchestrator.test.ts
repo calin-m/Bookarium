@@ -178,5 +178,26 @@ describe('useReaderSpeechOrchestrator', () => {
       result.current.handlePlaySpeech();
     });
     expect(onNextPage).not.toHaveBeenCalled();
+
+    // Rich scroll mode matches plain-text scroll mode (no remote page override)
+    rerender(
+      makeOptions({
+        speechAutoPageAdvance: false,
+        readingMode: 'scroll',
+        isRichMode: true,
+        isNextDisabled: true,
+        activeChapterIndex: 0,
+        currentChapterPage: 1,
+        bookmarkRow: 0,
+        resolvedPinnedBookmark: {
+          chapterIndex: 0,
+          chapterPage: 3,
+          bookmarkRow: 2,
+          bookmarkText: 'Second sentence.',
+        },
+        onNextPage,
+      })
+    );
+    expect(result.current.remoteBookmarkPage).toBeUndefined();
   });
 });

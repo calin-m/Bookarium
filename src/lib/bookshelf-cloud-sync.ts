@@ -7,8 +7,8 @@
  *
  * @module src/lib/bookshelf-cloud-sync
  * @scope Supabase bi-directional synchronization facade for `bookshelves`, `bookshelf_items`, `user_favorites`, and `user_book_curation`.
- * @invariant Coalesce outbox flushes via `bookshelf-outbox` (`executeFlushOutbox`), select explicit slim column projections per user table (no `select('*')`), guard reads/writes behind `verifyActiveCloudSession`, reconcile initial guest shelf uploads in a single `.upsert(...).select()` roundtrip (`upsertBookshelfItemsAndReconcile`), gate `lastBookshelfSyncAt`, `lastFavoritesSyncAt`, and `bookshelfSyncController.markSynced()` strictly on zero-error uploads, and honor caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) unless dirty outboxes exist.
- * @invariant Hydrate missing or placeholder-titled (`isPlaceholderTitle`) cold-device book metadata from `public.books` in one batched primary-key query (`fetchCatalogBooksByIds`) while preserving authentic local `CatalogBook` titles, lifespans, and subjects non-regressively on warm syncs (`mergeCloudBookWithLocal`, `sanitizeCatalogBookCover`), delete tombstoned shelf items via composite `(bookshelf_id, book_id)` keys, and enforce tombstone filtering (`reconcileTombstonedBookCollection`) before committing multi-shelf deduplicated state.
+ * @invariant Coalesce outbox flushes via `bookshelf-outbox` (`executeFlushOutbox`), select explicit slim column projections per user table (no `select('*')`), guard reads/writes behind `verifyActiveCloudSession`, reconcile initial guest shelf uploads in `BOOKSHELF_WRITE_CHUNK_SIZE` (`500`) chunks (`upsertBookshelfItemsAndReconcile`), gate `lastBookshelfSyncAt`, `lastFavoritesSyncAt`, `lastCurationSyncAt`, and `bookshelfSyncController.markSynced()` strictly on zero-error uploads, and honor caller-supplied `minSyncIntervalMs` (`PASSIVE_SYNC_COOLDOWN_MS`) unless dirty outboxes exist.
+ * @invariant Hydrate missing or placeholder-titled (`isPlaceholderTitle`) cold-device book metadata from `public.books` in one batched primary-key query (`fetchCatalogBooksByIds`) while preserving authentic local `CatalogBook` titles, lifespans, and subjects non-regressively on warm syncs (`mergeCloudBookWithLocal`, `sanitizeCatalogBookCover`), delete tombstoned shelf items via composite `(bookshelf_id, book_id)` keys using timestamp-aware LWW comparison (`shouldTombstoneDeleteRemoteRow`) so newer remote re-saves win and confirmed tombstones prune cleanly, pre-fetch `user_book_curation` before `flushOutbox` when timestamped `UPSERT_CURATION` actions exist so stale offline edits never clobber newer remote rows, and prevent cleared-curation resurrection using `lastCurationSyncAt` (`lastCurationSyncAt ?? lastBookshelfSyncAt`).
  * @rationale Single-commit atomic state reconciliation, batched `public.books` hydration, shared tombstone collection merging, and modular outbox/CRUD submodules keep multi-device shelf sync maintainable without breaking public facade imports.
  * @adr ADR-005, ADR-069, ADR-080, ADR-087
  */
@@ -37,6 +37,7 @@ import {
 } from '@/lib/bookshelf-outbox';
 
 export {
+  bookshelfSyncController,
   executeFlushOutbox,
   invalidateBookshelfSyncCooldown,
   markBookshelfOutboxDirty,
@@ -58,6 +59,26 @@ export {
   executeUpdateCloudBookshelf,
 } from '@/lib/bookshelf-shelf-crud';
 
+export const BOOKSHELF_WRITE_CHUNK_SIZE = 500;
+
+/**
+ * Compares a local deletion tombstone timestamp against a remote row's `created_at`.
+ * Returns `false` when a valid remote timestamp is strictly newer than the tombstone
+ * (meaning the user re-saved/re-favorited the book on another device after the delete).
+ * Treats missing/unparseable remote timestamps or legacy boolean tombstones as active (`true`).
+ */
+export function shouldTombstoneDeleteRemoteRow(
+  tombstoneValue: boolean | string | undefined,
+  remoteCreatedAt?: string | null
+): boolean {
+  if (!tombstoneValue) return false;
+  if (typeof tombstoneValue !== 'string' || !remoteCreatedAt) return true;
+  const tombstoneMs = Date.parse(tombstoneValue);
+  const remoteMs = Date.parse(remoteCreatedAt);
+  if (!Number.isFinite(tombstoneMs) || !Number.isFinite(remoteMs)) return true;
+  return tombstoneMs >= remoteMs;
+}
+
 async function upsertBookshelfItemsAndReconcile(
   supabase: ReturnType<typeof createClient>,
   userId: string,
@@ -65,47 +86,60 @@ async function upsertBookshelfItemsAndReconcile(
   existingCloudItems: BookshelfItem[]
 ): Promise<{ items: BookshelfItem[] | null; error: unknown | null }> {
   try {
-    const upsertQuery = supabase.from('bookshelf_items').upsert(inserts, {
-      onConflict: 'bookshelf_id,book_id',
-    });
+    const collectedReturned: BookshelfItem[] = [];
+    let allChunksReturnedArrays = true;
 
-    if (
-      upsertQuery &&
-      typeof (upsertQuery as unknown as { select?: unknown }).select === 'function'
-    ) {
-      const { data: returnedItems, error } = await (
-        upsertQuery as unknown as {
-          select: () => Promise<{ data?: BookshelfItem[] | null; error?: unknown }>;
-        }
-      ).select();
+    for (let i = 0; i < inserts.length; i += BOOKSHELF_WRITE_CHUNK_SIZE) {
+      const chunk = inserts.slice(i, i + BOOKSHELF_WRITE_CHUNK_SIZE);
+      const upsertQuery = supabase.from('bookshelf_items').upsert(chunk, {
+        onConflict: 'bookshelf_id,book_id',
+      });
 
-      if (error) {
-        return { items: null, error };
-      }
+      if (
+        upsertQuery &&
+        typeof (upsertQuery as unknown as { select?: unknown }).select === 'function'
+      ) {
+        const { data: returnedItems, error } = await (
+          upsertQuery as unknown as {
+            select: () => Promise<{ data?: BookshelfItem[] | null; error?: unknown }>;
+          }
+        ).select();
 
-      if (Array.isArray(returnedItems)) {
-        const mergedByKey = new Map<string, BookshelfItem>();
-        for (const item of existingCloudItems) {
-          mergedByKey.set(`${item.bookshelf_id}:${item.book_id}`, item);
+        if (error) {
+          return { items: null, error };
         }
-        for (const item of returnedItems) {
-          mergedByKey.set(`${item.bookshelf_id}:${item.book_id}`, item);
+
+        if (Array.isArray(returnedItems)) {
+          collectedReturned.push(...returnedItems);
+        } else {
+          allChunksReturnedArrays = false;
         }
-        return {
-          items: Array.from(mergedByKey.values()).sort((a, b) => {
-            const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
-            const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
-            if (timeB !== timeA) return timeB - timeA;
-            return a.book_id - b.book_id;
-          }),
-          error: null,
-        };
+      } else {
+        allChunksReturnedArrays = false;
+        const upsertRes = (await upsertQuery) as { error?: unknown } | undefined;
+        if (upsertRes?.error) {
+          return { items: null, error: upsertRes.error };
+        }
       }
-    } else {
-      const upsertRes = (await upsertQuery) as { error?: unknown } | undefined;
-      if (upsertRes?.error) {
-        return { items: null, error: upsertRes.error };
+    }
+
+    if (allChunksReturnedArrays) {
+      const mergedByKey = new Map<string, BookshelfItem>();
+      for (const item of existingCloudItems) {
+        mergedByKey.set(`${item.bookshelf_id}:${item.book_id}`, item);
       }
+      for (const item of collectedReturned) {
+        mergedByKey.set(`${item.bookshelf_id}:${item.book_id}`, item);
+      }
+      return {
+        items: Array.from(mergedByKey.values()).sort((a, b) => {
+          const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+          const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+          if (timeB !== timeA) return timeB - timeA;
+          return a.book_id - b.book_id;
+        }),
+        error: null,
+      };
     }
 
     const { data: updatedItems, error: selectErr } = await safeSelectByUser<BookshelfItem>(
@@ -361,7 +395,7 @@ async function safeSelectByUser<T>(
   supabase: ReturnType<typeof createClient>,
   table: 'bookshelves' | 'bookshelf_items' | 'user_favorites' | 'user_book_curation',
   userId: string,
-  orderMode?: 'created_asc' | 'deterministic_items'
+  orderMode?: 'created_asc' | 'deterministic_items' | 'book_id_asc'
 ): Promise<{ data: T[] | null; error: unknown; unmocked?: boolean }> {
   try {
     const columns = USER_TABLE_SELECT_COLUMNS[table];
@@ -379,6 +413,16 @@ async function safeSelectByUser<T>(
                 order: (col: string, opts: { ascending: boolean }) => unknown;
               }
             ).order('created_at', { ascending: true })
+          : eqQuery;
+      }
+      if (orderMode === 'book_id_asc') {
+        const orderFn = (eqQuery as { order?: unknown }).order;
+        return typeof orderFn === 'function'
+          ? (
+              eqQuery as {
+                order: (col: string, opts: { ascending: boolean }) => unknown;
+              }
+            ).order('book_id', { ascending: true })
           : eqQuery;
       }
       if (orderMode === 'deterministic_items') {
@@ -401,40 +445,85 @@ async function safeSelectByUser<T>(
   }
 }
 
-async function reconcileTombstonedBookCollection<TRow extends { book_id: number }>(params: {
+async function reconcileTombstonedBookCollection<
+  TRow extends { book_id: number; created_at?: string | null }
+>(params: {
   reconstructed: CatalogBook[];
   remoteRows: TRow[];
   localCollection: CatalogBook[];
   deletedIds: Record<number, string>;
+  pendingDeleteBookIds: Set<number>;
   lastSyncAt: string | null;
-  deleteRemoteRow: (row: TRow) => PromiseLike<unknown>;
+  deleteRemoteRow: (row: TRow) => PromiseLike<{ error?: unknown } | unknown>;
   uploadUnSyncedLocal: (books: CatalogBook[]) => Promise<void>;
-}): Promise<CatalogBook[]> {
+}): Promise<{
+  books: CatalogBook[];
+  nextDeletedIds: Record<number, string>;
+  hadDeleteError: boolean;
+}> {
   const {
     reconstructed,
     remoteRows,
     localCollection,
     deletedIds,
+    pendingDeleteBookIds,
     lastSyncAt,
     deleteRemoteRow,
     uploadUnSyncedLocal,
   } = params;
 
-  const activeReconstructed = reconstructed.filter((b) => !deletedIds[b.id]);
+  const nextDeletedIds: Record<number, string> = { ...deletedIds };
+  const resurrectedIds = new Set<number>();
+  const rowsToDelete: TRow[] = [];
 
-  const rowsToDelete = remoteRows.filter((row) => deletedIds[row.book_id]);
+  for (const row of remoteRows) {
+    const tombstoneValue = deletedIds[row.book_id];
+    if (!tombstoneValue) continue;
+    if (shouldTombstoneDeleteRemoteRow(tombstoneValue, row.created_at)) {
+      rowsToDelete.push(row);
+    } else {
+      resurrectedIds.add(row.book_id);
+      delete nextDeletedIds[row.book_id];
+    }
+  }
+
+  const activeReconstructed = reconstructed.filter((b) => !nextDeletedIds[b.id]);
+
+  let hadDeleteError = false;
+  const failedDeleteIds = new Set<number>();
   if (rowsToDelete.length > 0) {
-    await Promise.allSettled(rowsToDelete.map((row) => deleteRemoteRow(row)));
+    for (let i = 0; i < rowsToDelete.length; i += BOOKSHELF_WRITE_CHUNK_SIZE) {
+      const batch = rowsToDelete.slice(i, i + BOOKSHELF_WRITE_CHUNK_SIZE);
+      const results = await Promise.allSettled(batch.map((row) => deleteRemoteRow(row)));
+      results.forEach((res, idx) => {
+        if (
+          res.status === 'rejected' ||
+          (res.value && typeof res.value === 'object' && 'error' in res.value && res.value.error)
+        ) {
+          hadDeleteError = true;
+          failedDeleteIds.add(batch[idx].book_id);
+        }
+      });
+    }
+  }
+
+  // Prune confirmed tombstones (absent remotely or deleted cleanly) unless still pending in outbox or delete failed
+  for (const rawId of Object.keys(nextDeletedIds)) {
+    const bookId = Number(rawId);
+    if (pendingDeleteBookIds.has(bookId) || failedDeleteIds.has(bookId)) {
+      continue;
+    }
+    delete nextDeletedIds[bookId];
   }
 
   if (lastSyncAt) {
-    return activeReconstructed;
+    return { books: activeReconstructed, nextDeletedIds, hadDeleteError };
   }
 
   const merged = [...activeReconstructed];
   const unSyncedLocal: CatalogBook[] = [];
   for (const lb of localCollection) {
-    if (!deletedIds[lb.id] && !merged.some((b) => b.id === lb.id)) {
+    if (!nextDeletedIds[lb.id] && !resurrectedIds.has(lb.id) && !merged.some((b) => b.id === lb.id)) {
       merged.push(lb);
       unSyncedLocal.push(lb);
     }
@@ -444,7 +533,7 @@ async function reconcileTombstonedBookCollection<TRow extends { book_id: number 
     await uploadUnSyncedLocal(unSyncedLocal);
   }
 
-  return merged;
+  return { books: merged, nextDeletedIds, hadDeleteError };
 }
 
 /**
@@ -479,11 +568,86 @@ export function executeBookshelfCloudSync(
           return;
         }
 
+        // Pre-fetch user_book_curation ONLY when outbox contains timestamped UPSERT_CURATION items
+        // so stale offline edits never clobber newer remote curations during flushOutbox.
+        const preOutbox = get().outbox;
+        const hasTimestampedCurationUpsert = preOutbox.some(
+          (a) =>
+            a.type === 'UPSERT_CURATION' &&
+            typeof a.payload.updated_at === 'string' &&
+            Number.isFinite(Date.parse(a.payload.updated_at))
+        );
+        let preFetchedCurationsRes: {
+          data: Database['public']['Tables']['user_book_curation']['Row'][] | null;
+          error: unknown;
+          unmocked?: boolean;
+        } | null = null;
+        if (hasTimestampedCurationUpsert) {
+          preFetchedCurationsRes = await safeSelectByUser<
+            Database['public']['Tables']['user_book_curation']['Row']
+          >(supabase, 'user_book_curation', userId, 'book_id_asc');
+          if (
+            !preFetchedCurationsRes.error &&
+            !preFetchedCurationsRes.unmocked &&
+            Array.isArray(preFetchedCurationsRes.data)
+          ) {
+            const remoteCurationTimes = new Map<number, number>();
+            for (const row of preFetchedCurationsRes.data) {
+              const rawTs = row.updated_at || row.created_at;
+              const ms = rawTs ? Date.parse(rawTs) : NaN;
+              if (Number.isFinite(ms)) {
+                remoteCurationTimes.set(row.book_id, ms);
+              }
+            }
+            const prunedOutbox = preOutbox.filter((action) => {
+              if (action.type !== 'UPSERT_CURATION') return true;
+              const remoteMs = remoteCurationTimes.get(action.payload.book_id);
+              const localMs =
+                typeof action.payload.updated_at === 'string'
+                  ? Date.parse(action.payload.updated_at)
+                  : NaN;
+              if (remoteMs !== undefined && Number.isFinite(localMs) && localMs < remoteMs) {
+                return false;
+              }
+              return true;
+            });
+            if (prunedOutbox.length !== preOutbox.length) {
+              set({ outbox: prunedOutbox });
+            }
+          }
+        }
+
+        const hadCurationMutationsToFlush = get().outbox.some(
+          (a) => a.type === 'UPSERT_CURATION' || a.type === 'DELETE_CURATION'
+        );
+
         // Flush any pending offline mutations first
         await get().flushOutbox(userId);
 
         // Build lookup map of existing rich local books by id to prevent metadata loss on cloud sync
         const initialState = get();
+        const effectiveLastCurationSyncAt =
+          initialState.lastCurationSyncAt ?? initialState.lastBookshelfSyncAt;
+        const pendingDeleteBookIds = new Set(
+          initialState.outbox
+            .filter((a) => a.type === 'DELETE_BOOK')
+            .map((a) => Number(a.payload.book_id))
+        );
+        const pendingDeleteFavoriteIds = new Set(
+          initialState.outbox
+            .filter((a) => a.type === 'DELETE_FAVORITE')
+            .map((a) => Number(a.payload.book_id))
+        );
+        const pendingCurationUpsertBookIds = new Set(
+          initialState.outbox
+            .filter((a) => a.type === 'UPSERT_CURATION')
+            .map((a) => Number(a.payload.book_id))
+        );
+        const pendingCurationDeleteBookIds = new Set(
+          initialState.outbox
+            .filter((a) => a.type === 'DELETE_CURATION')
+            .map((a) => Number(a.payload.book_id))
+        );
         const localBookLookup = new Map<number, CatalogBook>();
         for (const b of initialState.recentBooks || []) {
           localBookLookup.set(b.id, b);
@@ -495,16 +659,26 @@ export function executeBookshelfCloudSync(
           localBookLookup.set(b.id, b);
         }
 
+        const canReusePreFetchedCurations = Boolean(
+          preFetchedCurationsRes &&
+            !preFetchedCurationsRes.error &&
+            !preFetchedCurationsRes.unmocked &&
+            !hadCurationMutationsToFlush
+        );
+
         // Parallelize initial SELECT queries across all 4 tables
         const [shelvesRes, itemsRes, favoritesRes, curationsRes] = await Promise.all([
           safeSelectByUser<Bookshelf>(supabase, 'bookshelves', userId, 'created_asc'),
           safeSelectByUser<BookshelfItem>(supabase, 'bookshelf_items', userId, 'deterministic_items'),
           safeSelectByUser<UserFavorite>(supabase, 'user_favorites', userId, 'deterministic_items'),
-          safeSelectByUser<Database['public']['Tables']['user_book_curation']['Row']>(
-            supabase,
-            'user_book_curation',
-            userId
-          ),
+          canReusePreFetchedCurations && preFetchedCurationsRes
+            ? Promise.resolve(preFetchedCurationsRes)
+            : safeSelectByUser<Database['public']['Tables']['user_book_curation']['Row']>(
+                supabase,
+                'user_book_curation',
+                userId,
+                'book_id_asc'
+              ),
         ]);
 
         // Batch-hydrate cold-device book metadata from public.books in one PK query (0 extra queries when warm)
@@ -593,11 +767,12 @@ export function executeBookshelfCloudSync(
             }
 
             const { lastBookshelfSyncAt, deletedBookIds } = get();
-            nextState.savedBooks = await reconcileTombstonedBookCollection({
+            const savedResult = await reconcileTombstonedBookCollection({
               reconstructed: reconstructedBooks,
               remoteRows: (items || []) as BookshelfItem[],
               localCollection: get().savedBooks,
               deletedIds: deletedBookIds,
+              pendingDeleteBookIds,
               lastSyncAt: lastBookshelfSyncAt,
               deleteRemoteRow: (delItem) =>
                 supabase
@@ -629,6 +804,8 @@ export function executeBookshelfCloudSync(
                 }
               },
             });
+            nextState.savedBooks = savedResult.books;
+            nextState.deletedBookIds = savedResult.nextDeletedIds;
             if (!bookshelfUploadFailed) {
               nextState.lastBookshelfSyncAt = new Date().toISOString();
             }
@@ -702,11 +879,12 @@ export function executeBookshelfCloudSync(
           }
 
           const { lastFavoritesSyncAt, deletedFavoriteBookIds } = get();
-          const finalFavorites = await reconcileTombstonedBookCollection({
+          const favoritesResult = await reconcileTombstonedBookCollection({
             reconstructed: reconstructedFavorites,
             remoteRows: favorites || [],
             localCollection: get().favoriteBooks,
             deletedIds: deletedFavoriteBookIds,
+            pendingDeleteBookIds: pendingDeleteFavoriteIds,
             lastSyncAt: lastFavoritesSyncAt,
             deleteRemoteRow: (delFav) =>
               supabase
@@ -717,11 +895,15 @@ export function executeBookshelfCloudSync(
             uploadUnSyncedLocal: async (unSyncedFavorites) => {
               const favoriteInserts = unSyncedFavorites.map((b) => toCloudBookInsert(b, userId));
               try {
-                const favRes = await supabase.from('user_favorites').upsert(favoriteInserts, {
-                  onConflict: 'user_id,book_id',
-                });
-                if (favRes?.error) {
-                  favoritesUploadFailed = true;
+                for (let i = 0; i < favoriteInserts.length; i += BOOKSHELF_WRITE_CHUNK_SIZE) {
+                  const chunk = favoriteInserts.slice(i, i + BOOKSHELF_WRITE_CHUNK_SIZE);
+                  const favRes = await supabase.from('user_favorites').upsert(chunk, {
+                    onConflict: 'user_id,book_id',
+                  });
+                  if (favRes?.error) {
+                    favoritesUploadFailed = true;
+                    break;
+                  }
                 }
               } catch {
                 favoritesUploadFailed = true;
@@ -729,8 +911,9 @@ export function executeBookshelfCloudSync(
             },
           });
 
-          nextState.favoriteBooks = finalFavorites;
-          nextState.favoriteBookIds = finalFavorites.map((b) => b.id);
+          nextState.favoriteBooks = favoritesResult.books;
+          nextState.favoriteBookIds = favoritesResult.books.map((b) => b.id);
+          nextState.deletedFavoriteBookIds = favoritesResult.nextDeletedIds;
           if (!favoritesUploadFailed) {
             nextState.lastFavoritesSyncAt = new Date().toISOString();
           }
@@ -795,16 +978,43 @@ export function executeBookshelfCloudSync(
             }
           }
 
-          // 4b. Push local guest curations that do not exist remotely
+          // 4b. Push local guest curations or newer offline curations that do not exist remotely;
+          // prune stale local curations cleared on another device after `effectiveLastCurationSyncAt`.
+          const hasAuthoritativeCurationSync = Boolean(effectiveLastCurationSyncAt);
+          const lastCurationSyncMs = effectiveLastCurationSyncAt
+            ? Date.parse(effectiveLastCurationSyncAt)
+            : 0;
           const allLocalCurationBookIds = Array.from(
             new Set([...Object.keys(localRatings), ...Object.keys(localStatuses)]).values()
           ).map(Number);
 
           for (const bId of allLocalCurationBookIds) {
-            if (!remoteMap.has(bId)) {
-              const localTimestamp = localHistory[bId] || new Date().toISOString();
+            if (remoteMap.has(bId)) continue;
+            if (pendingCurationDeleteBookIds.has(bId)) {
+              delete localRatings[bId];
+              delete localStatuses[bId];
+              delete localHistory[bId];
+              continue;
+            }
+            const rawLocalTs = localHistory[bId];
+            const localMs = rawLocalTs ? Date.parse(rawLocalTs) : NaN;
+            const isNewerThanLastSync =
+              Number.isFinite(localMs) &&
+              Number.isFinite(lastCurationSyncMs) &&
+              localMs > lastCurationSyncMs;
+
+            if (
+              !hasAuthoritativeCurationSync ||
+              pendingCurationUpsertBookIds.has(bId) ||
+              isNewerThanLastSync
+            ) {
+              const localTimestamp = rawLocalTs || new Date().toISOString();
               localHistory[bId] = localTimestamp;
               unSyncedCurations.push(toCurationUpsertRow(bId, localTimestamp));
+            } else {
+              delete localRatings[bId];
+              delete localStatuses[bId];
+              delete localHistory[bId];
             }
           }
 
@@ -816,16 +1026,23 @@ export function executeBookshelfCloudSync(
             const curationTable = supabase.from('user_book_curation');
             if (typeof curationTable?.upsert === 'function') {
               try {
-                const curationUpsertRes = await curationTable.upsert(unSyncedCurations, {
-                  onConflict: 'user_id,book_id',
-                });
-                if (curationUpsertRes?.error) {
-                  curationsUploadFailed = true;
+                for (let i = 0; i < unSyncedCurations.length; i += BOOKSHELF_WRITE_CHUNK_SIZE) {
+                  const chunk = unSyncedCurations.slice(i, i + BOOKSHELF_WRITE_CHUNK_SIZE);
+                  const curationUpsertRes = await curationTable.upsert(chunk, {
+                    onConflict: 'user_id,book_id',
+                  });
+                  if (curationUpsertRes?.error) {
+                    curationsUploadFailed = true;
+                    break;
+                  }
                 }
               } catch {
                 curationsUploadFailed = true;
               }
             }
+          }
+          if (!curationsUploadFailed) {
+            nextState.lastCurationSyncAt = new Date().toISOString();
           }
         }
 

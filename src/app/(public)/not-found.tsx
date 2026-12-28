@@ -1,4 +1,9 @@
 import React from 'react';
+
+/**
+ * @module src/app/(public)/not-found
+ * @scope Editorial `rounded-3xl` 404 Not Found boundary for `(public)` discovery hubs linking back to `/genres` and `/`.
+ */
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';

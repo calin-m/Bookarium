@@ -1,7 +1,7 @@
 /**
  * @module src/lib/annotation-cloud-sync
  * @scope Personal `user_annotations` cloud synchronization, outbox queueing/flushing, RFC 4122 UUID generation, and facade re-exports for `fellow-marginalia-sync`.
- * @invariant Enforce `MAX_ANNOTATION_TEXT_LENGTH` (`5000`) and `MAX_ANNOTATION_NOTE_LENGTH` (`2000`) bounds, generate valid v4 UUIDs even over non-HTTPS LAN contexts, select explicit slim `user_annotations` columns (no `select('*')`), project explicit allowlisted columns in `ANNOTATION_OUTBOX_DISPATCHERS.UPSERT_ANNOTATION`, prune flushed deletion `tombstones` once cloud deletes confirm, advance `lastAnnotationSyncAt` only after guest `user_annotations` uploads succeed or fail cleanly over to `outbox`, coalesce syncs via `annotationSyncController`/`annotationOutboxController`, and gate trailing `fetchAllFellowAnnotations` calls inside `executeAnnotationCloudSync` behind `skipFellowAnnotations` / `hasSyncedFellowshipForUser` / `hasReadableSymposiums`.
+ * @invariant Enforce `MAX_ANNOTATION_TEXT_LENGTH` (`5000`) and `MAX_ANNOTATION_NOTE_LENGTH` (`2000`) bounds, generate valid v4 UUIDs even over non-HTTPS LAN contexts, select explicit slim `user_annotations` columns (no `select('*')`), project explicit allowlisted columns in `ANNOTATION_OUTBOX_DISPATCHERS.UPSERT_ANNOTATION`, pre-fetch `user_annotations` before `flushOutbox` when timestamped `UPSERT_ANNOTATION` actions exist so stale offline edits never clobber newer remote rows, paginate with duck-typed secondary `.order('id', { ascending: true })` tie-breaking, prune flushed deletion `tombstones` once cloud deletes confirm, advance `lastAnnotationSyncAt` only after guest `user_annotations` uploads succeed or fail cleanly over to `outbox`, coalesce syncs via `annotationSyncController`/`annotationOutboxController`, and gate trailing `fetchAllFellowAnnotations` calls inside `executeAnnotationCloudSync` behind `skipFellowAnnotations` / `hasSyncedFellowshipForUser` / `hasReadableSymposiums`.
  * @rationale Isolating personal annotation outbox/sync mechanics and fellow marginalia orchestration keeps `useAnnotationStore.ts` concise while preserving all existing public imports and spy boundaries.
  * @adr ADR-019, ADR-055, ADR-068, ADR-080, ADR-087
  */
@@ -80,6 +80,7 @@ export interface AnnotationOutboxAction {
 export interface AnnotationSyncSlice {
   annotations: Annotation[];
   fellowAnnotations: FellowAnnotation[];
+  isFellowMarginaliaTruncated?: boolean;
   outbox: AnnotationOutboxAction[];
   tombstones: string[];
   lastAnnotationSyncAt: string | null;
@@ -326,19 +327,117 @@ export function executeAnnotationCloudSync(
           return;
         }
 
+        const selectUserAnnotations = () =>
+          fetchPaginatedUserRows<Record<string, unknown>>(() => {
+            const ordered = supabase
+              .from('user_annotations')
+              .select(
+                'id, user_id, book_id, chapter_index, chapter_page, selected_text, color, note, created_at, updated_at'
+              )
+              .eq('user_id', userId)
+              .order('created_at', { ascending: false });
+            const orderFn = (ordered as { order?: unknown }).order;
+            return typeof orderFn === 'function'
+              ? (
+                  ordered as {
+                    order: (col: string, opts: { ascending: boolean }) => unknown;
+                  }
+                ).order('id', { ascending: true })
+              : ordered;
+          });
+
+        const mapRemoteRow = (
+          row: Record<string, unknown>,
+          localMetaMap: Map<
+            string,
+            { bookTitle?: string; bookAuthor?: string; language?: string }
+          >
+        ): Annotation => {
+          const id = String(row.id);
+          const meta = localMetaMap.get(id);
+          return {
+            id,
+            userId: String(row.user_id),
+            bookId: Number(row.book_id),
+            bookTitle: meta?.bookTitle,
+            bookAuthor: meta?.bookAuthor,
+            language: meta?.language,
+            chapterIndex: Number(row.chapter_index),
+            chapterPage: Number(row.chapter_page),
+            selectedText: String(row.selected_text),
+            color: row.color as HighlightColor,
+            note: (row.note as string) || undefined,
+            createdAt: String(row.created_at),
+            updatedAt: String(row.updated_at),
+          };
+        };
+
+        // Pre-fetch user_annotations ONLY when outbox contains timestamped UPSERT_ANNOTATION actions
+        // so stale offline edits never clobber newer remote annotations during flushOutbox.
+        const preOutbox = get().outbox;
+        const hasTimestampedAnnotationUpsert = preOutbox.some(
+          (a) =>
+            a.type === 'UPSERT_ANNOTATION' &&
+            typeof a.payload.updated_at === 'string' &&
+            Number.isFinite(Date.parse(a.payload.updated_at))
+        );
+        let preFetchedAnnotationsRes: { data: Record<string, unknown>[] | null; error: unknown } | null = null;
+        if (hasTimestampedAnnotationUpsert) {
+          preFetchedAnnotationsRes = await selectUserAnnotations();
+          if (!preFetchedAnnotationsRes.error && Array.isArray(preFetchedAnnotationsRes.data)) {
+            const preLocalMetaMap = new Map<
+              string,
+              { bookTitle?: string; bookAuthor?: string; language?: string }
+            >();
+            for (const la of get().annotations) {
+              preLocalMetaMap.set(la.id, {
+                bookTitle: la.bookTitle,
+                bookAuthor: la.bookAuthor,
+                language: la.language,
+              });
+            }
+            const remoteById = new Map<string, Record<string, unknown>>();
+            for (const row of preFetchedAnnotationsRes.data) {
+              remoteById.set(String(row.id), row);
+            }
+            const droppedIds = new Set<string>();
+            const prunedOutbox = preOutbox.filter((action) => {
+              if (action.type !== 'UPSERT_ANNOTATION') return true;
+              const actionId = String(action.payload.id);
+              const remoteRow = remoteById.get(actionId);
+              if (!remoteRow) return true;
+              const remoteMs = Date.parse(String(remoteRow.updated_at || remoteRow.created_at || ''));
+              const localMs =
+                typeof action.payload.updated_at === 'string'
+                  ? Date.parse(action.payload.updated_at)
+                  : NaN;
+              if (Number.isFinite(remoteMs) && Number.isFinite(localMs) && localMs < remoteMs) {
+                droppedIds.add(actionId);
+                return false;
+              }
+              return true;
+            });
+            if (droppedIds.size > 0) {
+              const updatedLocal = get().annotations.map((la) => {
+                if (!droppedIds.has(la.id)) return la;
+                const remoteRow = remoteById.get(la.id);
+                return remoteRow ? mapRemoteRow(remoteRow, preLocalMetaMap) : la;
+              });
+              set({ outbox: prunedOutbox, annotations: updatedLocal });
+            }
+          }
+        }
+
+        const hadAnnotationMutationsToFlush = get().outbox.length > 0;
+
         // Flush any pending offline mutations first
         await get().flushOutbox(userId);
 
         // Fetch cloud annotations (bounded pagination past PostgREST 1,000-row cap)
-        const { data, error } = await fetchPaginatedUserRows<Record<string, unknown>>(() =>
-          supabase
-            .from('user_annotations')
-            .select(
-              'id, user_id, book_id, chapter_index, chapter_page, selected_text, color, note, created_at, updated_at'
-            )
-            .eq('user_id', userId)
-            .order('created_at', { ascending: false })
-        );
+        const { data, error } =
+          preFetchedAnnotationsRes && !preFetchedAnnotationsRes.error && !hadAnnotationMutationsToFlush
+            ? preFetchedAnnotationsRes
+            : await selectUserAnnotations();
         if (error) throw error;
 
         const pendingDeleteIds = new Set(
@@ -373,25 +472,7 @@ export function executeAnnotationCloudSync(
         }
 
         const remoteAnnotations: Annotation[] = (data || [])
-          .map((row: Record<string, unknown>) => {
-            const id = String(row.id);
-            const meta = localMetaMap.get(id);
-            return {
-              id,
-              userId: String(row.user_id),
-              bookId: Number(row.book_id),
-              bookTitle: meta?.bookTitle,
-              bookAuthor: meta?.bookAuthor,
-              language: meta?.language,
-              chapterIndex: Number(row.chapter_index),
-              chapterPage: Number(row.chapter_page),
-              selectedText: String(row.selected_text),
-              color: row.color as HighlightColor,
-              note: (row.note as string) || undefined,
-              createdAt: String(row.created_at),
-              updatedAt: String(row.updated_at),
-            };
-          })
+          .map((row: Record<string, unknown>) => mapRemoteRow(row, localMetaMap))
           .filter((r) => !currentTombstones.includes(r.id));
 
         // Merge: Preserve any local guest annotations or pending local edits that don't exist remotely and apply LWW when local is newer

@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/useMobileViewSwipe
+ * @scope Tactile touch gesture navigation hook enabling horizontal view swiping across primary views strictly on mobile and tactile tablets (`isSwipeEnabled = (isMobile || isTouchDevice) && !isAnyModalActive`; disabled on `> 1366px` non-tactile desktop PCs), with `isSwipeSuppressedTarget` permitting horizontal swipes over native `<select>` and unfocused `<input>`/`<textarea>` controls while protecting actively focused text inputs.
+ */
+
 import { useRef, useCallback, useState } from 'react';
 import type { ViewId } from '@/config/views.config';
 

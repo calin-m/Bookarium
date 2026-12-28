@@ -10,6 +10,7 @@
 
 import React, {
   useRef,
+  useState,
   useEffect,
   useLayoutEffect,
   useCallback,
@@ -44,6 +45,12 @@ import { useReaderPageCurlController } from '@/hooks/reader/useReaderPageCurlCon
 import { useSpeechSafeBandAutoscroll } from '@/hooks/reader/useSpeechSafeBandAutoscroll';
 import type { ReaderAdjacentPagePreview } from '@/hooks/reader/useReaderSession';
 import type { AnyAnnotation } from '@/lib/reader-annotator';
+import {
+  buildSourceToDomOffsetMap,
+  collectContentTextSegments,
+  findBestTextMatch,
+  measureCharRect,
+} from '@/lib/reader-bookmark-geometry';
 import { resolveAccessibleScrollBehavior } from '@/lib/scroll-utils';
 import type { BookContentFormat } from '@/types/book.types';
 import type { EpubNode } from '@/lib/epub/epub-reader';
@@ -99,6 +106,20 @@ export interface ReaderSurfaceProps {
   bookId?: number;
   contentFormat?: BookContentFormat;
   richPageNodes?: EpubNode[];
+  richCurrentDocPath?: string;
+  onNavigateFragment?: (targetId: string, targetDocPath?: string) => void;
+  pendingFragmentTarget?: {
+    chapterIndex: number;
+    page: number;
+    targetId: string;
+    nonce: number;
+  } | null;
+  searchScrollTarget?: {
+    chapterIndex: number;
+    page: number;
+    query: string;
+    nonce: number;
+  } | null;
   suppressChapterBanner?: boolean;
   bookSubjects?: string[];
   openingHook?: string;
@@ -164,6 +185,10 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   bookId,
   contentFormat,
   richPageNodes,
+  richCurrentDocPath,
+  onNavigateFragment,
+  pendingFragmentTarget = null,
+  searchScrollTarget = null,
   suppressChapterBanner = false,
   bookSubjects,
   openingHook,
@@ -206,7 +231,12 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       : pageTransition;
   const lastAutoScrolledTargetRef = useRef<string | null>(null);
   const lastAutoScrollPageContextRef = useRef<string | null>(null);
+  const lastScrollModeChapterRef = useRef<string | null>(null);
   const hasUserInteractedWithBookmarkRef = useRef(false);
+  const [imageLoadTick, setImageLoadTick] = useState(0);
+  const handleRichImageLoad = useCallback(() => {
+    setImageLoadTick((n) => n + 1);
+  }, []);
   const capturedScrollRef = useRef({ top: 0, height: 0 });
   const clearActiveFlipsRef = useRef<() => void>(() => {});
   const lastTouchSwipeAtRef = useRef<number>(0);
@@ -466,6 +496,48 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
           };
         }
       }
+    } else if (
+      readingMode === 'scroll' &&
+      mainRef.current &&
+      !targetAnnotationId &&
+      !isDraggingBookmark &&
+      searchScrollTarget?.chapterIndex !== activeChapterIndex &&
+      pendingFragmentTarget?.chapterIndex !== activeChapterIndex
+    ) {
+      const scrollChapterKey = `scroll-chapter:${activeChapterIndex}`;
+      if (lastScrollModeChapterRef.current !== scrollChapterKey) {
+        if (bookmarkRow > 0 && !hasUserInteractedWithBookmarkRef.current) {
+          let spanToCenter: { startRow: number; endRow: number } | undefined;
+          if (activeSpan) {
+            spanToCenter = {
+              startRow: activeSpan.startRow,
+              endRow: Math.max(activeSpan.startRow, activeSpan.endRow),
+            };
+          } else if (bookmarkText) {
+            spanToCenter = resolveTextRowSpan(bookmarkText, bookmarkRow) ?? undefined;
+            if (!spanToCenter && !attemptedBookmarkLayout) {
+              return;
+            }
+          }
+          if (centerViewportOnBookmark('instant', spanToCenter)) {
+            lastScrollModeChapterRef.current = scrollChapterKey;
+            capturedScrollRef.current = {
+              top: mainRef.current.scrollTop,
+              height: mainRef.current.clientHeight,
+            };
+          }
+        } else {
+          lastScrollModeChapterRef.current = scrollChapterKey;
+          mainRef.current.scrollTo({
+            top: 0,
+            behavior: 'instant',
+          });
+          capturedScrollRef.current = {
+            top: mainRef.current.scrollTop,
+            height: mainRef.current.clientHeight,
+          };
+        }
+      }
     }
   }, [
     currentPageText,
@@ -480,6 +552,138 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     bookmarkText,
     activeSpan,
     attemptedBookmarkLayout,
+    isDraggingBookmark,
+    resolveTextRowSpan,
+    centerViewportOnBookmark,
+    searchScrollTarget?.chapterIndex,
+    pendingFragmentTarget?.chapterIndex,
+  ]);
+
+  // Scroll to targeted in-book search match when selecting a result in continuous scroll mode
+  useEffect(() => {
+    if (
+      readingMode !== 'scroll' ||
+      isLoading ||
+      !searchScrollTarget ||
+      searchScrollTarget.chapterIndex !== activeChapterIndex ||
+      !mainRef.current ||
+      !contentBodyRef.current
+    ) {
+      return;
+    }
+
+    const queryText = searchScrollTarget.query.trim();
+    if (!queryText) return;
+
+    const timer = setTimeout(() => {
+      const mainEl = mainRef.current;
+      const bodyEl = contentBodyRef.current;
+      if (!mainEl || !bodyEl) return;
+
+      const totalPagesInChapter = Math.max(1, chapter?.pageCount || chapter?.pages?.length || 1);
+      const approxRatio = Math.min(
+        1,
+        Math.max(0, (Math.max(1, searchScrollTarget.page) - 1) / totalPagesInChapter)
+      );
+      const match = findBestTextMatch(
+        contentToDisplay.toLowerCase(),
+        queryText.toLowerCase(),
+        approxRatio
+      );
+      if (match) {
+        const segments = collectContentTextSegments(bodyEl);
+        if (segments.length > 0) {
+          const { sourceToDom, domTotalChars } = buildSourceToDomOffsetMap(
+            contentToDisplay,
+            segments
+          );
+          const domOffset = Math.min(
+            Math.max(0, sourceToDom[match.start] ?? 0),
+            Math.max(0, domTotalChars - 1)
+          );
+          const charRect = measureCharRect(segments, domOffset);
+          if (charRect && charRect.height > 0) {
+            const mainRect = mainEl.getBoundingClientRect();
+            const targetTop =
+              mainEl.scrollTop + (charRect.top - mainRect.top) - mainEl.clientHeight / 2;
+            mainEl.scrollTo({
+              top: Math.max(0, targetTop),
+              behavior: resolveAccessibleScrollBehavior('smooth'),
+            });
+            return;
+          }
+        }
+      }
+
+      if (mainEl.scrollHeight > mainEl.clientHeight) {
+        mainEl.scrollTo({
+          top: Math.max(0, Math.round(approxRatio * (mainEl.scrollHeight - mainEl.clientHeight))),
+          behavior: resolveAccessibleScrollBehavior('smooth'),
+        });
+      }
+    }, 60);
+
+    return () => clearTimeout(timer);
+  }, [
+    readingMode,
+    isLoading,
+    searchScrollTarget,
+    activeChapterIndex,
+    chapter?.pageCount,
+    chapter?.pages?.length,
+    contentToDisplay,
+  ]);
+
+  // Scroll to cross-page or cross-spine EPUB #fragment anchor once the destination chapter/page mounts
+  useEffect(() => {
+    if (
+      !isRichMode ||
+      isLoading ||
+      !pendingFragmentTarget ||
+      pendingFragmentTarget.chapterIndex !== activeChapterIndex ||
+      (readingMode === 'paginated' && pendingFragmentTarget.page !== (chapterPage ?? 1))
+    ) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      try {
+        const rawId = pendingFragmentTarget.targetId;
+        const normalizedId = rawId.startsWith('epub-') ? rawId : `epub-${rawId}`;
+        const escapedId =
+          typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+            ? CSS.escape(normalizedId)
+            : normalizedId.replace(/["\\\]\[]/g, '\\$&');
+        const targetEl = contentBodyRef.current?.querySelector<HTMLElement>(`#${escapedId}`);
+        if (targetEl) {
+          targetEl.scrollIntoView({
+            behavior: resolveAccessibleScrollBehavior('smooth'),
+            block: 'start',
+          });
+        }
+      } catch {
+        // Ignore malformed fragment identifiers cleanly
+      }
+    }, 60);
+
+    return () => clearTimeout(timer);
+  }, [isRichMode, isLoading, pendingFragmentTarget, activeChapterIndex, readingMode, chapterPage]);
+
+  // Re-sync bookmark centering when late-decoded EPUB/HTML-ZIP illustrations shift vertical layout
+  useEffect(() => {
+    if (imageLoadTick === 0 || !mainRef.current || bookmarkRow <= 0 || isDraggingBookmark) return;
+    if (hasUserInteractedWithBookmarkRef.current) return;
+    const spanToCenter = activeSpan
+      ? { startRow: activeSpan.startRow, endRow: Math.max(activeSpan.startRow, activeSpan.endRow) }
+      : bookmarkText
+        ? (resolveTextRowSpan(bookmarkText, bookmarkRow) ?? undefined)
+        : undefined;
+    centerViewportOnBookmark('instant', spanToCenter);
+  }, [
+    imageLoadTick,
+    bookmarkRow,
+    bookmarkText,
+    activeSpan,
     isDraggingBookmark,
     resolveTextRowSpan,
     centerViewportOnBookmark,
@@ -837,6 +1041,9 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                   theme={theme}
                   onSelectAnnotation={adjustingAnnotation ? undefined : onSelectAnnotation}
                   priorityAnnotationId={adjustingAnnotation?.id}
+                  onImageLoad={handleRichImageLoad}
+                  currentDocPath={richCurrentDocPath}
+                  onNavigateFragment={onNavigateFragment}
                 />
               ) : contentToDisplay ? (
                 <ReaderAnnotatedProse

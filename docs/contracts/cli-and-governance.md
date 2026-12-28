@@ -8,15 +8,15 @@
 
 #### [`scripts/approval-gate.js`](../../scripts/approval-gate.js) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Governance pre-commit gate validating `.agents/hooks.json` schema completeness (`preCommit`, `prePush`, `postBuild`), npm script bindings against `package.json`, and static `.husky/pre-commit` hook integrity.
+- **Intended Scope (`@scope`)**: Governance pre-commit & pre-push gate validating `.agents/hooks.json` schema completeness (`preCommit`, `prePush`, `postBuild`), npm script bindings against `package.json`, and static `.husky/pre-commit` + `.husky/pre-push` hook integrity.
 - **Behavioral Invariants (`@invariant`)**:
-  - Require non-empty `preCommit`, `prePush`, and `postBuild` arrays inside `.agents/hooks.json`, fail closed (`exit 1`) on any command outside `/^npm\s+(?:run\s+([a-z0-9:_-]+)|test)$/i` or any `npm run <script>` entry absent from `package.json`, and fail closed via `validatePreCommitHookContent` if `.husky/pre-commit` is missing or its stripped non-comment lines contain exit-code masking (`||`, `;`, background `&`, `exit 0`, `set +e`, `true`, negated `!`) or lack anchored unquoted gate invocations for both `approval-gate.js` and `verify-build.js` (`set -e` required when multi-line).
+  - Require non-empty `preCommit`, `prePush`, and `postBuild` arrays inside `.agents/hooks.json`, fail closed (`exit 1`) on any command outside `/^npm\s+(?:run\s+([a-z0-9:_-]+)|test)$/i` or any `npm run <script>` entry absent from `package.json`, and fail closed via `validatePreCommitHookContent` and `validatePrePushHookContent` if either hook file is missing, contains exit-code masking (`||`, `;`, background `&`, `exit 0`, `set +e`, `true`, negated `!`), omits `set -e` when multi-line, lacks anchored unquoted gate invocations (`approval-gate.js` + `verify-build.js` / `security:audit` on `pre-commit`; `approval-gate.js` + full `verify-build.js` without `--security-only`/`--fast` on `pre-push`).
 - **Design Rationale (`@rationale`)**:
-  - Prevents silent hook bypasses when npm scripts are renamed, `.agents/hooks.json` becomes malformed, or `.husky/pre-commit` loses pre-commit gate bindings.
+  - Prevents silent hook bypasses when npm scripts are renamed, `.agents/hooks.json` becomes malformed, or `.husky/pre-commit` / `.husky/pre-push` lose fail-closed gate bindings.
 - **Governing Decisions (`@adr`)**: [ADR-081](../decisions/adr-080-084.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`scripts/approval-gate.test.ts`](../../scripts/approval-gate.test.ts) (4 tests)
+- **Test Contract**: [`scripts/approval-gate.test.ts`](../../scripts/approval-gate.test.ts) (5 tests)
 
 #### [`scripts/cut-release.js`](../../scripts/cut-release.js) *(Tier-4 Protected)*
 
@@ -106,16 +106,16 @@
 
 #### [`scripts/ingest-translations.js`](../../scripts/ingest-translations.js) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Wikidata SPARQL (`P2034` / `P407`) FRBR work-clustering CLI populating idempotent cross-language edition links in `public.book_translations`.
+- **Intended Scope (`@scope`)**: Wikidata SPARQL (`P2034` / `P629` / `P407`) FRBR edition-to-work clustering CLI populating idempotent cross-language edition links in `public.book_translations`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce all anti-collision clustering defenses (`isOmnibusOrAnthology`, surname compatibility, significant keyword matching, singleton pruning), enforce bounded `WIKIDATA_SPARQL_TIMEOUT_MS` (`45s`) HTTP socket timeout cleanly triggering `Defense 3` snapshot fallback, validate `book_id` public-domain catalog presence (`copyright !== true` via `filterValidCatalogBookIds` — throwing fail-closed by default unless callers explicitly supply `{ throwOnError: false }` — and `WHERE b.copyright = false` in `generateAtomicSeedSql`, handling empty-catalog `validBookIds.size === 0` skips), and execute bounded-retry bisected upserts (`upsertTranslationBatchesWithRetry`) failing non-zero on persistent write errors.
-  - Support offline `--dry-run` / `--output=...` atomic SQL seed generation (`generateAtomicSeedSql`) cleanly even when Supabase env credentials are absent, validate CLI flags strictly, and append Markdown-escaped `H2` run telemetry (`appendTranslationsStepSummary`) to `$GITHUB_STEP_SUMMARY`.
+  - Enforce all anti-collision clustering defenses (`clusterAndValidateTranslations`: `isOmnibusOrAnthology`, author surname compatibility, catalog-authoritative `public.books.languages[0]`, `is_original` from `?workLangCode`, singleton pruning), bounded `WIKIDATA_SPARQL_TIMEOUT_MS` (`45s`) HTTP socket timeout with exponential retry/backoff (`3` attempts) cleanly triggering `Defense 3` snapshot fallback (suppressing destructive pruning in fallback mode), validate `book_id` public-domain catalog presence (`copyright !== true && content_format !== 'none'` via `fetchCatalogBooksForTranslationValidation` / `filterValidCatalogBookIds` — throwing fail-closed by default unless callers explicitly supply `{ throwOnError: false }` — and `WHERE b.copyright = false AND b.content_format <> 'none'` in `generateAtomicSeedSql`, handling empty-catalog `validBookIds.size === 0` skips), prune stale copyrighted/none-format rows (`<= 500`/run) on full live Wikidata syncs, and execute bounded-retry bisected upserts (`upsertTranslationBatchesWithRetry`) failing non-zero on persistent write errors.
+  - Support offline `--dry-run` / explicit `--output=...` atomic SQL seed generation (`generateAtomicSeedSql`, never dirtying tracked `supabase/seed_translations.sql` on bare live runs) cleanly even when Supabase env credentials are absent, validate CLI flags strictly, and append Markdown-escaped `H2` run telemetry (`appendTranslationsStepSummary`) to `$GITHUB_STEP_SUMMARY`.
 - **Design Rationale (`@rationale`)**:
   - Strict anthology rejection, socket-bounded Wikidata queries, fail-closed catalog FK pre-validation, bisected batch retries, and public-domain `copyright !== true` filtering eliminate stalled CI runners, silent upsert drops, spurious cross-author translation links, and copyrighted volume associations.
 - **Governing Decisions (`@adr`)**: [ADR-010](../decisions/adr-001-035.md), [ADR-038](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md), [ADR-085](../decisions/adr-085-092.md), [ADR-087](../decisions/adr-085-092.md), [ADR-089](../decisions/adr-085-092.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: DB Tables: `public.book_translations`, `public.books` · Env Vars: `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` · Helpers: `scripts/lib/cli-common.js`
-- **Test Contract**: [`scripts/ingest-translations.test.ts`](../../scripts/ingest-translations.test.ts) (20 tests)
+- **Test Contract**: [`scripts/ingest-translations.test.ts`](../../scripts/ingest-translations.test.ts) (22 tests)
 
 #### [`scripts/lib/architecture/diagrams.js`](../../scripts/lib/architecture/diagrams.js) *(Tier-4 Protected)*
 
@@ -151,7 +151,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`scripts/generate-architecture-matrix.js`](../../scripts/generate-architecture-matrix.js))
 - **Cross-Boundary Coupling**: Helpers: `scripts/lib/architecture/doc-syncers.js`, `scripts/lib/ast-parser.js`
-- **Test Contract**: [`scripts/lib/architecture/slice-builders.test.ts`](../../scripts/lib/architecture/slice-builders.test.ts) (2 tests)
+- **Test Contract**: [`scripts/lib/architecture/slice-builders.test.ts`](../../scripts/lib/architecture/slice-builders.test.ts) (3 tests)
 
 #### [`scripts/lib/ast-parser.js`](../../scripts/lib/ast-parser.js) *(Tier-4 Protected)*
 
@@ -182,7 +182,7 @@
 
 - **Intended Scope (`@scope`)**: Layer-1 behavioral contract extractor exporting `TIER_1_CONTRACTED_MODULES`, `TIER_2_CONTRACTED_MODULES`, `TIER_3_CONTRACTED_MODULES`, `TIER_4_CONTRACTED_MODULES`, `PROTECTED_CONTRACTED_MODULES`, `CONTRACT_LAYER_ORDER`, `parseJsDocContractTags`, and `extractBehavioralContractsCatalog` across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Preserve exact Tier-1..Tier-4 protected module lists (`268` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
+  - Preserve exact Tier-1..Tier-4 protected module lists (`269` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
 - **Design Rationale (`@rationale`)**:
   - Extracting JSDoc contract parsing and protection-tier registries isolates contract taxonomy rules cleanly behind the `ast-parser.js` facade.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md)
@@ -254,13 +254,13 @@
 
 - **Intended Scope (`@scope`)**: Gzipped catalog snapshot cache, SHA-256 sidecar verification, and Two-Tier quote-pool diff helpers extracted from `scripts/sync-gutenberg-catalog.js`: `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, `extractCacheableBookRecord`, `computeSha256Hex`, `parseSha256SidecarText`, `isSha256TimingSafeEqual`, `loadCatalogSnapshotCache`, `saveCatalogSnapshotCache`, `computeCatalogQuotePoolDiff`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Leaf module with zero sibling imports; verifies `.sha256` sidecars via `crypto.timingSafeEqual`, enforces `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES` decompression bounds, and preserves `PRIORITY_HERO_BOOK_ID_SET` priority ordering during quote-pool diff emission.
+  - Leaf module with zero sibling imports; verifies `.sha256` sidecars via `crypto.timingSafeEqual`, enforces `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES` (`256 MiB`) pre-write and decompression bounds, and preserves `PRIORITY_HERO_BOOK_ID_SET` priority ordering during quote-pool diff emission.
 - **Design Rationale (`@rationale`)**:
   - Keeps Lock #1 scalar literal declarations physically inside `scripts/sync-gutenberg-catalog.js` while isolating snapshot I/O and timing-safe digest logic for unit testing.
 - **Governing Decisions (`@adr`)**: [ADR-074](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-083](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md), [ADR-085](../decisions/adr-085-092.md), [ADR-087](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 2 runtime, 0 type-only ([`scripts/lib/catalog/format-reconciler.js`](../../scripts/lib/catalog/format-reconciler.js), [`scripts/sync-gutenberg-catalog.js`](../../scripts/sync-gutenberg-catalog.js))
 - **Cross-Boundary Coupling**: Helpers: `scripts/lib/cli-common.js`
-- **Test Contract**: [`scripts/lib/catalog/snapshot-cache.test.ts`](../../scripts/lib/catalog/snapshot-cache.test.ts) (3 tests)
+- **Test Contract**: [`scripts/lib/catalog/snapshot-cache.test.ts`](../../scripts/lib/catalog/snapshot-cache.test.ts) (4 tests)
 
 #### [`scripts/lib/catalog/taxonomy-aggregator.js`](../../scripts/lib/catalog/taxonomy-aggregator.js) *(Tier-4 Protected)*
 
@@ -362,13 +362,13 @@
 
 - **Intended Scope (`@scope`)**: Catalog snapshot/Supabase loading, delta queue planning, and PG rich-fallback eligibility helpers extracted from `scripts/sync-r2-assets.js`: `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, `readCatalogSnapshotFile`, `fetchCatalogFromSupabase`, `buildR2DeltaPlan`, `hasEligiblePgRichFallback`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Leaf module with zero sibling imports and zero `exec`/`execSync`; enforces `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES` (`128 MiB`), `copyright !== true` filtering, fail-closed unverified manual `--ids`, `PRIORITY_HERO_BOOK_ID_SET` + `download_count DESC` prioritization, and the 50,000-row withdrawn safety floor.
+  - Leaf module with zero sibling imports and zero `exec`/`execSync`; enforces `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES` (`256 MiB`), `copyright !== true` filtering, fail-closed unverified manual `--ids`, `PRIORITY_HERO_BOOK_ID_SET` + `download_count DESC` prioritization, and the 50,000-row withdrawn safety floor.
 - **Design Rationale (`@rationale`)**:
   - Keeps Lock #1 scalar literal declarations physically in `scripts/sync-r2-assets.js` while isolating pure delta-planning logic for deterministic testing.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-083](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md), [ADR-085](../decisions/adr-085-092.md), [ADR-089](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`scripts/sync-r2-assets.js`](../../scripts/sync-r2-assets.js))
 - **Cross-Boundary Coupling**: DB Tables: `public.books` · Helpers: `scripts/lib/cli-common.js`, `scripts/lib/r2-sigv4.js`
-- **Test Contract**: [`scripts/lib/r2-delta-planner.test.ts`](../../scripts/lib/r2-delta-planner.test.ts) (3 tests)
+- **Test Contract**: [`scripts/lib/r2-delta-planner.test.ts`](../../scripts/lib/r2-delta-planner.test.ts) (4 tests)
 
 #### [`scripts/lib/r2-sigv4.js`](../../scripts/lib/r2-sigv4.js) *(Tier-1 Protected)*
 
@@ -518,25 +518,25 @@
 
 - **Intended Scope (`@scope`)**: Pass 5 Gate 6 semantic documentation and architecture parity module exporting `countRepoTestSuites` and `validateSemanticDocsAndArchitectureParity`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce valid `npm run` commands, relative links, dead-path bans, GitHub template parity, V8 threshold/suite/index/jurisdiction count parity, bidirectional `docs/ARCHITECTURE.md`↔`docs/architecture/*.md` TOC & corpus parity, Mermaid diagram validity, workflow/cron/SHA-pin parity, and `ci.yml` generated-artifact circular parity with zero `exec`/`execSync` calls.
+  - Enforce valid `npm run` commands, relative links, dead-path bans, GitHub template parity, V8 threshold/suite/index/jurisdiction count parity, bidirectional `docs/ARCHITECTURE.md`↔`docs/architecture/*.md` TOC & corpus parity, Service Worker `CACHE_NAME`/version parity across architecture corpus, `README.md`, and `docs/INFRASTRUCTURE.md`, Mermaid diagram validity, workflow/cron/SHA-pin parity, and `ci.yml` generated-artifact circular parity + `.husky/pre-push` `verify-build.js` binding with zero `exec`/`execSync` calls.
 - **Design Rationale (`@rationale`)**:
   - Isolating the 908-line Gate 6 semantic parity suite keeps `verify-build.js` maintainable and allows direct fixture testing of `countRepoTestSuites` and doc parity rules.
 - **Governing Decisions (`@adr`)**: [ADR-073](../decisions/adr-066-079.md), [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`scripts/verify-build.js`](../../scripts/verify-build.js))
 - **Cross-Boundary Coupling**: Helpers: `scripts/lib/ast-parser.js`
-- **Test Contract**: [`scripts/lib/verify/pass5-docs-and-architecture.test.ts`](../../scripts/lib/verify/pass5-docs-and-architecture.test.ts) (3 tests)
+- **Test Contract**: [`scripts/lib/verify/pass5-docs-and-architecture.test.ts`](../../scripts/lib/verify/pass5-docs-and-architecture.test.ts) (4 tests)
 
 #### [`scripts/lib/verify/pass5-release-and-freshness.js`](../../scripts/lib/verify/pass5-release-and-freshness.js) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Pass 5 Gates 7–8 release, freshness, and circular parity module exporting `compareSemVer`, `validateWorkingTreeFreshness`, and `validateReleaseAndParityGates`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Query Git status strictly via `execFileSync('git', ['status', '--porcelain'], { shell: false })` (zero `exec`/`execSync`), enforce 6-file SemVer & badge parity, `[Unreleased]`-aware changelog parsing and validation, `>= 1` bullets/release (`<= 1,200` chars/bullet), full-changelog `latestAdrId` citations, circular `SECURITY.md` and dynamic legal/erasure disclosure parity, and `T3` `package.json` script documentation/`scriptMetaMap` parity.
+  - Query Git status strictly via `execFileSync('git', ['status', '--porcelain'], { shell: false })` (zero `exec`/`execSync`), enforce 6-file SemVer & badge parity, `[Unreleased]`-aware changelog parsing and validation, `>= 1` bullets/release (`<= 1,200` chars/bullet), full-changelog `latestAdrId` citations, circular `SECURITY.md` and dynamic legal/erasure disclosure parity, `T3` `package.json` script documentation/`scriptMetaMap` parity, and optional `advisoryOnly` Gate 7 mode for `--security-only` mid-development runs.
 - **Design Rationale (`@rationale`)**:
   - Separating release/freshness gates from graph/schema gates completes the modular Pass 5 decomposition while satisfying `bookarium-security` Lock #2.
 - **Governing Decisions (`@adr`)**: [ADR-073](../decisions/adr-066-079.md), [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md), [ADR-082](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`scripts/verify-build.js`](../../scripts/verify-build.js))
 - **Cross-Boundary Coupling**: Helpers: `scripts/eslint-rules/bookarium-security.js`, `scripts/generate-changelog.js`, `scripts/lib/ast-parser.js`, `scripts/lib/sast-validators.js`
-- **Test Contract**: [`scripts/lib/verify/pass5-release-and-freshness.test.ts`](../../scripts/lib/verify/pass5-release-and-freshness.test.ts) (3 tests)
+- **Test Contract**: [`scripts/lib/verify/pass5-release-and-freshness.test.ts`](../../scripts/lib/verify/pass5-release-and-freshness.test.ts) (4 tests)
 
 #### [`scripts/lib/verify/pass5-schema-and-graph.js`](../../scripts/lib/verify/pass5-schema-and-graph.js) *(Tier-4 Protected)*
 
@@ -560,7 +560,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-073](../decisions/adr-066-079.md), [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`scripts/verify-build.js`](../../scripts/verify-build.js))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`scripts/lib/verify/sql-security-validator.test.ts`](../../scripts/lib/verify/sql-security-validator.test.ts) (2 tests)
+- **Test Contract**: [`scripts/lib/verify/sql-security-validator.test.ts`](../../scripts/lib/verify/sql-security-validator.test.ts) (3 tests)
 
 #### [`scripts/open-browser.js`](../../scripts/open-browser.js)
 
@@ -597,7 +597,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-083](../decisions/adr-080-084.md), [ADR-085](../decisions/adr-085-092.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: Env Vars: `VERCEL_API_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID` · Helpers: `scripts/lib/cli-common.js`
-- **Test Contract**: [`scripts/purge-vercel-cache.test.ts`](../../scripts/purge-vercel-cache.test.ts) (6 tests)
+- **Test Contract**: [`scripts/purge-vercel-cache.test.ts`](../../scripts/purge-vercel-cache.test.ts) (7 tests)
 
 #### [`scripts/scan-r2-content.js`](../../scripts/scan-r2-content.js) *(Tier-4 Protected)*
 
@@ -652,9 +652,9 @@
 
 #### [`scripts/verify-build.js`](../../scripts/verify-build.js) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: 7-Gateway Closed-Loop Quality Engine orchestrator delegating Pass 0.5 secret/boundary scanning, SQL security, live loopback HTTP probes, and Pass 5 checks to `scripts/lib/verify/{pass05-secret-scanner,sql-security-validator,live-server-probe,pass5-schema-and-graph,pass5-docs-and-architecture,pass5-release-and-freshness}.js` across secret/boundary scans (`Pass 0.5`), 7-Pillar SAST & offline license SCA (`Pass 0.75`), TypeScript (`Pass 1`), MSW API/query tests (`Pass 2`), V8 coverage thresholds (`Pass 3`), DAG-ordered living docs sync (`Pass 4`), bidirectional ADR/schema/graph/contract/colocation parity (`Pass 5`), ESLint/Knip (`Pass 6`), and Next.js production build + loopback HTTP probes (`Pass 7`).
+- **Intended Scope (`@scope`)**: 7-Gateway Closed-Loop Quality Engine orchestrator delegating Pass 0.5 secret/boundary scanning, SQL security, live loopback HTTP probes, and Pass 5 checks to `scripts/lib/verify/{pass05-secret-scanner,sql-security-validator,live-server-probe,pass5-schema-and-graph,pass5-docs-and-architecture,pass5-release-and-freshness}.js` across secret/boundary scans (`Pass 0.5`), 7-Pillar SAST with single-pass `npm audit --json` & offline license SCA (`Pass 0.75`), TypeScript (`Pass 1`), V8 coverage thresholds (`Pass 3`), zero-spawn MSW API/query verification from `coverage/test-results.json` (`Pass 2`), DAG-ordered living docs sync (`Pass 4`), bidirectional ADR/schema/graph/contract/colocation parity (`Pass 5`), ESLint/Knip (`Pass 6`), and Next.js production build + loopback HTTP probes (`Pass 7`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce zero live secrets, zero `ast-parse-error` bypasses across `.ts/.tsx/.js/.jsx/.mjs/.cjs/.mts/.cts` and `.husky/` hooks, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, active/archive Hub ↔ corpus parity (`loadDecisionsCorpus`, `## ✅ Active ADR Index`, `## 📦 Archived ADR Index`), active-only `@adr` enforcement (banning `archivedAdrSet` and `retiredAdrSet`), duplicate `Partially Superseded` boilerplate guard (`> 3` identical), grandfathered `ADR-093+` hygiene bounds (`> 12 KB` warn / `> 25 KB` cap, `<= 3,000` chars/line, `< 3` inline `vX.Y.Z` tags), circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), CSP/R2 AST hardening (`validateCspBuilderAst`, `validateR2ClientSecurityAst`), comment-stripped SQL parser/RLS/function parity (`validateSqlSchemaSecurity`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), blocking full-tree `high`/`critical` CVE audits (`npm audit --audit-level=high`), `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, `package.json` script documentation parity (`README.md` / `docs/PIPELINE_GUIDE.md` / `DEVELOPMENT.md` + `scriptMetaMap`), diff-scoped Gate 7 `scripts/lib/` export-vs-`@scope` advisories, stale 40-char Action SHA bans across editable guides, `.github/workflows/ci.yml` canonical generated-artifact circular parity (`.husky/pre-commit`, `livingDocs`, `README.md`, `.agents/AGENTS.md`, `docs/PIPELINE_GUIDE.md`, `.github/pull_request_template.md`), relative Markdown link validity, dynamic recursive `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, `src/proxy.test.ts` co-location, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
+  - Enforce zero live secrets, zero `ast-parse-error` bypasses across `.ts/.tsx/.js/.jsx/.mjs/.cjs/.mts/.cts` and `.husky/` hooks, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, active/archive Hub ↔ corpus parity (`loadDecisionsCorpus`, `## ✅ Active ADR Index`, `## 📦 Archived ADR Index`), active-only `@adr` enforcement (banning `archivedAdrSet` and `retiredAdrSet`), duplicate `Partially Superseded` boilerplate guard (`> 3` identical), grandfathered `ADR-093+` hygiene bounds (`> 12 KB` warn / `> 25 KB` cap, `<= 3,000` chars/line, `< 3` inline `vX.Y.Z` tags), circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), CSP/R2 AST hardening (`validateCspBuilderAst`, `validateR2ClientSecurityAst`), comment-stripped SQL parser/RLS/function parity (`validateSqlSchemaSecurity`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), single-pass blocking full-tree `high`/`critical` CVE audits (`npm audit --json`), `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, `package.json` script documentation parity (`README.md` / `docs/PIPELINE_GUIDE.md` / `DEVELOPMENT.md` + `scriptMetaMap`), diff-scoped Gate 7 `scripts/lib/` export-vs-`@scope` advisories (advisory-only changelog drift under `--security-only`), stale 40-char Action SHA bans across editable guides, `.github/workflows/ci.yml` canonical generated-artifact circular parity (`.husky/pre-push`, `livingDocs`, `README.md`, `.agents/AGENTS.md`, `docs/PIPELINE_GUIDE.md`, `.github/pull_request_template.md`), relative Markdown link validity, dynamic recursive `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, `src/proxy.test.ts` co-location, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
 - **Design Rationale (`@rationale`)**:
   - Providing a single fail-closed CLI orchestrator shared by pre-commit hooks, local verification, and GitHub Actions CI eliminates blind spots between static security rules, database schemas, build outputs, and living documentation.
 - **Governing Decisions (`@adr`)**: [ADR-073](../decisions/adr-066-079.md), [ADR-079](../decisions/adr-066-079.md), [ADR-081](../decisions/adr-080-084.md)

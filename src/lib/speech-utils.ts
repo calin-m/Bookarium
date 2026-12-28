@@ -1,8 +1,8 @@
 /**
  * @module src/lib/speech-utils
- * @scope Pure Web Speech API voice ranking (`getVoiceQualityScore`, `sortVoicesByQuality`, `resolveBestVoice`), sentence-span segmentation (`segmentTextIntoSentenceSpans`), and bookmark/scroll-aware Read Aloud start resolution (`resolveSpeechStartSentenceIndex`).
- * @invariant Never mutate the caller's `voices` array; prioritize voices passing language compatibility before engine quality tiers and honor `preferredVoiceURI` across compatible/sorted pools.
- * @invariant Segment raw prose into trimmed non-empty `SpeechSentenceSpan` records preserving canonical text + raw `{ start, end }` bounds, and resolve start indices deterministically in strict priority order (active silk bookmark -> scroll viewport offset -> page start `0`).
+ * @scope Pure Web Speech API voice ranking (`getVoiceQualityScore`, `sortVoicesByQuality`, `resolveBestVoice`, `selectBestLocalFallbackVoice`), clause-safe sentence-span segmentation (`MAX_SPEECH_UTTERANCE_CHARS`, `segmentTextIntoSentenceSpans`), and bookmark/scroll-aware Read Aloud start resolution (`resolveSpeechStartSentenceIndex`).
+ * @invariant Never mutate the caller's `voices` array; prioritize voices passing language compatibility before engine quality tiers, demote `localService === false` cloud voices whenever offline, and honor `preferredVoiceURI` across compatible/sorted pools.
+ * @invariant Segment raw prose into trimmed non-empty `SpeechSentenceSpan` records preserving canonical text + raw `{ start, end }` bounds, sub-splitting utterances exceeding `MAX_SPEECH_UTTERANCE_CHARS` (`240`) along natural clause boundaries to avoid Chromium's ~15s silent cutoff, and resolve start indices deterministically in strict priority order (active silk bookmark -> scroll viewport offset -> page start `0`).
  * @rationale Deterministic voice scoring, raw offset preservation, and pure start-index resolution prevent robotic default narrators and keep Read Aloud anchored to bookmarks or visible lines without DOM coupling.
  * @adr ADR-018
  */
@@ -82,17 +82,29 @@ export function cleanVoiceName(name: string): string {
   return name.replace(/(Microsoft|Google|Apple)\s*/gi, '').trim();
 }
 
+export const MAX_SPEECH_UTTERANCE_CHARS = 240;
+
+export interface VoiceRankingOptions {
+  isOffline?: boolean;
+}
+
+function isRuntimeOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
 /**
- * Scores a voice based on quality indicators (Neural/Natural/Enhanced)
- * and language compatibility.
+ * Scores a voice based on quality indicators (Neural/Natural/Enhanced),
+ * offline `localService` availability, and language compatibility.
  */
 export function getVoiceQualityScore(
   voice: SpeechSynthesisVoice | null | undefined,
-  targetLang: string = 'en'
+  targetLang: string = 'en',
+  options?: VoiceRankingOptions
 ): number {
   if (!voice) return 0;
   let score = 0;
   const combined = `${voice.name || ''} ${voice.voiceURI || ''}`.toLowerCase();
+  const isOffline = options?.isOffline ?? isRuntimeOffline();
 
   // Language match priority
   if (isVoiceLanguageCompatible(voice, targetLang)) {
@@ -108,6 +120,12 @@ export function getVoiceQualityScore(
   if (combined.includes('siri')) score += 25;
   if (combined.includes('google') || voice.localService === false) score += 20;
 
+  // Prefer on-device voices and demote cloud-only voices when offline
+  if (isOffline) {
+    if (voice.localService === false) score -= 200;
+    else if (voice.localService === true) score += 40;
+  }
+
   // Demote legacy mechanical voices
   if (combined.includes('espeak') || combined.includes('desktop')) score -= 15;
 
@@ -119,11 +137,12 @@ export function getVoiceQualityScore(
  */
 export function sortVoicesByQuality(
   voices: SpeechSynthesisVoice[],
-  targetLang: string = 'en'
+  targetLang: string = 'en',
+  options?: VoiceRankingOptions
 ): SpeechSynthesisVoice[] {
   if (!voices || !Array.isArray(voices)) return [];
   return [...voices].sort(
-    (a, b) => getVoiceQualityScore(b, targetLang) - getVoiceQualityScore(a, targetLang)
+    (a, b) => getVoiceQualityScore(b, targetLang, options) - getVoiceQualityScore(a, targetLang, options)
   );
 }
 
@@ -134,11 +153,13 @@ export function sortVoicesByQuality(
 export function resolveBestVoice(
   voices: SpeechSynthesisVoice[],
   preferredVoiceURI?: string | null,
-  targetLang: string = 'en'
+  targetLang: string = 'en',
+  options?: VoiceRankingOptions
 ): SpeechSynthesisVoice | null {
   if (!voices || voices.length === 0) return null;
 
-  const sorted = sortVoicesByQuality(voices, targetLang);
+  const isOffline = options?.isOffline ?? isRuntimeOffline();
+  const sorted = sortVoicesByQuality(voices, targetLang, { isOffline });
   const compatible = sorted.filter((v) => isVoiceLanguageCompatible(v, targetLang));
   const pool = compatible.length > 0 ? compatible : sorted;
 
@@ -146,19 +167,130 @@ export function resolveBestVoice(
     const matched =
       pool.find((v) => v.voiceURI === preferredVoiceURI || v.name === preferredVoiceURI) ||
       sorted.find((v) => v.voiceURI === preferredVoiceURI || v.name === preferredVoiceURI);
-    if (matched) return matched;
+    if (matched && (!isOffline || matched.localService !== false || pool.every((v) => v.localService === false))) {
+      return matched;
+    }
   }
 
   return pool[0] || null;
 }
 
+/**
+ * Selects the highest-ranked on-device (`localService === true`) fallback voice
+ * for retrying after a `'network'` or `'synthesis-failed'` utterance error.
+ */
+export function selectBestLocalFallbackVoice(
+  voices: SpeechSynthesisVoice[],
+  bookLanguage: string = 'en',
+  excludedVoiceURI?: string | null
+): SpeechSynthesisVoice | null {
+  if (!voices || voices.length === 0) return null;
+  const localVoices = voices.filter(
+    (v) =>
+      v.localService === true &&
+      (!excludedVoiceURI || (v.voiceURI !== excludedVoiceURI && v.name !== excludedVoiceURI))
+  );
+  if (localVoices.length === 0) return null;
+  return resolveBestVoice(localVoices, null, bookLanguage, { isOffline: true });
+}
+
 const SENTENCE_SPAN_REGEX = /[^.!?\n]+(?:[.!?]+["'”’»)]?|\n+|$)/g;
+
+function pushNormalizedSpan(
+  target: SpeechSentenceSpan[],
+  rawText: string,
+  sliceStart: number,
+  sliceEnd: number
+): void {
+  const rawSlice = rawText.slice(sliceStart, sliceEnd);
+  const normalized = rawSlice.replace(/\s+/g, ' ').trim();
+  if (!normalized || /^[\s\-_=*#~]+$/.test(normalized)) return;
+
+  const leadingWs = rawSlice.length - rawSlice.trimStart().length;
+  const trailingWs = rawSlice.length - rawSlice.trimEnd().length;
+  const start = sliceStart + leadingWs;
+  const end = Math.max(start + 1, sliceEnd - trailingWs);
+  target.push({ text: normalized, start, end });
+}
+
+function findLongClauseSplitEnd(
+  rawText: string,
+  cursor: number,
+  end: number,
+  maxChars: number
+): number {
+  const maxEnd = Math.min(end, cursor + maxChars);
+  const minSplitOffset = cursor + Math.floor(maxChars * 0.4);
+  const windowSlice = rawText.slice(cursor, maxEnd);
+
+  // 1. Prefer strong clause punctuation (; : — – --)
+  let bestLocalEnd = -1;
+  const strongRegex = /(?:[;:—–]|--)\s+/g;
+  let m: RegExpExecArray | null = strongRegex.exec(windowSlice);
+  while (m !== null) {
+    const candidateEnd = cursor + m.index + m[0].length;
+    if (candidateEnd >= minSplitOffset) bestLocalEnd = candidateEnd;
+    m = strongRegex.exec(windowSlice);
+  }
+  if (bestLocalEnd !== -1) return bestLocalEnd;
+
+  // 2. Fall back to comma boundary
+  const commaRegex = /,\s+/g;
+  m = commaRegex.exec(windowSlice);
+  while (m !== null) {
+    const candidateEnd = cursor + m.index + m[0].length;
+    if (candidateEnd >= minSplitOffset) bestLocalEnd = candidateEnd;
+    m = commaRegex.exec(windowSlice);
+  }
+  if (bestLocalEnd !== -1) return bestLocalEnd;
+
+  // 3. Fall back to word boundary whitespace
+  const lastSpace = windowSlice.search(/\s+[^\s]*$/);
+  if (lastSpace > 0 && cursor + lastSpace >= cursor + 24) {
+    return cursor + lastSpace + 1;
+  }
+
+  // 4. Hard cut for unbroken mega-tokens
+  return maxEnd;
+}
+
+function subSplitOversizedSpan(
+  target: SpeechSentenceSpan[],
+  rawText: string,
+  start: number,
+  end: number,
+  maxChars: number = MAX_SPEECH_UTTERANCE_CHARS
+): void {
+  let cursor = start;
+  while (cursor < end) {
+    const remainingSlice = rawText.slice(cursor, end);
+    const remainingNormalized = remainingSlice.replace(/\s+/g, ' ').trim();
+    if (!remainingNormalized) break;
+    if (remainingNormalized.length <= maxChars) {
+      pushNormalizedSpan(target, rawText, cursor, end);
+      break;
+    }
+
+    const splitEnd = findLongClauseSplitEnd(rawText, cursor, end, maxChars);
+    if (splitEnd <= cursor) {
+      pushNormalizedSpan(target, rawText, cursor, Math.min(end, cursor + maxChars));
+      cursor = Math.min(end, cursor + maxChars);
+      continue;
+    }
+    pushNormalizedSpan(target, rawText, cursor, splitEnd);
+    cursor = splitEnd;
+  }
+}
 
 /**
  * Splits `rawText` into normalized spoken sentence strings paired with exact trimmed
- * `[start, end)` character bounds inside `rawText` (skipping blank and divider lines).
+ * `[start, end)` character bounds inside `rawText` (skipping blank and divider lines,
+ * and sub-splitting clauses exceeding `MAX_SPEECH_UTTERANCE_CHARS` to avoid Chromium ~15s cutoffs).
  */
-export function segmentTextIntoSentenceSpans(rawText: string): SpeechSentenceSpan[] {
+export function segmentTextIntoSentenceSpans(
+  rawText: string,
+  maxUtteranceChars: number = MAX_SPEECH_UTTERANCE_CHARS
+): SpeechSentenceSpan[] {
   if (!rawText || typeof rawText !== 'string') return [];
 
   const spans: SpeechSentenceSpan[] = [];
@@ -179,7 +311,11 @@ export function segmentTextIntoSentenceSpans(rawText: string): SpeechSentenceSpa
       const trailingWs = rawSlice.length - rawSlice.trimEnd().length;
       const start = match.index + leadingWs;
       const end = Math.max(start + 1, match.index + rawSlice.length - trailingWs);
-      spans.push({ text: normalized, start, end });
+      if (normalized.length > maxUtteranceChars) {
+        subSplitOversizedSpan(spans, rawText, start, end, maxUtteranceChars);
+      } else {
+        spans.push({ text: normalized, start, end });
+      }
     }
 
     match = regex.exec(rawText);

@@ -1,8 +1,8 @@
 /**
  * @module src/lib/fellowship-cloud-sync
  * @scope Privacy-safe scholar identity resolution, `public.get_fellow_profiles()` hydration, coalesced `reader_circles` / `symposium_sessions` synchronization (`executeFetchFellowshipData`, `fellowshipSyncController` via `createUserSyncController`), debounced symposium progress uploads (`executeSyncSymposiumProgress`, `SYMPOSIUM_PROGRESS_DEBOUNCE_MS`), and write-only pre-sign-out flushing (`executeFlushPendingSymposiumProgress`).
- * @invariant Treat blank, `'scholar'`, and `'fellow_scholar'` strings as replaceable placeholders (`isPlaceholderUsername`), cache resolved non-placeholder fellow profile identities in a bounded 15-minute `BoundedLruCache` (`FELLOW_PROFILE_CACHE_TTL_MS`, `clearFellowProfileCache`), select explicit slim `reader_circles` and `symposium_sessions` column lists (no `select('*')`), hydrate lean `reader_circles`/`symposium_sessions` DB rows via `get_fellow_profiles(target_user_ids)` and `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow`, gate fellow marginalia queries via `hasReadableSymposiums` (`status IN ('active', 'completed')`), and validate all participant UUIDs via `isSafePostgrestFilterId()` before `.or()` filter assembly.
- * @invariant Guard `executeFetchFellowshipData` and `executeFlushPendingSymposiumProgress` behind `verifyActiveCloudSession` and `fellowshipSyncController` (`invalidateFellowshipAndAnnotationCooldowns`), reset timers cleanly on store resets (`clearSymposiumDebounceTimer`, `clearAllSymposiumDebounceTimers`, `resetFellowshipSyncState`, `isFellowshipSyncedForUser`), and debounce mid-book online `executeSyncSymposiumProgress` writes via `SYMPOSIUM_PROGRESS_DEBOUNCE_MS` while flushing `>= 100%` completions, offline entries, and pending updates cleanly inside `executeFlushPendingSymposiumProgress` (re-queueing when offline or transiently failing while aborting without re-populating `pendingSymposiumProgress` if `verifyActiveCloudSession` triggers sign-out teardown / account switch).
+ * @invariant Treat blank, `'scholar'`, and `'fellow_scholar'` strings as replaceable placeholders (`isPlaceholderUsername`), cache resolved non-placeholder fellow profile identities in a bounded 15-minute `BoundedLruCache` (`FELLOW_PROFILE_CACHE_TTL_MS`, `clearFellowProfileCache`), chunk `get_fellow_profiles(target_user_ids)` RPC lookups into `FELLOW_PROFILE_RPC_BATCH_SIZE` (`200`) batches matching SQL's slice cap, paginate `reader_circles` and `symposium_sessions` pulls via `fetchPaginatedUserRows` (`FELLOWSHIP_SYNC_MAX_ROWS = 5000`) with duck-typed secondary `.order('id', { ascending: true })` tie-breaking, select explicit slim column lists (no `select('*')`), hydrate lean DB rows via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow`, gate fellow marginalia queries via `hasReadableSymposiums` (`status IN ('active', 'completed')`), and validate all participant UUIDs via `isSafePostgrestFilterId()` before `.or()` filter assembly.
+ * @invariant Guard `executeFetchFellowshipData` and `executeFlushPendingSymposiumProgress` behind `verifyActiveCloudSession` and `fellowshipSyncController` (`invalidateFellowshipAndAnnotationCooldowns`), reset timers cleanly on store resets (`clearSymposiumDebounceTimer`, `clearAllSymposiumDebounceTimers`, `resetFellowshipSyncState`, `isFellowshipSyncedForUser`), and debounce mid-book online `executeSyncSymposiumProgress` writes via `SYMPOSIUM_PROGRESS_DEBOUNCE_MS` while flushing `>= 100%` completions, offline entries, and pending updates cleanly inside `executeFlushPendingSymposiumProgress` (re-queueing when offline or transiently failing, aborting without re-populating `pendingSymposiumProgress` if `verifyActiveCloudSession` triggers sign-out teardown / account switch, and duck-typing `.select(...).maybeSingle()` on `symposium_sessions` updates to merge server-promoted `'completed'` status and fresh companion progress immediately).
  * @rationale Keeping `public.profiles` as the single source of truth alongside coalesced RPC hydration and PostgREST filter validation eliminates profile cascade triggers while protecting companion progress across debounced page turns and voluntary sign-out.
  * @adr ADR-033, ADR-055, ADR-068, ADR-080, ADR-086, ADR-087
  */
@@ -13,7 +13,7 @@ import {
   useAuthStore,
   hasVerifiedCloudSyncSession,
 } from '@/stores/useAuthStore';
-import { createUserSyncController } from '@/lib/sync-primitives';
+import { createUserSyncController, fetchPaginatedUserRows } from '@/lib/sync-primitives';
 import { BoundedLruCache } from '@/lib/bounded-lru';
 import type {
   Profile,
@@ -24,6 +24,8 @@ import type {
 } from '@/types/database.types';
 
 export const SYMPOSIUM_PROGRESS_DEBOUNCE_MS = 5_000;
+export const FELLOW_PROFILE_RPC_BATCH_SIZE = 200;
+export const FELLOWSHIP_SYNC_MAX_ROWS = 5000;
 const SAFE_POSTGREST_FILTER_ID_REGEX = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
@@ -427,11 +429,20 @@ export async function fetchScholarProfilesMap(
 
   try {
     if (typeof supabase.rpc === 'function') {
-      const rpcRes = await supabase.rpc('get_fellow_profiles', {
-        target_user_ids: missingIds,
-      });
-      if (!rpcRes?.error && Array.isArray(rpcRes?.data)) {
-        recordRows(rpcRes.data);
+      let rpcSucceeded = true;
+      for (let i = 0; i < missingIds.length; i += FELLOW_PROFILE_RPC_BATCH_SIZE) {
+        const chunk = missingIds.slice(i, i + FELLOW_PROFILE_RPC_BATCH_SIZE);
+        const rpcRes = await supabase.rpc('get_fellow_profiles', {
+          target_user_ids: chunk,
+        });
+        if (!rpcRes?.error && Array.isArray(rpcRes?.data)) {
+          recordRows(rpcRes.data);
+        } else {
+          rpcSucceeded = false;
+          break;
+        }
+      }
+      if (rpcSucceeded) {
         return profileMap;
       }
     }
@@ -440,11 +451,14 @@ export async function fetchScholarProfilesMap(
   }
 
   try {
-    const { data: profilesData } = await supabase
-      .from('profiles')
-      .select('id, username, display_name, is_public')
-      .in('id', missingIds);
-    recordRows(profilesData);
+    for (let i = 0; i < missingIds.length; i += FELLOW_PROFILE_RPC_BATCH_SIZE) {
+      const chunk = missingIds.slice(i, i + FELLOW_PROFILE_RPC_BATCH_SIZE);
+      const { data: profilesData } = await supabase
+        .from('profiles')
+        .select('id, username, display_name, is_public')
+        .in('id', chunk);
+      recordRows(profilesData);
+    }
   } catch {
     // Non-blocking fallback when profiles query is unavailable or offline
   }
@@ -550,23 +564,49 @@ export function executeFetchFellowshipData(
           set({ isLoading: false, error: 'Invalid user identifier.' });
           return;
         }
+        const withSecondaryIdOrder = (query: unknown) => {
+          const orderFn = (query as { order?: unknown })?.order;
+          return typeof orderFn === 'function'
+            ? (
+                query as {
+                  order: (col: string, opts: { ascending: boolean }) => unknown;
+                }
+              ).order('id', { ascending: true })
+            : query;
+        };
         const [circlesRes, symposiumsRes] = await Promise.all([
-          supabase
-            .from('reader_circles')
-            .select(READER_CIRCLE_SELECT_COLUMNS)
-            .or(`requester_id.eq.${userId},recipient_id.eq.${userId}`)
-            .order('created_at', { ascending: false }),
-          supabase
-            .from('symposium_sessions')
-            .select(SYMPOSIUM_SESSION_SELECT_COLUMNS)
-            .or(`host_id.eq.${userId},fellow_id.eq.${userId}`)
-            .order('updated_at', { ascending: false }),
+          fetchPaginatedUserRows<LegacyOrLeanReaderCircleRow>(
+            () =>
+              withSecondaryIdOrder(
+                supabase
+                  .from('reader_circles')
+                  .select(READER_CIRCLE_SELECT_COLUMNS)
+                  .or(`requester_id.eq.${userId},recipient_id.eq.${userId}`)
+                  .order('created_at', { ascending: false })
+              ),
+            { pageSize: 1000, maxRows: FELLOWSHIP_SYNC_MAX_ROWS }
+          ),
+          fetchPaginatedUserRows<LegacyOrLeanSymposiumSessionRow>(
+            () =>
+              withSecondaryIdOrder(
+                supabase
+                  .from('symposium_sessions')
+                  .select(SYMPOSIUM_SESSION_SELECT_COLUMNS)
+                  .or(`host_id.eq.${userId},fellow_id.eq.${userId}`)
+                  .order('updated_at', { ascending: false })
+              ),
+            { pageSize: 1000, maxRows: FELLOWSHIP_SYNC_MAX_ROWS }
+          ),
         ]);
 
         const rawCircles: LegacyOrLeanReaderCircleRow[] =
-          !circlesRes.error && circlesRes.data ? circlesRes.data : get().circles;
+          !circlesRes.error && !circlesRes.nonArrayFirstPage
+            ? circlesRes.data
+            : get().circles;
         const rawSymposiums: LegacyOrLeanSymposiumSessionRow[] =
-          !symposiumsRes.error && symposiumsRes.data ? symposiumsRes.data : get().symposiums;
+          !symposiumsRes.error && !symposiumsRes.nonArrayFirstPage
+            ? symposiumsRes.data
+            : get().symposiums;
 
         // Build offline-safe fallback identities from previously hydrated rows + current user auth state
         const fallbackIdentities = new Map<string, ScholarProfileIdentity>();
@@ -784,11 +824,88 @@ export async function executeFlushPendingSymposiumProgress(
     }
 
     try {
-      const { error: updateErr } = await supabase
+      const baseUpdateQuery = supabase
         .from('symposium_sessions')
         .update(buildSymposiumProgressPatch(entry))
-        .eq('id', entry.sessionId);
+        .eq('id', entry.sessionId) as unknown as {
+        select?: (columns: string) => {
+          maybeSingle?: () => Promise<{ data?: unknown; error?: unknown }>;
+        };
+      } & PromiseLike<{ data?: unknown; error?: unknown }>;
+
+      let updateRes: { data?: unknown; error?: unknown } | undefined;
+      if (typeof baseUpdateQuery.select === 'function') {
+        const selected = baseUpdateQuery.select(
+          'status, host_chapter, host_progress, fellow_chapter, fellow_progress, updated_at'
+        );
+        if (selected && typeof selected.maybeSingle === 'function') {
+          updateRes = await selected.maybeSingle();
+        } else {
+          updateRes = await (selected as unknown as PromiseLike<{
+            data?: unknown;
+            error?: unknown;
+          }>);
+        }
+      } else {
+        updateRes = await baseUpdateQuery;
+      }
+
+      const updateErr = updateRes?.error;
       if (updateErr) throw updateErr;
+
+      const returnedRow =
+        updateRes?.data && typeof updateRes.data === 'object' && !Array.isArray(updateRes.data)
+          ? (updateRes.data as Partial<
+              Pick<
+                SymposiumSessionDbRow,
+                | 'status'
+                | 'host_chapter'
+                | 'host_progress'
+                | 'fellow_chapter'
+                | 'fellow_progress'
+                | 'updated_at'
+              >
+            >)
+          : null;
+
+      if (returnedRow) {
+        set((s) => ({
+          symposiums: s.symposiums.map((sym) => {
+            if (sym.id !== entry.sessionId) return sym;
+            const nextStatus =
+              returnedRow.status === 'pending' ||
+              returnedRow.status === 'active' ||
+              returnedRow.status === 'completed'
+                ? returnedRow.status
+                : sym.status;
+            return {
+              ...sym,
+              status: nextStatus,
+              host_chapter:
+                typeof returnedRow.host_chapter === 'number'
+                  ? returnedRow.host_chapter
+                  : sym.host_chapter,
+              host_progress:
+                typeof returnedRow.host_progress === 'number'
+                  ? returnedRow.host_progress
+                  : sym.host_progress,
+              fellow_chapter:
+                typeof returnedRow.fellow_chapter === 'number'
+                  ? returnedRow.fellow_chapter
+                  : sym.fellow_chapter,
+              fellow_progress:
+                typeof returnedRow.fellow_progress === 'number'
+                  ? returnedRow.fellow_progress
+                  : sym.fellow_progress,
+              updated_at:
+                typeof returnedRow.updated_at === 'string'
+                  ? returnedRow.updated_at
+                  : sym.updated_at,
+            };
+          }),
+        }));
+      }
+
       if (get().pendingSymposiumProgress[entry.sessionId]) {
         set((s) => {
           const nextPending = { ...s.pendingSymposiumProgress };

@@ -3,7 +3,7 @@
 /**
  * @module src/components/ui/CursorTooltip
  * @scope Cursor-tracking portal tooltip (`CursorTooltip`), cross-component `BOOK_LINK_COPIED_EVENT` clipboard feedback (`copyBookLinkToClipboard`, `handleCopyBookLinkClick`, `CopyBookLinkIndicator`, `CopyBookLinkBlock`, `CopyBookLinkButton`), and global `[title]`/`[data-tooltip]` delegate (`GlobalTitleTooltip`).
- * @invariant Skip hover delegation on coarse non-hover devices (`(hover: none)`), honor `[data-cursor-tooltip-zone="true"]` opt-outs, restore stashed `[data-original-title]` attributes safely before unmount/clear, construct share links exclusively via `buildBookShareUrl`, and clamp viewport flips against `window.innerWidth`/`window.innerHeight`.
+ * @invariant Skip hover delegation on coarse non-hover devices (`(hover: none)`), honor `[data-cursor-tooltip-zone="true"]` opt-outs, restore stashed `[data-original-title]` attributes safely before unmount/clear, construct share links exclusively via `buildBookShareUrl`, update live pointer coordinates imperatively via `applyCursorTooltipPosition` (zero `setMousePos` re-renders during hidden hover delays or mouse movement), and clamp viewport flips against `window.innerWidth`/`window.innerHeight`.
  * @rationale Upgrading native OS `title` hints and syncing copy indicators cleanly in one portal prevents parent overflow clipping and stale browser tooltips across interactive bookshelves and citation cards.
  * @adr ADR-079, ADR-080
  */
@@ -11,7 +11,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Copy, Check } from 'lucide-react';
-import { DEFAULT_TOOLTIP_DELAY_MS } from '@/hooks/useCursorTooltip';
+import {
+  DEFAULT_TOOLTIP_DELAY_MS,
+  applyCursorTooltipPosition,
+} from '@/hooks/useCursorTooltip';
+
+export { applyCursorTooltipPosition };
 import { buildBookShareUrl } from '@/lib/redirect-sanitizer';
 import { cn } from '@/lib/utils';
 
@@ -197,7 +202,7 @@ export const CopyBookLinkButton: React.FC<CopyBookLinkButtonProps> = ({
       aria-label={resolvedAriaLabel}
       onClick={(e) => handleCopyBookLinkClick(e, bookId)}
       className={cn(
-        "group/copy relative inline-flex items-center shrink-0 rounded cursor-pointer transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary after:absolute after:-inset-1 after:content-['']",
+        "group/copy relative inline-flex items-center shrink-0 rounded cursor-pointer transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary after:absolute after:-inset-1.5 after:content-['']",
         className
       )}
     >
@@ -214,6 +219,7 @@ export interface CursorTooltipProps {
   className?: string;
   testId?: string;
   multiline?: boolean;
+  tooltipRef?: React.Ref<HTMLDivElement>;
 }
 
 /**
@@ -229,6 +235,7 @@ export const CursorTooltip: React.FC<CursorTooltipProps> = ({
   className = '',
   testId = 'cursor-tooltip',
   multiline = false,
+  tooltipRef,
 }) => {
   if (!isVisible || !mousePos || typeof document === 'undefined') {
     return null;
@@ -248,6 +255,8 @@ export const CursorTooltip: React.FC<CursorTooltipProps> = ({
 
   return createPortal(
     <div
+      ref={tooltipRef}
+      role="tooltip"
       data-testid={testId}
       className={`fixed z-[10020] pointer-events-none items-center transition-opacity duration-150 animate-in fade-in select-none ${className}`}
       style={{
@@ -308,6 +317,9 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
   const activeElementRef = useRef<HTMLElement | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyRevertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestMousePosRef = useRef<{ x: number; y: number } | null>(null);
+  const isVisibleRef = useRef(false);
+  const tooltipElRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -325,6 +337,8 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
         restoreElementTitle(activeElementRef.current);
         activeElementRef.current = null;
       }
+      isVisibleRef.current = false;
+      latestMousePosRef.current = null;
       setIsVisible(false);
       setTooltipText('');
       setCopyBookId(null);
@@ -365,7 +379,11 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
         targetEl.removeAttribute('title');
       }
 
-      setMousePos({ x: e.clientX, y: e.clientY });
+      const nextPos = { x: e.clientX, y: e.clientY };
+      latestMousePosRef.current = nextPos;
+      if (isVisibleRef.current && tooltipElRef.current) {
+        applyCursorTooltipPosition(tooltipElRef.current, nextPos);
+      }
 
       if (activeElementRef.current === targetEl) {
         return;
@@ -383,19 +401,28 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
       }
 
       activeElementRef.current = targetEl;
+      isVisibleRef.current = false;
       setTooltipText(trimmed);
       setCopyBookId(rawCopyId);
       setIsCopiedFeedback(false);
       setIsVisible(false);
 
       timerRef.current = setTimeout(() => {
+        isVisibleRef.current = true;
+        if (latestMousePosRef.current) {
+          setMousePos(latestMousePosRef.current);
+        }
         setIsVisible(true);
       }, delayMs);
     };
 
     const handleMouseMove = (e: MouseEvent) => {
       if (!activeElementRef.current) return;
-      setMousePos({ x: e.clientX, y: e.clientY });
+      const nextPos = { x: e.clientX, y: e.clientY };
+      latestMousePosRef.current = nextPos;
+      if (isVisibleRef.current && tooltipElRef.current) {
+        applyCursorTooltipPosition(tooltipElRef.current, nextPos);
+      }
     };
 
     const handleMouseOut = (e: MouseEvent) => {
@@ -425,6 +452,77 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
       }
     };
 
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || activeElementRef.current || timerRef.current) {
+        clearActiveTooltip();
+      }
+    };
+
+    const handleFocusIn = (e: FocusEvent) => {
+      const targetEl = findTooltipTarget(e.target);
+      if (!targetEl) {
+        clearActiveTooltip();
+        return;
+      }
+
+      const rawTitle =
+        targetEl.getAttribute('title') ??
+        targetEl.getAttribute('data-tooltip') ??
+        targetEl.getAttribute('data-original-title') ??
+        '';
+      const trimmed = rawTitle.trim();
+      const rawCopyId = targetEl.getAttribute('data-copy-book-id')?.trim() || null;
+
+      if (!trimmed && !rawCopyId) {
+        clearActiveTooltip();
+        return;
+      }
+
+      if (targetEl.hasAttribute('title')) {
+        targetEl.setAttribute('data-original-title', rawTitle);
+        targetEl.removeAttribute('title');
+      }
+
+      const rect = targetEl.getBoundingClientRect();
+      const nextPos = { x: rect.left + rect.width / 2, y: rect.bottom };
+      latestMousePosRef.current = nextPos;
+
+      if (activeElementRef.current && activeElementRef.current !== targetEl) {
+        restoreElementTitle(activeElementRef.current);
+      }
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+      if (copyRevertTimerRef.current) {
+        clearTimeout(copyRevertTimerRef.current);
+        copyRevertTimerRef.current = null;
+      }
+
+      activeElementRef.current = targetEl;
+      isVisibleRef.current = false;
+      setTooltipText(trimmed);
+      setCopyBookId(rawCopyId);
+      setIsCopiedFeedback(false);
+      setIsVisible(false);
+
+      timerRef.current = setTimeout(() => {
+        isVisibleRef.current = true;
+        if (latestMousePosRef.current) {
+          setMousePos(latestMousePosRef.current);
+        }
+        setIsVisible(true);
+      }, delayMs);
+    };
+
+    const handleFocusOut = (e: FocusEvent) => {
+      if (!activeElementRef.current) return;
+      const related = e.relatedTarget as Node | null;
+      if (related && activeElementRef.current.contains(related)) {
+        return;
+      }
+      clearActiveTooltip();
+    };
+
     const handleDocumentClick = (e: MouseEvent) => {
       if (!(e.target instanceof Element)) return;
       const copyEl = e.target.closest<HTMLElement>('[data-copy-book-id]');
@@ -451,6 +549,10 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
         if (copyRevertTimerRef.current) {
           clearTimeout(copyRevertTimerRef.current);
         }
+        isVisibleRef.current = true;
+        if (latestMousePosRef.current) {
+          setMousePos(latestMousePosRef.current);
+        }
         setCopyBookId(copiedBookId);
         setIsCopiedFeedback(true);
         setIsVisible(true);
@@ -466,8 +568,10 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
     document.addEventListener('mousemove', handleMouseMove, { passive: true });
     document.addEventListener('mouseout', handleMouseOut);
     document.addEventListener('mousedown', handleMouseDown, { passive: true });
+    document.addEventListener('focusin', handleFocusIn);
+    document.addEventListener('focusout', handleFocusOut);
     document.addEventListener('click', handleDocumentClick);
-    document.addEventListener('keydown', handleDismiss, { passive: true });
+    document.addEventListener('keydown', handleKeyDown, { passive: true });
     window.addEventListener('scroll', handleDismiss, { passive: true, capture: true });
     window.addEventListener(BOOK_LINK_COPIED_EVENT, handleBookLinkCopied);
 
@@ -477,8 +581,10 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseout', handleMouseOut);
       document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('focusin', handleFocusIn);
+      document.removeEventListener('focusout', handleFocusOut);
       document.removeEventListener('click', handleDocumentClick);
-      document.removeEventListener('keydown', handleDismiss);
+      document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('scroll', handleDismiss, true);
       window.removeEventListener(BOOK_LINK_COPIED_EVENT, handleBookLinkCopied);
     };
@@ -488,6 +594,7 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
     <CursorTooltip
       isVisible={isVisible && Boolean(tooltipText || isCopiedFeedback)}
       mousePos={mousePos}
+      tooltipRef={tooltipElRef}
       multiline={!isCopiedFeedback && tooltipText.length > 42}
       testId="global-cursor-tooltip"
     >

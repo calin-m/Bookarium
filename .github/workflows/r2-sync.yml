@@ -168,6 +168,9 @@ jobs:
             exit 1
           fi
           R2_ARGS=("--purge-tags-file=r2-purge-tags.txt")
+          if [ "${INPUT_DRY_RUN:-false}" != "true" ]; then
+            R2_ARGS+=("--format-report-out=r2-format-report.json")
+          fi
           if [ -f "gutenberg-catalog-cache.json.gz" ]; then
             R2_ARGS+=("--cache-file=gutenberg-catalog-cache.json.gz" "--require-checksum")
           fi
@@ -249,6 +252,12 @@ jobs:
             R2_ARGS+=("--ids=$INPUT_IDS")
           fi
           node scripts/sync-r2-assets.js "${R2_ARGS[@]}"
+          if [ -s "r2-format-report.json" ]; then
+            FORMAT_COUNT="$(node -e "const fs = require('fs'); const data = JSON.parse(fs.readFileSync('r2-format-report.json', 'utf8')); console.log(Array.isArray(data?.reconciledFormats) ? data.reconciledFormats.length : 0);")"
+            if [ "${FORMAT_COUNT:-0}" -gt 0 ]; then
+              echo "::notice::Detected ${FORMAT_COUNT} rich/fallback format update(s) in r2-format-report.json. Run Sunday catalog-sync.yml (or local 'npm run catalog:sync -- --reconcile-formats=r2-format-report.json --require-checksum') to reconcile public.books.content_format (r2-sync.yml intentionally runs read-only against Supabase for least-privilege isolation)."
+            fi
+          fi
 
       - name: Purge Modified R2 Edge Cache Tags
         if: github.event.inputs.dry_run != 'true'

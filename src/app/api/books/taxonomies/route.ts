@@ -1,7 +1,7 @@
 /**
  * @module src/app/api/books/taxonomies/route
  * @scope Read-only Edge/serverless gateway serving weekly pre-aggregated Main Categories, Curated Reading Lists, and Top Authors from `public.catalog_taxonomies`, plus on-demand single-row full-corpus author stats (`?author_slug=<slug>`).
- * @invariant Enforce strict query allowlisting (`kind`: `'category' | 'reading_list' | 'author'`, or mutually exclusive `author_slug` matching `/^[a-z0-9-]{1,80}$/`), `catalogTaxonomiesRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses; keep standard directory projections excluding `stats` so payloads stay `< 150 KB`; shield `public.catalog_taxonomies` with separate 5-minute L4 `BoundedLruCache` instances (`__bookariumTaxonomiesCache`, max `8` entries, and `__bookariumAuthorStatsCache`, max `64` entries) and `coalesceInFlightWithLeader` cold-miss coalescing (caching strictly non-empty live Supabase responses); return `HTTP 503` with `Cache-Control: no-store, max-age=0` on live Supabase errors while returning curated/null fallbacks untagged with `no-store, max-age=0` only when Supabase is unconfigured or empty.
+ * @invariant Enforce `guardScraperBotRequest` (`403 private, no-store` on disallowed scrapers), strict query allowlisting (`kind`: `'category' | 'reading_list' | 'author'`, or mutually exclusive `author_slug` matching `/^[a-z0-9-]{1,80}$/`), `catalogTaxonomiesRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses; keep standard directory projections excluding `stats` so payloads stay `< 150 KB`; shield `public.catalog_taxonomies` with separate 5-minute L4 `BoundedLruCache` instances (`__bookariumTaxonomiesCache`, max `8` entries, and `__bookariumAuthorStatsCache`, max `64` entries) and `coalesceInFlightWithLeader` cold-miss coalescing (caching strictly non-empty live Supabase responses); return `HTTP 503` with `Cache-Control: no-store, max-age=0` on live Supabase errors while returning curated/null fallbacks untagged with `no-store, max-age=0` only when Supabase is unconfigured or empty.
  * @rationale Serving pre-aggregated taxonomies via a dedicated cookie-free endpoint keeps Catalog filter drawers synchronized 1:1 with `public.books` without runtime `GROUP BY` full-table scans on 78k+ rows.
  * @adr ADR-022, ADR-080, ADR-091, ADR-093
  */
@@ -13,6 +13,7 @@ import {
   createNoStoreErrorResponse,
   createRateLimitErrorResponse,
   getRateLimitClientKey,
+  guardScraperBotRequest,
   hasUnexpectedQueryParams,
 } from '@/lib/api-utils';
 import {
@@ -77,6 +78,9 @@ function buildFallbackPayload(kindFilter: TaxonomyKind | null): CatalogTaxonomie
 }
 
 export async function GET(request: NextRequest) {
+  const blockedBotResponse = guardScraperBotRequest(request);
+  if (blockedBotResponse) return blockedBotResponse;
+
   const clientIp = getRateLimitClientKey(request);
   const rateLimit = catalogTaxonomiesRateLimiter.check(clientIp);
   if (!rateLimit.success) {

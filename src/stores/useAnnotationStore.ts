@@ -1,7 +1,7 @@
 /**
  * @module src/stores/useAnnotationStore
  * @scope Personal Commonplace highlights/notes, Fellow Marginalia feed, chapter Spoiler Shield state, and delegated `user_annotations` outbox sync (`annotation-cloud-sync.ts`, `fellow-marginalia-sync.ts`).
- * @invariant Prune flushed deletion `tombstones` after cloud delete confirmation while advancing `lastAnnotationSyncAt` so stale local tombstones never block restored annotations or resurrect remotely deleted highlights.
+ * @invariant Prune flushed deletion `tombstones` after cloud delete confirmation while advancing `lastAnnotationSyncAt` so stale local tombstones never block restored annotations or resurrect remotely deleted highlights; persist strictly `{ annotations, outbox, tombstones (capped at MAX_PERSISTED_ANNOTATION_TOMBSTONES = 500), spoilerShieldEnabled }` via `partialize` and clear transient `fellowAnnotations`, `isFellowMarginaliaTruncated`, and `isSyncing` in `onRehydrateStorage` so synchronous `localStorage` never bloats past browser quota.
  * @invariant Enforce `MAX_ANNOTATION_TEXT_LENGTH` / `MAX_ANNOTATION_NOTE_LENGTH` bounds (plus `>= 2`-char trimmed selection minimum and no-op parity on `updateAnnotationSelection`), and delegate coalesced sync (`annotationSyncController` / `executeAnnotationCloudSync`), cross-account-safe outbox flushing (`annotationOutboxController` / `executeFlushAnnotationOutbox`), and `hasReadableSymposiums`-gated fellow marginalia fetches (`fellow-marginalia-sync.ts`) cleanly without circular dependencies.
  * @rationale Separating persisted LWW `lastAnnotationSyncAt` anchors and delegating cloud/marginalia engines to dedicated modules prevents multi-device highlight divergence and redundant queries without bloating store code.
  * @adr ADR-019, ADR-055, ADR-080, ADR-086
@@ -58,9 +58,12 @@ export {
   invalidateAnnotationSyncCooldown,
 };
 
+export const MAX_PERSISTED_ANNOTATION_TOMBSTONES = 500;
+
 export interface AnnotationState {
   annotations: Annotation[];
   fellowAnnotations: FellowAnnotation[];
+  isFellowMarginaliaTruncated: boolean;
   marginaliaSourceFilter: MarginaliaSourceFilter;
   spoilerShieldEnabled: boolean;
   outbox: AnnotationOutboxAction[];
@@ -70,6 +73,7 @@ export interface AnnotationState {
 
   setMarginaliaSourceFilter: (filter: MarginaliaSourceFilter) => void;
   setSpoilerShieldEnabled: (enabled: boolean) => void;
+  setFellowMarginaliaTruncated: (truncated: boolean) => void;
   fetchAllFellowAnnotations: (
     currentUserId?: string,
     fellowScholarsMap?: Record<
@@ -150,6 +154,7 @@ export const useAnnotationStore = create<AnnotationState>()(
     (set, get) => ({
       annotations: [],
       fellowAnnotations: [],
+      isFellowMarginaliaTruncated: false,
       marginaliaSourceFilter: 'all',
       spoilerShieldEnabled: true,
       outbox: [],
@@ -163,6 +168,10 @@ export const useAnnotationStore = create<AnnotationState>()(
 
       setSpoilerShieldEnabled: (enabled) => {
         set({ spoilerShieldEnabled: enabled });
+      },
+
+      setFellowMarginaliaTruncated: (truncated) => {
+        set({ isFellowMarginaliaTruncated: truncated });
       },
 
       getFellowAnnotationsForBook: (bookId) => {
@@ -506,6 +515,7 @@ export const useAnnotationStore = create<AnnotationState>()(
         set({
           annotations: [],
           fellowAnnotations: [],
+          isFellowMarginaliaTruncated: false,
           marginaliaSourceFilter: 'all',
           spoilerShieldEnabled: true,
           outbox: [],
@@ -517,6 +527,24 @@ export const useAnnotationStore = create<AnnotationState>()(
     {
       name: STORAGE_KEYS.ANNOTATIONS,
       storage: createJSONStorage(() => safeLocalStorage),
+      partialize: (state) => ({
+        annotations: state.annotations,
+        outbox: state.outbox,
+        tombstones: state.tombstones.slice(-MAX_PERSISTED_ANNOTATION_TOMBSTONES),
+        spoilerShieldEnabled: state.spoilerShieldEnabled,
+      }),
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        state.isSyncing = false;
+        state.fellowAnnotations = [];
+        state.isFellowMarginaliaTruncated = false;
+        if (
+          Array.isArray(state.tombstones) &&
+          state.tombstones.length > MAX_PERSISTED_ANNOTATION_TOMBSTONES
+        ) {
+          state.tombstones = state.tombstones.slice(-MAX_PERSISTED_ANNOTATION_TOMBSTONES);
+        }
+      },
     }
   )
 );
@@ -528,6 +556,7 @@ export function useHydratedAnnotations() {
   const hasMounted = useHasMounted();
   const annotations = useAnnotationStore((s) => s.annotations);
   const fellowAnnotations = useAnnotationStore((s) => s.fellowAnnotations);
+  const isFellowMarginaliaTruncated = useAnnotationStore((s) => s.isFellowMarginaliaTruncated);
   const marginaliaSourceFilter = useAnnotationStore((s) => s.marginaliaSourceFilter);
   const spoilerShieldEnabled = useAnnotationStore((s) => s.spoilerShieldEnabled);
   const isSyncing = useAnnotationStore((s) => s.isSyncing);
@@ -552,6 +581,7 @@ export function useHydratedAnnotations() {
     ? {
         annotations,
         fellowAnnotations,
+        isFellowMarginaliaTruncated,
         marginaliaSourceFilter,
         spoilerShieldEnabled,
         isSyncing,
@@ -559,6 +589,7 @@ export function useHydratedAnnotations() {
     : {
         annotations: [] as Annotation[],
         fellowAnnotations: [] as FellowAnnotation[],
+        isFellowMarginaliaTruncated: false,
         marginaliaSourceFilter: 'all' as MarginaliaSourceFilter,
         spoilerShieldEnabled: true,
         isSyncing: false,

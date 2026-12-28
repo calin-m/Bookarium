@@ -1,7 +1,7 @@
 /**
  * @module src/stores/useReaderStore
  * @scope Focus Reader persisted typography/theme/page-turn state (`pageTransition`, `isPageTransitionCustomized`), reflow-safe reading positions, silk row-bookmark persistence, and delegated `reading_progress` cloud reconciliation (`reader-cloud-sync.ts`) with pre-sign-out write flushing (`flushPendingPositions`).
- * @invariant Suppress and scrub synthetic `0%` Page-1 ghost coordinates (`isGhostReadingPosition`) from local dirty tracking and cloud writes while preserving explicit user `'finished'` statuses, resolve hardware-tier baseline transitions cleanly inside `useHydratedReader()` / `useHydratedReaderAppearance()` (`resolveDefaultPageTransition` when uncustomized), and normalize persisted `readingPositions[*].coverUrl` away from legacy Gutenberg URLs (`resolveBookCoverUrl`) during save, enrichment, and rehydration.
+ * @invariant Suppress and scrub synthetic `0%` Page-1 ghost coordinates (`isGhostReadingPosition`) from local dirty tracking and cloud writes while preserving explicit user `'finished'` statuses, resolve hardware-tier baseline transitions cleanly inside `useHydratedReader()` / `useHydratedReaderAppearance()` (`resolveDefaultPageTransition` when uncustomized), exclude transient `isOpen` / `isMobileTrayOpen` flags and multi-KB `currentBook.quotes` while capping `deletedPositionBookIds` at `MAX_PERSISTED_POSITION_TOMBSTONES` (`500`) in `partialize` / `onRehydrateStorage`, and normalize persisted `readingPositions[*].coverUrl` away from legacy Gutenberg URLs (`resolveBookCoverUrl`) during save, enrichment, and rehydration.
  * @invariant Track dirty edits via `dirtyPositionBookIds`, forward cloud sync (`executeReaderCloudSync`), debounced position uploads (`scheduleDebouncedPositionSync`), write-only pre-sign-out flushes (`flushPendingPositions` -> `executeFlushPendingPositions`), cloud clearing (`executeClearCloudReadingPosition`, `executeClearAllCloudVolumes`), and cold-device `fetchCatalogBooksByIds` hydration cleanly to `src/lib/reader-cloud-sync.ts`, and never erase authentic contributor lifespans (`hasEmbeddedLifespans` / `isPlaceholderAuthor`) or replace authentic titles with placeholders.
  * @invariant Cancel pending debounce timers (`clearPositionDebounceTimer`, `clearAllPositionDebounceTimers`) whenever newer cloud bookmarks are adopted or stores reset so stale tabs cannot overwrite or resurrect cleared positions.
  * @rationale Delegating multi-volume batching and conflict resolution to `reader-cloud-sync.ts` keeps `useReaderStore` concise while eliminating mount-reflow bookmark overwrites, runtime Gutenberg cover hotlinks, and sign-out position loss.
@@ -58,6 +58,19 @@ export {
   type BookReadingPosition,
   type ReaderPageTransition,
 };
+
+export const MAX_PERSISTED_POSITION_TOMBSTONES = 500;
+
+function stripPersistedReaderBook(
+  book: CatalogBook | Book | null
+): CatalogBook | Book | null {
+  if (!book || !('quotes' in book) || !book.quotes || book.quotes.length === 0) {
+    return book;
+  }
+  const rest = { ...book };
+  delete rest.quotes;
+  return rest;
+}
 
 export type ReaderReadingMode = 'paginated' | 'scroll';
 export type ReaderColumnWidth = 'narrow' | 'normal' | 'wide';
@@ -515,8 +528,43 @@ export const useReaderStore = create<ReaderState>()(
     {
       name: STORAGE_KEYS.READER_SETTINGS,
       storage: createJSONStorage(() => safeLocalStorage),
+      partialize: (state) => ({
+        currentBook: stripPersistedReaderBook(state.currentBook),
+        fontSize: state.fontSize,
+        isFontSizeCustomized: state.isFontSizeCustomized,
+        lineHeight: state.lineHeight,
+        fontFamily: state.fontFamily,
+        theme: state.theme,
+        brightness: state.brightness,
+        readingMode: state.readingMode,
+        columnWidth: state.columnWidth,
+        pageTransition: state.pageTransition,
+        isPageTransitionCustomized: state.isPageTransitionCustomized,
+        readingProgress: state.readingProgress,
+        readingPositions: state.readingPositions,
+        deletedPositionBookIds: state.deletedPositionBookIds.slice(
+          -MAX_PERSISTED_POSITION_TOMBSTONES
+        ),
+        dirtyPositionBookIds: state.dirtyPositionBookIds,
+        lastReaderSyncAt: state.lastReaderSyncAt,
+      }),
       onRehydrateStorage: () => (state) => {
-        if (!state || !state.readingPositions) return;
+        if (!state) return;
+        state.isOpen = false;
+        state.isMobileTrayOpen = false;
+        const strippedBook = stripPersistedReaderBook(state.currentBook);
+        if (strippedBook !== state.currentBook) {
+          state.currentBook = strippedBook;
+        }
+        if (
+          Array.isArray(state.deletedPositionBookIds) &&
+          state.deletedPositionBookIds.length > MAX_PERSISTED_POSITION_TOMBSTONES
+        ) {
+          state.deletedPositionBookIds = state.deletedPositionBookIds.slice(
+            -MAX_PERSISTED_POSITION_TOMBSTONES
+          );
+        }
+        if (!state.readingPositions) return;
         let changed = false;
         const nextPositions: Record<number, BookReadingPosition> = { ...state.readingPositions };
         for (const [idStr, pos] of Object.entries(state.readingPositions)) {

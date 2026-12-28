@@ -934,4 +934,41 @@ describe('useReaderSpeech', () => {
     expect(result.current.currentSentenceIndex).toBe(1);
     expect(speakMock).toHaveBeenCalledTimes(3);
   });
+
+  it('skips speechSynthesis.cancel() on natural onend progression, retries once on network error with local voice, and reconciles stalled visibilitychange', () => {
+    const { result } = renderHook(() =>
+      useReaderSpeech({
+        text: 'Sentence one. Sentence two.',
+      })
+    );
+
+    act(() => {
+      result.current.play(0);
+    });
+    expect(cancelMock).toHaveBeenCalledTimes(1);
+
+    // Natural onend progression must NOT call cancel() when nothing is speaking/pending
+    (window.speechSynthesis as unknown as { speaking: boolean; pending: boolean }).speaking = false;
+    (window.speechSynthesis as unknown as { speaking: boolean; pending: boolean }).pending = false;
+    act(() => {
+      lastUtterance?.onend?.();
+      vi.advanceTimersByTime(60);
+    });
+    expect(result.current.currentSentenceIndex).toBe(1);
+    expect(cancelMock).toHaveBeenCalledTimes(1);
+
+    // Network error retries once with best localService === true fallback voice (David)
+    act(() => {
+      lastUtterance?.onerror?.({ error: 'network' });
+    });
+    expect(lastUtterance.voice?.voiceURI).toBe('David');
+    expect(result.current.isPlaying).toBe(true);
+
+    // Background stall reconciled to paused on visibilitychange when speaking/pending are both false
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(result.current.isPlaying).toBe(false);
+    expect(result.current.isPaused).toBe(true);
+  });
 });

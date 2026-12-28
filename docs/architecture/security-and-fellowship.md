@@ -1,8 +1,8 @@
 # Environment Bindings, Security Trust Zones & Fellowship Topology — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-26`  
-> **Topology Health**: `414` Modules Analyzed • `2070` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-28`  
+> **Topology Health**: `415` Modules Analyzed • `2081` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -26,7 +26,8 @@ Programmatically extracted from [`.env.example`](../../.env.example) (variable n
 | **`BOOKARIUM_REPO_URL`** | CLI Pipelines & Config Attribution (Optional) | Overridden by `NEXT_PUBLIC_GITHUB_REPO`; otherwise auto-detected from `GITHUB_REPOSITORY` (CI/cron), `VERCEL_GIT_REPO_*` (Vercel), or `NEXT_PUBLIC_SITE_URL`. | Explicit repository URL override used for open-source attribution and `User-Agent` contact headers. | [`next.config.ts`](../../next.config.ts), [`scripts/lib/cli-common.js`](../../scripts/lib/cli-common.js), [`src/config/site-config.ts`](../../src/config/site-config.ts) |
 | **`DEV_COUNTRY`** | Edge Proxy & Server Route Development Override | Production uses Vercel Edge `x-vercel-ip-country` header (or `cf-ipcountry` when `VERCEL !== "1"` and `TRUST_CLOUDFLARE_HEADERS="true"`) -> `bookarium-geo-country` cookie -> IANA timezone inference -> `US` default. | ISO 3166-1 alpha-2 country override (`US`, `GB`, `DE`, `MX`, `ES`) for local testing of multi-jurisdictional copyright rules (`Life+70`, `Life+80`, `Life+100`). | [`src/lib/country-resolver.ts`](../../src/lib/country-resolver.ts) |
 | **`TRUST_CLOUDFLARE_HEADERS`** | Optional Reverse-Proxy Trust Flag (Non-Vercel Deployments) | Default unset (`false`): ignores `cf-ipcountry` and `cf-connecting-ip` headers so clients behind Vercel or untrusted proxies cannot spoof client IP or jurisdiction. | When set to `"true"` outside Vercel (`VERCEL !== "1"`), opts into reading Cloudflare `cf-ipcountry` and `cf-connecting-ip` headers and appends `cf-ipcountry` to CDN `Vary` headers via `resolveVaryCountryHeader()`. | [`src/lib/api-utils.ts`](../../src/lib/api-utils.ts), [`src/lib/country-resolver.ts`](../../src/lib/country-resolver.ts) |
-| **`TRUST_X_REAL_IP`** | Optional Reverse-Proxy Trust Flag (Non-Vercel Deployments) | Default unset (`false`): ignores `x-real-ip` when deriving rate-limiter keys (`getClientIp`), falling back to rightmost `x-forwarded-for`. | When set to `"true"` outside Vercel (`VERCEL !== "1"`), opts into reading a proxy-overwritten `x-real-ip` header in `src/lib/api-utils.ts`. | [`src/lib/api-utils.ts`](../../src/lib/api-utils.ts) |
+| **`TRUST_X_REAL_IP`** | Optional Reverse-Proxy Trust Flag (Non-Vercel Deployments) | Default unset (`false`): ignores `x-real-ip` when deriving rate-limiter keys (`getClientIp`), falling back to `TRUSTED_PROXY_HOPS`-indexed `x-forwarded-for`. | When set to `"true"` outside Vercel (`VERCEL !== "1"`), opts into reading a proxy-overwritten `x-real-ip` header in `src/lib/api-utils.ts`. | [`src/lib/api-utils.ts`](../../src/lib/api-utils.ts) |
+| **`TRUSTED_PROXY_HOPS`** | Optional Multi-Hop Reverse-Proxy Depth (Non-Vercel Deployments) | Default unset (`1`): reads the rightmost `x-forwarded-for` entry in `getClientIp()` outside Vercel. | Positive integer (`1..10`) selecting the Nth-from-right trusted `x-forwarded-for` hop outside Vercel (`VERCEL !== "1"`) so multi-hop reverse proxies cannot have client IPs spoofed via header prepending. | [`src/lib/api-utils.ts`](../../src/lib/api-utils.ts) |
 | **`VERCEL_API_TOKEN`** | GitHub Actions Cache Purge CLI (Optional CI) | None (when unset, `scripts/purge-vercel-cache.js` cleanly skips Edge cache invalidation with exit code 0). | Authenticates `POST https://api.vercel.com/v1/edge-cache/invalidate-by-tags?projectIdOrName={projectId}` (default SWR) or `dangerously-delete-by-tags` (`--hard-delete`) at the end of catalog, quote, translation, and conditional `r2-sync.yml` CI workflows and via standalone manual `.github/workflows/cache-purge.yml` runs to purge stale `Vercel-Cache-Tag` entries (`16` tags/request max). | [`.github/workflows/cache-purge.yml`](../../.github/workflows/cache-purge.yml), [`.github/workflows/catalog-sync.yml`](../../.github/workflows/catalog-sync.yml), [`.github/workflows/quotes-sync.yml`](../../.github/workflows/quotes-sync.yml), [`.github/workflows/r2-sync.yml`](../../.github/workflows/r2-sync.yml), [`.github/workflows/translations-sync.yml`](../../.github/workflows/translations-sync.yml), [`scripts/purge-vercel-cache.js`](../../scripts/purge-vercel-cache.js) |
 | **`VERCEL_PROJECT_ID`** | GitHub Actions Cache Purge CLI (Optional CI) | None (required together with `VERCEL_API_TOKEN` for Edge tag invalidation; skips gracefully when omitted). | Identifies the target Vercel project (`prj_...` or project name) for Edge Data/CDN cache tag invalidation in `scripts/purge-vercel-cache.js`. | [`.github/workflows/cache-purge.yml`](../../.github/workflows/cache-purge.yml), [`.github/workflows/catalog-sync.yml`](../../.github/workflows/catalog-sync.yml), [`.github/workflows/quotes-sync.yml`](../../.github/workflows/quotes-sync.yml), [`.github/workflows/r2-sync.yml`](../../.github/workflows/r2-sync.yml), [`.github/workflows/translations-sync.yml`](../../.github/workflows/translations-sync.yml), [`scripts/purge-vercel-cache.js`](../../scripts/purge-vercel-cache.js) |
 | **`VERCEL_TEAM_ID`** | GitHub Actions Cache Purge CLI (Optional CI) | Omitted when targeting a non-team personal scope; include when deploying under a Vercel team or Hobby personal team. | Appends `&teamId=...` to the Vercel tag-purge API request in `scripts/purge-vercel-cache.js` when targeting a team-owned Vercel project. | [`.github/workflows/cache-purge.yml`](../../.github/workflows/cache-purge.yml), [`.github/workflows/catalog-sync.yml`](../../.github/workflows/catalog-sync.yml), [`.github/workflows/quotes-sync.yml`](../../.github/workflows/quotes-sync.yml), [`.github/workflows/r2-sync.yml`](../../.github/workflows/r2-sync.yml), [`.github/workflows/translations-sync.yml`](../../.github/workflows/translations-sync.yml), [`scripts/purge-vercel-cache.js`](../../scripts/purge-vercel-cache.js) |
@@ -63,7 +64,7 @@ flowchart TD
 
     subgraph CallbackAndRecovery ["2. Login-CSRF Interstitial, Auth Callback, Bot Defense & Fail-Closed AMR"]
         AuthBot["🤖 AuthModal, EmailSentView, TurnstileChallengePanel & Account\n• Nonce-Aware Managed TurnstileWidget (single-use captchaToken)\n• Off-Screen website_url Honeypot Field"]
-        AuthCallback["🔑 GET/POST /auth/callback & /auth/verify\n• GET ?token_hash -> 307 no-store /auth/verify (Anti-Login-CSRF)\n• /auth/verify: no-store + Referrer-Policy: no-referrer\n• Same-Origin CSRF-Checked POST verifyOtp + GET PKCE Exchange\n• resolveCanonicalAuthOrigin + sanitizeRedirectPath (Control-Char Guard)"]
+        AuthCallback["🔑 GET/POST /auth/callback & /auth/verify\n• GET ?token_hash -> 307 no-store /auth/verify (Scanner-Safe, Anti-Login-CSRF)\n• /auth/verify: no-store + Referrer-Policy: origin\n• Same-Origin CSRF-Checked POST verifyOtp + GET PKCE Exchange\n• resolveCanonicalAuthOrigin + sanitizeRedirectPath (Control-Char Guard)"]
         AuthRecovery["🔒 src/lib/auth-recovery.ts (Fail-Closed AMR)\n• isRecoverySessionAmrVerified (3600s) & isDeletionSessionAmrVerified (1800s)\n• bookarium-consumed-recovery Single-Use Marker\n• Cross-Device PKCE -> recovery_cross_device / deletion_cross_device"]
     end
 
@@ -91,7 +92,7 @@ flowchart TD
     IncomingReq["Incoming Edge HTTP Request"]
 
     subgraph ProxyMatcher ["1. src/proxy.ts Matcher Boundary"]
-        BypassZone["Bypassed (0 Edge Proxy Invocations)\n/covers/*, /og/*, /api/books*, /api/profiles/*\n+ 6 (public) ISR Hub Prefixes"]
+        BypassZone["Bypassed (0 Edge Proxy Invocations)\n/covers/*, /og/*, /api/books*, /api/profiles/*\n+ 9 (public) Static/ISR Prefixes"]
         MatchedZone["Matched ((app) & /auth/*)\nScanner Fast-404 • 24-Bot Scraper 403\nScrubs x-nonce & x-bookarium-* Headers"]
     end
 
@@ -101,7 +102,7 @@ flowchart TD
     end
 
     subgraph AssetIsolation ["3. Route-Level Asset Gateway Isolation"]
-        AssetGuard["guardContentAssetRequest (src/lib/api-utils.ts)\n/api/books/content & /covers/[file]"]
+        AssetGuard["guardContentAssetRequest & guardScraperBotRequest (src/lib/api-utils.ts)\n/api/books*, /covers/[file], /og/books/[file] & /api/profiles/card"]
         HotlinkBlock["403 no-store on Cross-Site / Deeplink\nSec-Fetch-Dest/Site & Raw-Text Bot UAs"]
         SafeServe["200 OK Private R2 Stream\n(Same-Origin Image / Reader Fetch)"]
     end
@@ -109,7 +110,7 @@ flowchart TD
     IncomingReq -->|"Static Assets, APIs & ISR Hubs"| BypassZone
     IncomingReq -->|"Interactive / Auth Documents"| MatchedZone
     MatchedZone --> AppCsp
-    BypassZone -->|"6 (public) Hub Prefixes"| PublicCsp
+    BypassZone -->|"9 (public) Static/ISR Prefixes"| PublicCsp
     BypassZone -->|"/api/books/content & /covers/[file]"| AssetGuard
     AssetGuard -->|"Cross-Site / Bot"| HotlinkBlock
     AssetGuard -->|"Verified Same-Origin"| SafeServe
@@ -125,17 +126,17 @@ flowchart TD
 flowchart TD
     subgraph FellowshipDiscovery ["1. Discovery, Rate-Limited Invites & Anti-Enumeration"]
         FelUI["🏛️ AccountPublicProfileSection & AccountSymposiumSection (totalPendingCount)\n• View/Edit Scholar Profile + Sent/Incoming Invites + Stacked Symposiums\n• Navbar Account Menu: Account (Verify Pill), Fellowship/Invitations (99+ / 9+ Trigger), Public Profile, Sign Out\n• PublicProfileView Accept/Cancel/Per-Book Symposiums + ReaderShareModal Read Together"]
-        FelLookup["🔎 invite_scholar_by_username() & get_fellow_profiles() RPCs\n• Authenticated-Only Security Definer (SET search_path = '') Returning (id, username, display_name, is_public)\n• Unified uid:{uuid} 10/15m (3/Target) Throttle + Masked Unaccepted Private Handles"]
+        FelLookup["🔎 invite_scholar_by_username() & get_fellow_profiles() RPCs\n• Authenticated-Only Security Definer (SET search_path = '') Returning (id, username, display_name, is_public)\n• Unified uid:{uuid} 10/15m (3/Target) + 24h Decline Cooldown • Masks Unconnected Private Handles as not_found"]
         FelProfileLRU["🌐 /u/[username], public-profile-queries.ts, get_public_profile_by_username() & get_public_reading_habits()\n• 5m TTL / 500-Entry serverProfileCache LRU + usePublicScholarProfile\n• Toggle-Gated Public Habits RPC & Collapses Private/Missing -> private_or_missing"]
     end
 
     subgraph DualStoreOrchestration ["2. Dual-Store Live Profile Hydration & Marginalia Reconciliation"]
-        FelStores["🤝 useFellowshipStore, fellowship-mutations.ts & fellowship-cloud-sync.ts\n• Lean Relational Writes + get_fellow_profiles() Batch Hydration\n• hydrateReaderCircleRow / hydrateSymposiumSessionRow + Offline Fallback\n• 5,000ms Debounced Progress + 15,000ms Cooldown + coalesceInFlightByUser"]
+        FelStores["🤝 useFellowshipStore, fellowship-mutations.ts & fellowship-cloud-sync.ts\n• Lean Relational Writes + get_fellow_profiles() Batch Hydration\n• hydrateReaderCircleRow / hydrateSymposiumSessionRow + Offline Fallback\n• 5s Debounced Progress + 60s Visible-Tab Active Symposium Poll + Persisted Milestone Dismissals"]
         FelAnnot["🔖 useAnnotationStore, annotation-cloud-sync.ts & fellow-marginalia-sync.ts\n• buildFellowScholarsMap & resolveFellowIdentityMap\n• reconcileFellowAnnotationsWithSymposiums & Prune\n• ReaderAnnotationsDrawer + Spoiler Shield Isolation"]
     end
 
     subgraph DatabaseGuards ["3. PostgreSQL Row Triggers, Undirected Uniqueness & Scoped Marginalia RLS"]
-        FelTriggers["🛡️ Triggers, Quotas & Pair Uniqueness (supabase/schema.sql)\n• Monotonic enforce_fellowship_update_guard (Dual-100 Completion) + enforce_invite_rate_limit\n• enforce_profile_immutability (INSERT/UPDATE), enforce_pinned_accolade_limit & 9-Table Row Quota\n• unique_reader_circles_pair, unique_symposium_sessions_pair & idx_invite_rate_limit_events"]
+        FelTriggers["🛡️ Triggers, Quotas & Pair Uniqueness (supabase/schema.sql)\n• Monotonic enforce_fellowship_update_guard (Server Dual-100 Auto-Complete)\n• enforce_invite_rate_limit (Circles + Symposiums) & 24h Decline Cooldown Triggers\n• enforce_profile_immutability, enforce_pinned_accolade_limit & 9-Table Row Quota\n• unique_reader_circles_pair, unique_symposium_sessions_pair & idx_invite_rate_limit_events"]
         FelRLS[("🗄️ RLS Tables & Erasure Cascade\n• profiles (15-Col SELECT, 14-Col UPDATE, 0 Client INSERT/DELETE)\n• reader_circles (target is_public INSERT) / symposium_sessions Participant RLS\n• user_annotations SELECT (active/completed) & 30m AMR delete_current_user()")]
     end
 

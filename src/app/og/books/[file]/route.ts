@@ -1,7 +1,7 @@
 /**
  * @module src/app/og/books/[file]/route
  * @scope Crawler-accessible stateless `1200x630` OpenGraph reading card endpoint (`/og/books/<id>.png`) operating outside `/api/*` for social unfurlers and fallback `Book.image` structured data.
- * @invariant Validate `<id>.png` pattern strictly, allow exclusively signed share tokens (`?s=`) while redirecting malformed `?s=` probes (`307` Edge-cached `24h`) to the clean canonical `/og/books/<id>.png` URL ahead of DB/Satori I/O, enforce `bookCardRateLimiter`, fail closed via top-level `try/catch` (`503 no-store`) on unexpected runtime errors, apply unified US + non-US `HTTP 451` / `503` jurisdiction gatekeeping (`enforceBookAssetJurisdictionGate`), and emit `Cross-Origin-Resource-Policy: cross-origin` with `24h` CDN caching.
+ * @invariant Enforce `guardScraperBotRequest` (`403 private, no-store` on disallowed scrapers), validate `<id>.png` pattern strictly, allow exclusively signed share tokens (`?s=`) while redirecting malformed `?s=` probes (`307` Edge-cached `24h`) to the clean canonical `/og/books/<id>.png` URL ahead of DB/Satori I/O, enforce `bookCardRateLimiter`, fail closed via top-level `try/catch` (`503 no-store`) on unexpected runtime errors, apply unified US + non-US `HTTP 451` / `503` jurisdiction gatekeeping (`enforceBookAssetJurisdictionGate`), and emit `Cross-Origin-Resource-Policy: cross-origin` with `24h` CDN caching.
  * @rationale Exposing clean `.png` OpenGraph card URLs outside `/api/*` satisfies `robots.txt`, prevents `?s=` cache-busting Satori CPU amplification without breaking truncated links, and guarantees zero `404` schema/social images even for volumes without R2 cover art.
  * @adr ADR-016, ADR-036, ADR-080
  */
@@ -13,6 +13,7 @@ import {
   createNoStoreErrorResponse,
   createRateLimitErrorResponse,
   getRateLimitClientKey,
+  guardScraperBotRequest,
   hasUnexpectedQueryParams,
   parseBookAssetFileId,
 } from '@/lib/api-utils';
@@ -32,6 +33,9 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ file: string }> }
 ) {
+  const blockedBotResponse = guardScraperBotRequest(request);
+  if (blockedBotResponse) return blockedBotResponse;
+
   const clientIp = getRateLimitClientKey(request);
   const rateLimit = bookCardRateLimiter.check(clientIp);
   if (!rateLimit.success) {

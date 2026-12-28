@@ -45,6 +45,8 @@ function shouldFailR2SyncRun(summary = {}) {
     (summary.htmlZipsUploaded || 0) +
     (summary.coversUploaded || 0) +
     (summary.textsDeleted || 0) +
+    (summary.epubsDeleted || 0) +
+    (summary.htmlZipsDeleted || 0) +
     (summary.coversDeleted || 0);
   if (succeeded === 0) return true;
   const attempted = succeeded + failed;

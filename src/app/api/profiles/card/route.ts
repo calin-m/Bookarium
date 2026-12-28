@@ -1,7 +1,7 @@
 /**
  * @module src/app/api/profiles/card/route
  * @scope Stateless Next.js GET route orchestrating rate limits, handle validation (`isValidScholarHandle`), canonical `?s=` redirects (`createCanonicalShareCardRedirect`), and delegated Satori profile card rendering (`profile-card-render.ts`) with strict ADR-033 anti-enumeration fallback and isolate-cached neutral fallback bytes.
- * @invariant Enforce `profileCardRateLimiter` via `getRateLimitClientKey`, reject disallowed query keys outside `ALLOWED_PROFILE_CARD_QUERY_KEYS` with `createNoStoreErrorResponse` (`400 no-store`) and unexpected runtime failures with `503 no-store`, validate `?s=<token>` synchronously via `decodeProfileCardShareToken` ahead of Supabase queries (returning Edge-cached `307` canonical redirects via `createCanonicalShareCardRedirect` on invalid tokens), validate handles via `isValidScholarHandle` (`public-profile-queries.ts`), collapse missing/private profiles onto `NEUTRAL_CARD_HEADERS` (`s-maxage=86400`, untagged) vs. transient Supabase outages onto `UNAVAILABLE_NEUTRAL_CARD_HEADERS` (`no-store`) via `renderNeutralScholarCardResponse` while rendering public profiles via `renderPublicScholarCardResponse` with `max-age=300, s-maxage=300, stale-while-revalidate=3600` and `Vercel-Cache-Tag: scholar-card,scholar-card:<handle>`, and emit `Cross-Origin-Resource-Policy: cross-origin`.
+ * @invariant Enforce `guardScraperBotRequest` (`403 private, no-store` on disallowed scrapers), `profileCardRateLimiter` via `getRateLimitClientKey`, reject disallowed query keys outside `ALLOWED_PROFILE_CARD_QUERY_KEYS` with `createNoStoreErrorResponse` (`400 no-store`) and unexpected runtime failures with `503 no-store`, validate `?s=<token>` synchronously via `decodeProfileCardShareToken` ahead of Supabase queries (returning Edge-cached `307` canonical redirects via `createCanonicalShareCardRedirect` on invalid tokens), validate handles via `isValidScholarHandle` (`public-profile-queries.ts`), collapse missing/private profiles onto `NEUTRAL_CARD_HEADERS` (`s-maxage=86400`, untagged) vs. transient Supabase outages onto `UNAVAILABLE_NEUTRAL_CARD_HEADERS` (`no-store`) via `renderNeutralScholarCardResponse` while rendering public profiles via `renderPublicScholarCardResponse` with `max-age=300, s-maxage=300, stale-while-revalidate=3600` and `Vercel-Cache-Tag: scholar-card,scholar-card:<handle>`, and emit `Cross-Origin-Resource-Policy: cross-origin`.
  * @rationale Separating Satori card rendering (`profile-card-render.ts`) and shared canonical redirect helpers (`og-card-renderer.ts`) keeps security headers and rate limits crystal-clear in `route.ts` while blocking Satori CPU amplification and profile enumeration.
  * @adr ADR-022, ADR-033, ADR-080, ADR-086
  */
@@ -14,6 +14,7 @@ import {
   createNoStoreErrorResponse,
   createRateLimitErrorResponse,
   getRateLimitClientKey,
+  guardScraperBotRequest,
   hasUnexpectedQueryParams,
 } from '@/lib/api-utils';
 import { createCanonicalShareCardRedirect } from '@/lib/og-card-renderer';
@@ -45,6 +46,9 @@ const UNAVAILABLE_NEUTRAL_CARD_HEADERS = {
 };
 
 export async function GET(request: NextRequest) {
+  const blockedBotResponse = guardScraperBotRequest(request);
+  if (blockedBotResponse) return blockedBotResponse;
+
   const clientIp = getRateLimitClientKey(request);
   const rateLimit = profileCardRateLimiter.check(clientIp);
   if (!rateLimit.success) {

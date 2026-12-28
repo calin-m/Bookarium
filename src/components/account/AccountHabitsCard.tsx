@@ -218,7 +218,7 @@ export const AccountHabitsCard: React.FC<AccountHabitsCardProps> = ({
                   <div
                     className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-mono transition-all ${
                       day.isCompleted
-                        ? 'bg-amber-600 text-white font-bold shadow-xs'
+                        ? 'bg-amber-700 text-white font-bold shadow-xs'
                         : day.isToday
                         ? 'border-2 border-dashed border-amber-500 text-foreground bg-amber-500/5'
                         : 'bg-muted/60 text-muted-foreground border border-border'

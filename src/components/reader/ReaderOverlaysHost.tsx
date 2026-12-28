@@ -2,8 +2,8 @@
 
 /**
  * @module src/components/reader/ReaderOverlaysHost
- * @scope Lazy `next/dynamic` secondary drawer and modal host for the Focus Reader (`ReaderControls`, `ReaderTocDrawer`, `ReaderSearchDrawer`, `ReaderLanguageDrawer`, `ReaderSpeechBar`, `TextHighlightPopover`, `ReaderAnnotationsDrawer`, `DeleteAnnotationModal`, `VolumeCompletionModal`, `ReaderExitBookmarkModal`) plus `preloadReaderDrawers()` chunk pre-warming.
- * @invariant Keep all 10 secondary drawers/modals behind `next/dynamic(..., { ssr: false })` with render-phase open-latch `mountedDrawers` state so closed overlays incur zero initial hydration cost while preserving exit animations and state once opened; expose `preloadReaderDrawers()` for online idle and offline download pre-warming so offline reading never throws chunk load errors.
+ * @scope Lazy `next/dynamic` secondary drawer and modal host for the Focus Reader (`ReaderControls`, `ReaderTocDrawer`, `ReaderSearchDrawer`, `ReaderLanguageDrawer`, `ReaderSpeechBar`, `TextHighlightPopover`, `ReaderAnnotationsDrawer`, `DeleteAnnotationModal`, `VolumeCompletionModal`, `ReaderExitBookmarkModal`, and quote-mode `ReaderShareModal`) plus `preloadReaderDrawers()` chunk pre-warming.
+ * @invariant Keep all 11 secondary drawers/modals behind `next/dynamic(..., { ssr: false })` with render-phase open-latch `mountedDrawers` state so closed overlays incur zero initial hydration cost while preserving exit animations and state once opened; expose `preloadReaderDrawers()` for online idle and offline download pre-warming so offline reading never throws chunk load errors.
  * @rationale Isolating the 10-flag `mountedDrawers` latch and lazy overlay tree from `BookReaderClient` keeps the primary reading shell lighter and avoids re-rendering overlay orchestration boilerplate in the root workspace file.
  * @adr ADR-012, ADR-018, ADR-058, ADR-068, ADR-089, ADR-090
  */
@@ -17,6 +17,7 @@ import type {
 } from '@/stores/useReaderStore';
 import type { Annotation, FellowAnnotation, HighlightColor } from '@/stores/useAnnotationStore';
 import type { ChapterSection } from '@/lib/gutenberg-parser';
+import type { BookSearchMatch } from '@/lib/in-book-search';
 import type { BookTranslationOption } from '@/hooks/queries/useBookTranslations';
 import type { UseReaderSpeechReturn } from '@/hooks/reader/useReaderSpeech';
 import type { PerformanceTier } from '@/hooks/usePerformanceTier';
@@ -43,6 +44,8 @@ const loadVolumeCompletionModal = () =>
   import('@/components/reader/VolumeCompletionModal').then((mod) => mod.VolumeCompletionModal);
 const loadReaderExitBookmarkModal = () =>
   import('@/components/reader/ReaderExitBookmarkModal').then((mod) => mod.ReaderExitBookmarkModal);
+const loadReaderShareModal = () =>
+  import('@/components/reader/ReaderShareModal').then((mod) => mod.ReaderShareModal);
 
 const ReaderTocDrawer = dynamic(loadReaderTocDrawer, { ssr: false });
 const ReaderSearchDrawer = dynamic(loadReaderSearchDrawer, { ssr: false });
@@ -54,6 +57,7 @@ const ReaderAnnotationsDrawer = dynamic(loadReaderAnnotationsDrawer, { ssr: fals
 const DeleteAnnotationModal = dynamic(loadDeleteAnnotationModal, { ssr: false });
 const VolumeCompletionModal = dynamic(loadVolumeCompletionModal, { ssr: false });
 const ReaderExitBookmarkModal = dynamic(loadReaderExitBookmarkModal, { ssr: false });
+const ReaderShareModal = dynamic(loadReaderShareModal, { ssr: false });
 
 /**
  * Pre-warms all secondary lazy-loaded reader drawer and modal chunks so offline
@@ -95,6 +99,7 @@ export interface ReaderOverlaysHostProps {
   readingMode: 'paginated' | 'scroll';
   columnWidth: 'narrow' | 'normal' | 'wide';
   pageTransition: ReaderPageTransition;
+  isRichMode?: boolean;
   onFontSizeChange: (value: number) => void;
   onLineHeightChange: (value: number) => void;
   onFontFamilyChange: (value: ReaderFontFamily) => void;
@@ -116,8 +121,11 @@ export interface ReaderOverlaysHostProps {
   chaptersWithPagination: ChapterSection[];
   activeChapterIndex: number;
   bookTitle: string;
+  bookId?: string | number;
+  bookAuthor?: string;
   onSelectChapter: (index: number) => void;
   onSelectSearchMatch: (chapterIndex: number, page: number) => void;
+  onSelectSearchMatchDetail?: (match: BookSearchMatch, query: string) => void;
   translations: BookTranslationOption[];
   isTranslationsLoading: boolean;
   onSelectTranslation: (targetBookId: number) => void;
@@ -149,6 +157,9 @@ export interface ReaderOverlaysHostProps {
   onDeletePopoverAnnotation: () => void;
   onStartAdjustingSelection: (annotation: Annotation | null) => void;
   onDismissSelectionPopover: () => void;
+  sharedQuoteText?: string | null;
+  onShareQuote?: (quote: string) => void;
+  onCloseQuoteShareModal?: () => void;
   bookAnnotations: Annotation[];
   bookFellowAnnotations: FellowAnnotation[];
   resolvedPinnedBookmark: DrawerPinnedBookmark | null;
@@ -160,6 +171,8 @@ export interface ReaderOverlaysHostProps {
   furthestReadPosition: { chapterIndex: number; chapterPage: number };
   spoilerShieldEnabled: boolean;
   onToggleSpoilerShield: (enabled: boolean) => void;
+  onRefreshFellowAnnotations?: () => Promise<void> | void;
+  isRefreshingFellowAnnotations?: boolean;
   onJumpToAnnotation: (chapterIndex: number, chapterPage: number, annotationId?: string) => void;
   onDeleteAnnotationById: (id: string) => void;
   onUpdateAnnotationNote: (id: string, note: string) => void;
@@ -204,6 +217,7 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
   readingMode,
   columnWidth,
   pageTransition,
+  isRichMode = false,
   onFontSizeChange,
   onLineHeightChange,
   onFontFamilyChange,
@@ -222,8 +236,11 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
   chaptersWithPagination,
   activeChapterIndex,
   bookTitle,
+  bookId = 0,
+  bookAuthor = '',
   onSelectChapter,
   onSelectSearchMatch,
+  onSelectSearchMatchDetail,
   translations,
   isTranslationsLoading,
   onSelectTranslation,
@@ -244,6 +261,9 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
   onDeletePopoverAnnotation,
   onStartAdjustingSelection,
   onDismissSelectionPopover,
+  sharedQuoteText = null,
+  onShareQuote,
+  onCloseQuoteShareModal,
   bookAnnotations,
   bookFellowAnnotations,
   resolvedPinnedBookmark,
@@ -255,6 +275,8 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
   furthestReadPosition,
   spoilerShieldEnabled,
   onToggleSpoilerShield,
+  onRefreshFellowAnnotations,
+  isRefreshingFellowAnnotations = false,
   onJumpToAnnotation,
   onDeleteAnnotationById,
   onUpdateAnnotationNote,
@@ -273,6 +295,7 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
 }) => {
   const isPopoverOpen = selectionPopover.isOpen && !activeDrawer;
   const isDeleteModalOpen = annotationToDelete !== null;
+  const isQuoteShareOpen = Boolean(sharedQuoteText && sharedQuoteText.trim().length > 0);
 
   const [mountedDrawers, setMountedDrawers] = useState({
     controls: false,
@@ -285,6 +308,7 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
     deleteModal: false,
     completion: false,
     exitModal: false,
+    quoteShare: false,
   });
 
   if (
@@ -297,7 +321,8 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
     (isAnnotationsOpen && !mountedDrawers.annotations) ||
     (isDeleteModalOpen && !mountedDrawers.deleteModal) ||
     (isCompletionModalOpen && !mountedDrawers.completion) ||
-    (isExitModalOpen && !mountedDrawers.exitModal)
+    (isExitModalOpen && !mountedDrawers.exitModal) ||
+    (isQuoteShareOpen && !mountedDrawers.quoteShare)
   ) {
     setMountedDrawers((prev) => ({
       controls: prev.controls || isControlsOpen,
@@ -310,6 +335,7 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
       deleteModal: prev.deleteModal || isDeleteModalOpen,
       completion: prev.completion || isCompletionModalOpen,
       exitModal: prev.exitModal || isExitModalOpen,
+      quoteShare: prev.quoteShare || isQuoteShareOpen,
     }));
   }
 
@@ -336,6 +362,7 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
           onColumnWidthChange={onColumnWidthChange}
           pageTransition={pageTransition}
           onPageTransitionChange={onPageTransitionChange}
+          isRichMode={isRichMode}
           hasCustomDefaults={hasCustomDefaults}
           isAtCustomDefaults={isAtReaderCustomDefaults}
           isAtFactoryDefaults={isAtReaderFactoryDefaults}
@@ -367,6 +394,7 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
           chapters={chaptersWithPagination}
           fontSize={fontSize}
           onSelectMatch={onSelectSearchMatch}
+          onSelectMatchDetail={onSelectSearchMatchDetail}
           bookTitle={bookTitle}
           theme={theme}
         />
@@ -423,6 +451,15 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
               ? () => onStartAdjustingSelection(selectionPopover.activeAnnotation)
               : undefined
           }
+          onShareQuote={
+            onShareQuote && selectionPopover.selectedText.trim().length > 0
+              ? () => {
+                  const quoteText = selectionPopover.selectedText.trim();
+                  onDismissSelectionPopover();
+                  onShareQuote(quoteText);
+                }
+              : undefined
+          }
           onClose={onDismissSelectionPopover}
           theme={theme}
         />
@@ -448,6 +485,8 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
           furthestChapterPage={furthestReadPosition.chapterPage}
           spoilerShieldEnabled={spoilerShieldEnabled}
           onToggleSpoilerShield={onToggleSpoilerShield}
+          onRefreshFellowAnnotations={onRefreshFellowAnnotations}
+          isRefreshingFellowAnnotations={isRefreshingFellowAnnotations}
           bookTitle={bookTitle}
           theme={theme}
           onJumpToAnnotation={onJumpToAnnotation}
@@ -496,6 +535,24 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
           backdropClassName="bg-black/40 backdrop-blur-xs"
           initialReminderEnabled={exitBookmarkReminderEnabled}
           onToggleReminder={onExitBookmarkReminderChange}
+        />
+      )}
+
+      {/* Quote Share Card Modal */}
+      {(isQuoteShareOpen || mountedDrawers.quoteShare) && onCloseQuoteShareModal && (
+        <ReaderShareModal
+          isOpen={isQuoteShareOpen}
+          onClose={onCloseQuoteShareModal}
+          bookId={bookId}
+          title={bookTitle}
+          author={bookAuthor}
+          theme={theme}
+          quote={sharedQuoteText || undefined}
+          allowProgressToggle={false}
+          showSymposiumSection={false}
+          titleLabel="Share Quote Card"
+          cardKindLabel="quote card"
+          layout="modal"
         />
       )}
     </>

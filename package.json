@@ -13,7 +13,7 @@
     "dev": "next dev --webpack",
     "dev:open": "concurrently -n next,browser -c blue,green \"next dev --webpack\" \"node scripts/open-browser.js http://localhost:3000 2500\"",
     "dev:all": "concurrently -n next,test,browser -c blue,magenta,green \"next dev --webpack\" \"vitest\" \"node scripts/open-browser.js http://localhost:3000 3000\"",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
@@ -89,7 +89,6 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "minimatch@^10.0.0": "^11.0.10",
     "minimatch@^11.0.0": "^11.0.10",
     "semver@^6.0.0": "^6.3.2",
     "semver@^7.0.0": "^7.8.6"

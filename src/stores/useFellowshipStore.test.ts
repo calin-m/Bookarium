@@ -7,6 +7,7 @@ import {
   formatFellowScholarLabel,
   fetchScholarProfilesMap,
   resolveBookSymposiumState,
+  selectIncomingInviteCount,
 } from './useFellowshipStore';
 import { useAuthStore } from './useAuthStore';
 import { useAnnotationStore } from './useAnnotationStore';
@@ -1898,6 +1899,51 @@ describe('useFellowshipStore', () => {
         expect.arrayContaining(['s-surg-1', 's-surg-concurrent'])
       );
     });
+  });
+
+  it('selectIncomingInviteCount counts only pending incoming circles and symposiums', () => {
+    const sampleState = {
+      circles: [
+        { id: 'c1', requester_id: 'other-1', recipient_id: 'me', status: 'pending' },
+        { id: 'c2', requester_id: 'me', recipient_id: 'other-2', status: 'pending' },
+        { id: 'c3', requester_id: 'other-3', recipient_id: 'me', status: 'accepted' },
+      ] as any,
+      symposiums: [
+        { id: 's1', host_id: 'other-1', fellow_id: 'me', status: 'pending' },
+        { id: 's2', host_id: 'me', fellow_id: 'other-2', status: 'pending' },
+        { id: 's3', host_id: 'other-3', fellow_id: 'me', status: 'active' },
+      ] as any,
+    };
+
+    expect(selectIncomingInviteCount(null)(sampleState)).toBe(0);
+    expect(selectIncomingInviteCount(undefined)(sampleState)).toBe(0);
+    expect(selectIncomingInviteCount('me')(sampleState)).toBe(2);
+  });
+
+  it('Batch D (F-09.4): persists monotonic 25%-bucket dismissedSymposiumMilestones with FIFO cap and resets on clearFellowshipState', () => {
+    const store = useFellowshipStore.getState();
+    store.dismissSymposiumMilestone('sym-1', 28);
+    expect(useFellowshipStore.getState().dismissedSymposiumMilestones['sym-1']).toBe(25);
+
+    // Lower value never regresses dismissed bucket
+    store.dismissSymposiumMilestone('sym-1', 10);
+    expect(useFellowshipStore.getState().dismissedSymposiumMilestones['sym-1']).toBe(25);
+
+    // Crossing next bucket advances cleanly
+    store.dismissSymposiumMilestone('sym-1', 55);
+    expect(useFellowshipStore.getState().dismissedSymposiumMilestones['sym-1']).toBe(50);
+
+    // FIFO cap at 100 entries
+    for (let i = 2; i <= 105; i++) {
+      useFellowshipStore.getState().dismissSymposiumMilestone(`sym-${i}`, 25);
+    }
+    const keys = Object.keys(useFellowshipStore.getState().dismissedSymposiumMilestones);
+    expect(keys.length).toBeLessThanOrEqual(100);
+    expect(useFellowshipStore.getState().dismissedSymposiumMilestones['sym-1']).toBeUndefined();
+    expect(useFellowshipStore.getState().dismissedSymposiumMilestones['sym-105']).toBe(25);
+
+    useFellowshipStore.getState().clearFellowshipState();
+    expect(useFellowshipStore.getState().dismissedSymposiumMilestones).toEqual({});
   });
 });
 

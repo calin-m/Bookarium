@@ -1,7 +1,7 @@
 /**
  * @module src/lib/auth-profile-sync
  * @scope Cloud profile hydration, passive sync reconciliation, profile mutations, and write-only pre-sign-out profile queue flushing for `useAuthStore`.
- * @invariant Hydrate owner profiles via `get_own_profile()` RPC first (falling back to explicit non-sensitive column projection only when RPC is unavailable), validate/normalize usernames before DB writes, enforce explicit writable-column allowlisting via `sanitizeProfileUpdatePayload`, and scope every `pendingProfileUpdates` flush strictly to `{ userId, patch }` matching `user.id`.
+ * @invariant Hydrate owner profiles via `get_own_profile()` RPC first (falling back to explicit non-sensitive column projection only when RPC is unavailable), validate/normalize usernames before DB writes, enforce explicit writable-column allowlisting via `sanitizeProfileUpdatePayload`, pre-read remote profile state before flushing pending offline `preferences` patches so stale `preferences.updatedAt` values never clobber newer cloud settings, and scope every `pendingProfileUpdates` flush strictly to `{ userId, patch }` matching `user.id`.
  * @invariant `flushPendingProfileUpdates(userId)` performs a write-only `.update(...)` flush without triggering a redundant `get_own_profile()` read and short-circuits immediately when `pendingProfileUpdates` has no valid entry for `userId` or when offline; username/display-name edits skip `fetchFellowshipData` when fellowship is already synced with zero circles and zero symposiums; successful public profile or visibility mutations clear `clearPublicScholarProfileCache()` and trigger non-blocking same-origin `POST /api/profiles/revalidate` (`ROUTES.API_PROFILE_REVALIDATE`, passing optional `previousUsername`); transient online write errors for preferences-only payloads (`isPreferencesOnlyPayload`, ignoring auto-stamped `updated_at`) enqueue `pendingProfileUpdates`, merge optimistically into `profile`, and call `profileSyncController.invalidateCooldown(user.id)` so reconnect/visibility syncs recover cleanly.
  * @rationale Decoupling profile cloud RPC/reconciliation from `useAuthStore` shrinks store surface area while preserving injected `profileSyncController` cooldowns and dynamic circularity-safe preference reconciliation.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
@@ -49,6 +49,61 @@ function isPreferencesOnlyPayload(payload: Record<string, unknown>): boolean {
   return keys.length === 1 && keys[0] === 'preferences';
 }
 
+const OWN_PROFILE_SELECT_COLUMNS =
+  'id, username, display_name, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at, updated_at';
+
+function readPreferencesUpdatedAtMs(rawPreferences: unknown, fallbackIso?: string | null): number {
+  if (rawPreferences && typeof rawPreferences === 'object' && !Array.isArray(rawPreferences)) {
+    const rawTs = (rawPreferences as Record<string, unknown>).updatedAt;
+    if (typeof rawTs === 'string') {
+      const parsed = Date.parse(rawTs);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return fallbackIso ? Date.parse(fallbackIso) : NaN;
+}
+
+async function readOwnProfileRow(
+  supabase: ReturnType<typeof createClient>,
+  userId: string
+): Promise<{ profileData: Profile | null; profileFetchError: unknown }> {
+  let profileData: Profile | null = null;
+  let profileFetchError: unknown = null;
+
+  if (typeof supabase.rpc === 'function') {
+    try {
+      const rpcRes = await supabase.rpc('get_own_profile');
+      const rpcErr = extractSupabaseError(rpcRes);
+      if (!rpcErr && rpcRes && 'data' in rpcRes) {
+        const rawRow = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+        if (rawRow && typeof rawRow === 'object') {
+          profileData = rawRow as Profile;
+        }
+      } else if (rpcErr) {
+        profileFetchError = rpcErr;
+      }
+    } catch {
+      // Fall back to direct profiles query when RPC is unavailable in mocks/legacy setups
+    }
+  }
+
+  if (!profileData) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select(OWN_PROFILE_SELECT_COLUMNS)
+      .eq('id', userId)
+      .single();
+    if (!error && data) {
+      profileData = data as Profile;
+      profileFetchError = null;
+    } else {
+      profileFetchError = error;
+    }
+  }
+
+  return { profileData, profileFetchError };
+}
+
 function hasPublicProfileMutation(payload: Record<string, unknown>): boolean {
   return PUBLIC_PROFILE_MUTATION_KEYS.some((key) => key in payload);
 }
@@ -85,6 +140,9 @@ export function createAuthProfileActions(
           try {
             const supabase = createClient();
 
+            let preReadProfile: { profileData: Profile | null; profileFetchError: unknown } | null =
+              null;
+
             if (pendingProfileUpdates) {
               const validEntry = extractPendingProfileEntry(pendingProfileUpdates, user.id);
               if (!validEntry) {
@@ -94,6 +152,61 @@ export function createAuthProfileActions(
                     ? { pendingProfileUpdates: null }
                     : {}
                 );
+              } else if ('preferences' in validEntry.patch) {
+                // Read remote profile BEFORE flushing pending preferences so stale offline edits
+                // never clobber newer cloud preferences.
+                preReadProfile = await readOwnProfileRow(supabase, user.id);
+                const patchToFlush: Partial<Profile> = { ...validEntry.patch };
+                if (!preReadProfile.profileFetchError && preReadProfile.profileData) {
+                  const remotePrefsMs = readPreferencesUpdatedAtMs(
+                    preReadProfile.profileData.preferences,
+                    preReadProfile.profileData.updated_at
+                  );
+                  const pendingPrefsMs = readPreferencesUpdatedAtMs(
+                    validEntry.patch.preferences,
+                    typeof validEntry.patch.updated_at === 'string'
+                      ? validEntry.patch.updated_at
+                      : null
+                  );
+                  if (
+                    Number.isFinite(remotePrefsMs) &&
+                    (!Number.isFinite(pendingPrefsMs) || remotePrefsMs > pendingPrefsMs)
+                  ) {
+                    delete patchToFlush.preferences;
+                  }
+                }
+
+                const remainingNonTimestampKeys = Object.keys(patchToFlush).filter(
+                  (key) => key !== 'updated_at'
+                );
+                if (remainingNonTimestampKeys.length === 0) {
+                  set((s) =>
+                    s.pendingProfileUpdates === pendingProfileUpdates
+                      ? { pendingProfileUpdates: null }
+                      : {}
+                  );
+                } else {
+                  const { error: flushErr } = await supabase
+                    .from('profiles')
+                    .update(patchToFlush)
+                    .eq('id', user.id);
+                  if (!flushErr) {
+                    set((s) =>
+                      s.pendingProfileUpdates === pendingProfileUpdates
+                        ? { pendingProfileUpdates: null }
+                        : {}
+                    );
+                    if (preReadProfile.profileData) {
+                      preReadProfile = {
+                        profileData: {
+                          ...preReadProfile.profileData,
+                          ...patchToFlush,
+                        } as Profile,
+                        profileFetchError: null,
+                      };
+                    }
+                  }
+                }
               } else {
                 const { error: flushErr } = await supabase
                   .from('profiles')
@@ -109,41 +222,8 @@ export function createAuthProfileActions(
               }
             }
 
-            let profileData: Profile | null = null;
-            let profileFetchError: unknown = null;
-
-            if (typeof supabase.rpc === 'function') {
-              try {
-                const rpcRes = await supabase.rpc('get_own_profile');
-                const rpcErr = extractSupabaseError(rpcRes);
-                if (!rpcErr && rpcRes && 'data' in rpcRes) {
-                  const rawRow = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
-                  if (rawRow && typeof rawRow === 'object') {
-                    profileData = rawRow as Profile;
-                  }
-                } else if (rpcErr) {
-                  profileFetchError = rpcErr;
-                }
-              } catch {
-                // Fall back to direct profiles query when RPC is unavailable in mocks/legacy setups
-              }
-            }
-
-            if (!profileData) {
-              const { data, error } = await supabase
-                .from('profiles')
-                .select(
-                  'id, username, display_name, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at, updated_at'
-                )
-                .eq('id', user.id)
-                .single();
-              if (!error && data) {
-                profileData = data as Profile;
-                profileFetchError = null;
-              } else {
-                profileFetchError = error;
-              }
-            }
+            const { profileData, profileFetchError } =
+              preReadProfile ?? (await readOwnProfileRow(supabase, user.id));
 
             if (!profileFetchError && profileData) {
               profileSyncController.markSynced(user.id);

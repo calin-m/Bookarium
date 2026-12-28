@@ -46,6 +46,7 @@ export function useNotebookViewController() {
   const {
     annotations,
     fellowAnnotations,
+    isFellowMarginaliaTruncated,
     marginaliaSourceFilter,
     setMarginaliaSourceFilter,
     addAnnotation,
@@ -271,6 +272,7 @@ export function useNotebookViewController() {
     router,
     annotations,
     fellowAnnotations,
+    isFellowMarginaliaTruncated,
     marginaliaSourceFilter,
     setMarginaliaSourceFilter,
     addAnnotation,

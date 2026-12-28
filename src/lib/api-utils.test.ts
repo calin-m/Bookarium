@@ -19,6 +19,8 @@ import {
   hasVerifiedSameOriginRequestContext,
   isBlockedContentAssetRequest,
   guardContentAssetRequest,
+  guardScraperBotRequest,
+  resolveTrustedProxyHops,
   escapePostgrestIlikePattern,
   isScannerProbePathname,
 } from './api-utils';
@@ -581,6 +583,73 @@ describe('api-utils', () => {
       } finally {
         vi.unstubAllEnvs();
       }
+    });
+  });
+
+  describe('guardScraperBotRequest, resolveTrustedProxyHops & non-collapsing fallback keys', () => {
+    it('blocks disallowed scraper UAs with 403 private, no-store on proxy-excluded routes and /covers/*', () => {
+      const blocked = guardScraperBotRequest({
+        headers: new Headers({ 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.0)' }),
+      });
+      expect(blocked?.status).toBe(403);
+      expect(blocked?.headers.get('Cache-Control')).toBe('private, no-store, max-age=0');
+      expect(blocked?.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+
+      expect(
+        guardScraperBotRequest({
+          headers: new Headers({ 'user-agent': 'OAI-SearchBot/1.0' }),
+        })
+      ).toBeNull();
+      expect(
+        guardScraperBotRequest({
+          headers: new Headers({ 'user-agent': 'Googlebot/2.1' }),
+        })
+      ).toBeNull();
+
+      expect(
+        guardContentAssetRequest({
+          url: 'https://bookarium.vercel.app/covers/1342.jpg',
+          headers: new Headers({ 'user-agent': 'Bytespider' }),
+        })?.status
+      ).toBe(403);
+    });
+
+    it('supports bounded TRUSTED_PROXY_HOPS for non-Vercel x-forwarded-for selection and non-collapsing malformed rate-limit keys', () => {
+      expect(resolveTrustedProxyHops({})).toBe(1);
+      expect(resolveTrustedProxyHops({ TRUSTED_PROXY_HOPS: '2' })).toBe(2);
+      expect(resolveTrustedProxyHops({ TRUSTED_PROXY_HOPS: '99' })).toBe(10);
+      expect(resolveTrustedProxyHops({ TRUSTED_PROXY_HOPS: '0' })).toBe(1);
+      expect(resolveTrustedProxyHops({ TRUSTED_PROXY_HOPS: 'abc' })).toBe(1);
+
+      vi.stubEnv('VERCEL', '0');
+      vi.stubEnv('TRUSTED_PROXY_HOPS', '2');
+      try {
+        expect(
+          getClientIp({
+            headers: new Headers({
+              'x-forwarded-for': '203.0.113.10, 198.51.100.20, 10.0.0.1',
+            }),
+          })
+        ).toBe('198.51.100.20');
+      } finally {
+        vi.unstubAllEnvs();
+      }
+
+      expect(
+        getRateLimitClientKey({
+          headers: new Headers({ 'x-forwarded-for': 'malformed-alpha' }),
+        })
+      ).toBe('raw:malformed-alpha');
+      expect(
+        getRateLimitClientKey({
+          headers: new Headers({ 'x-forwarded-for': 'malformed-beta' }),
+        })
+      ).toBe('raw:malformed-beta');
+      expect(
+        getRateLimitClientKey({
+          headers: new Headers({ 'x-forwarded-for': 'unknown' }),
+        })
+      ).toBe('unknown');
     });
   });
 });

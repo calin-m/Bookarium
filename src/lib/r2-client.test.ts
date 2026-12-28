@@ -98,7 +98,7 @@ describe('r2-client', () => {
     expect(await fetchR2CoverBytes(1342)).toEqual({ status: 'unconfigured' });
 
     stubValidR2Env();
-    expect(await fetchR2CoverBytes(0)).toEqual({ status: 'error' });
+    expect(await fetchR2CoverBytes(0)).toMatchObject({ status: 'error' });
 
     const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x01, 0x02]);
     const fetchSpy = vi
@@ -133,9 +133,9 @@ describe('r2-client', () => {
     expect(fetchSpy.mock.calls[0][1]).toEqual(expect.objectContaining({ redirect: 'manual' }));
 
     expect(await fetchR2CoverBytes(99999)).toEqual({ status: 'not_found' });
-    expect(await fetchR2CoverBytes(1342)).toEqual({ status: 'error' });
-    expect(await fetchR2CoverBytes(1342)).toEqual({ status: 'error' });
-    expect(await fetchR2CoverBytes(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2CoverBytes(1342)).toMatchObject({ status: 'error' });
+    expect(await fetchR2CoverBytes(1342)).toMatchObject({ status: 'error' });
+    expect(await fetchR2CoverBytes(1342)).toMatchObject({ status: 'error' });
   });
 
   it('fetches and decompresses .txt.gz book payloads while guarding invalid or corrupt bodies', async () => {
@@ -164,16 +164,16 @@ describe('r2-client', () => {
 
     expect(await fetchR2BookText(1342)).toEqual({ status: 'ok', text: rawBookText });
     expect(await fetchR2BookText(1342)).toEqual({ status: 'not_found' });
-    expect(await fetchR2BookText(1342)).toEqual({ status: 'error' });
-    expect(await fetchR2BookText(1342)).toEqual({ status: 'error' });
-    expect(await fetchR2BookText(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2BookText(1342)).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookText(1342)).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookText(1342)).toMatchObject({ status: 'error' });
   });
 
   it('guards pre-aborted signals, empty or oversized streams, and null-body arrayBuffer fallbacks', async () => {
     stubValidR2Env();
     const abortedController = new AbortController();
     abortedController.abort();
-    expect(await fetchR2CoverBytes(1342, abortedController.signal)).toEqual({ status: 'error' });
+    expect(await fetchR2CoverBytes(1342, abortedController.signal)).toMatchObject({ status: 'error' });
 
     const oversizedChunk = new Uint8Array(MAX_R2_COVER_BYTES + 16);
     const oversizedStream = new ReadableStream<Uint8Array>({
@@ -206,17 +206,17 @@ describe('r2-client', () => {
         arrayBuffer: async () => new ArrayBuffer(0),
       } as unknown as Response);
 
-    expect(await fetchR2CoverBytes(1342)).toEqual({ status: 'error' });
-    expect(await fetchR2CoverBytes(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2CoverBytes(1342)).toMatchObject({ status: 'error' });
+    expect(await fetchR2CoverBytes(1342)).toMatchObject({ status: 'error' });
     const bufOk = await fetchR2CoverBytes(1342);
     expect(bufOk.status).toBe('ok');
-    expect(await fetchR2CoverBytes(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2CoverBytes(1342)).toMatchObject({ status: 'error' });
 
     // Covers RFC3986 special-character signing, invalid text bookId, and HTML-sniffed image payload guard
     const config = getR2Config(validEnv)!;
     const specialSigned = signR2GetRequest(config, "books/a!(test)'*.txt.gz", new Date('2026-11-18T00:00:00.000Z'));
     expect(specialSigned.url).toContain('%21%28test%29%27%2A.txt.gz');
-    expect(await fetchR2BookText(0)).toEqual({ status: 'error' });
+    expect(await fetchR2BookText(0)).toMatchObject({ status: 'error' });
 
     vi.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response('<!DOCTYPE html><html>challenge</html>', {
@@ -224,7 +224,7 @@ describe('r2-client', () => {
         headers: { 'Content-Type': 'image/jpeg' },
       })
     );
-    expect(await fetchR2CoverBytes(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2CoverBytes(1342)).toMatchObject({ status: 'error' });
   });
 
   it('signs HEAD requests cleanly and probes cover existence via headR2CoverExists without downloading JPEG bytes', async () => {
@@ -292,20 +292,21 @@ describe('r2-client', () => {
     vi.spyOn(global, 'fetch').mockResolvedValueOnce(
       new Response(failingStream, { status: 200, headers: { 'Content-Type': 'application/gzip' } })
     );
-    expect(await fetchR2BookText(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2BookText(1342)).toMatchObject({ status: 'error' });
   });
 
   it('streams validated .epub and .html.zip archives from R2 and enforces ZIP magic bytes, headers, and byte limits', async () => {
     expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'unconfigured' });
 
     stubValidR2Env();
-    expect(await fetchR2BookArchiveStream(0, 'epub')).toEqual({ status: 'error' });
-    expect(await fetchR2BookArchiveStream(10_000_001, 'html_zip')).toEqual({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(0, 'epub')).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(10_000_001, 'html_zip')).toMatchObject({ status: 'error' });
 
     const preAborted = new AbortController();
     preAborted.abort();
-    expect(await fetchR2BookArchiveStream(1342, 'epub', preAborted.signal)).toEqual({
+    expect(await fetchR2BookArchiveStream(1342, 'epub', preAborted.signal)).toMatchObject({
       status: 'error',
+      reason: 'timeout',
     });
 
     const fetchSpy = vi
@@ -353,13 +354,13 @@ describe('r2-client', () => {
       );
 
     expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'not_found' });
-    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
-    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
-    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
-    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
-    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
-    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
-    expect(await fetchR2BookArchiveStream(1342, 'epub')).toEqual({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'epub')).toMatchObject({ status: 'error' });
     expect(fetchSpy).toHaveBeenCalledTimes(8);
 
     // Oversized initial header chunk (> MAX_R2_ARCHIVE_BYTES) & initial read rejection
@@ -378,8 +379,8 @@ describe('r2-client', () => {
       .mockResolvedValueOnce(new Response(oversizedInitialStream, { status: 200 }))
       .mockResolvedValueOnce(new Response(rejectingInitialStream, { status: 200 }));
 
-    expect(await fetchR2BookArchiveStream(1342, 'html_zip')).toEqual({ status: 'error' });
-    expect(await fetchR2BookArchiveStream(1342, 'html_zip')).toEqual({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'html_zip')).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookArchiveStream(1342, 'html_zip')).toMatchObject({ status: 'error' });
   });
 
   it('stitches split ZIP headers across stream pulls, detects mid-stream limits, and supports stream cancellation', async () => {
@@ -525,7 +526,7 @@ describe('r2-client', () => {
       body: { cancel: unreadCancelSpy },
     } as unknown as Response);
 
-    expect(await fetchR2BookText(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2BookText(1342)).toMatchObject({ status: 'error' });
     expect(unreadCancelSpy).toHaveBeenCalledTimes(1);
 
     // 2. externalSignal stays attached after headers resolve to abort an active archive pull
@@ -655,11 +656,11 @@ describe('r2-client', () => {
         headers: { 'Content-Type': 'image/jpeg' },
       })
     );
-    expect(await fetchR2CoverBytes(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2CoverBytes(1342)).toMatchObject({ status: 'error' });
   });
 
   it('fetchR2BookTextStream validates gzip magic and non-HTML text before streaming and respects maxCacheChars', async () => {
-    expect(await fetchR2BookTextStream(0)).toEqual({ status: 'error' });
+    expect(await fetchR2BookTextStream(0)).toMatchObject({ status: 'error' });
     expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'unconfigured' });
 
     vi.stubEnv('R2_ACCOUNT_ID', validEnv.R2_ACCOUNT_ID);
@@ -682,8 +683,8 @@ describe('r2-client', () => {
       .mockResolvedValueOnce(new Response(new Uint8Array(gzipped), { status: 200 }));
 
     expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'not_found' });
-    expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'error' });
-    expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2BookTextStream(1342)).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookTextStream(1342)).toMatchObject({ status: 'error' });
 
     const okRes = await fetchR2BookTextStream(1342, undefined, {
       maxCacheChars: 500,
@@ -746,11 +747,32 @@ describe('r2-client', () => {
         })
       );
 
-    expect(await fetchR2BookText(1342)).toEqual({ status: 'error' });
-    expect(await fetchR2BookText(1342)).toEqual({ status: 'error' });
-    expect(await fetchR2BookText(1342)).toEqual({ status: 'error' });
-    expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'error' });
-    expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'error' });
-    expect(await fetchR2BookTextStream(1342)).toEqual({ status: 'error' });
+    expect(await fetchR2BookText(1342)).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookText(1342)).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookText(1342)).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookTextStream(1342)).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookTextStream(1342)).toMatchObject({ status: 'error' });
+    expect(await fetchR2BookTextStream(1342)).toMatchObject({ status: 'error' });
+  });
+
+  it('logs sanitized structured JSON on R2 upstream HTTP errors without leaking signed URLs or secrets', async () => {
+    stubValidR2Env();
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce(new Response('Forbidden', { status: 403 }));
+
+    const res = await fetchR2BookText(1342);
+    expect(res).toEqual({ status: 'error', reason: 'http_status', upstreamStatus: 403 });
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    const rawLog = String(errorSpy.mock.calls[0]?.[0]);
+    const parsed = JSON.parse(rawLog) as Record<string, unknown>;
+    expect(parsed).toEqual({
+      level: 'error',
+      event: 'r2.upstream_error',
+      key: 'books/1342.txt.gz',
+      reason: 'http_status',
+      upstreamStatus: 403,
+    });
+    expect(rawLog).not.toContain(validEnv.R2_SECRET_ACCESS_KEY);
+    expect(rawLog).not.toContain('Authorization');
   });
 });

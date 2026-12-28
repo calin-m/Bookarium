@@ -3,7 +3,7 @@
 /**
  * @module src/components/presentation/Navbar
  * @scope Top navigation bar orchestrating view switching, collection counters, auth CTA/account hover menu, theme cycling, and hardware-adaptive active underline gliding.
- * @invariant Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), subscribe reactively to `useFellowshipStore` (`incomingInviteCount`) and `useAuthStore` email verification (`isEmailUnverified`) for the `Account` button's amber notification count bubble (`navbar-fellowship-dot`) and simplified hover/keyboard dropdown actions (`Account` + `Verify` badge when unverified, `Fellowship` / `Invitations` + count bubble, `Public Profile` when public, and `Sign Out`), disambiguate touch taps from desktop pointer hover and keyboard navigation (`aria-haspopup`, `aria-expanded`, `aria-controls`, `ArrowDown`, `Escape`, focus-out dismissal) on the Account dropdown inside `<AnimatePresence>`, label primary navigation (`aria-label="Primary navigation"` + `aria-current="page"`), render the standalone Compendium `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` without modifying `NAV_ITEMS`, debounce hover-intent `onPrefetchCompendium` by `COMPENDIUM_PREFETCH_HOVER_DELAY_MS` (`120 ms`, cancelled on `mouseLeave`, `click`, or unmount; `onFocus` remains immediate), forward optional `onCompendiumClick`, `onPrefetchCompendium`, and `onAccountNavigate` callbacks without coupling `Navbar` to `AppShellChromeProvider` or `useQueryClient`, prevent Spacebar scroll on the brand button, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `!activeTabId` (e.g. `'account'`).
+ * @invariant Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), subscribe reactively to `useFellowshipStore` via primitive `selectIncomingInviteCount` (`incomingInviteCount`) and `useAuthStore` email verification (`isEmailUnverified`) for the `Account` button's amber notification count bubble (`navbar-fellowship-dot`) and simplified hover/keyboard dropdown actions (`Account` + `Verify` badge when unverified, `Fellowship` / `Invitations` + count bubble, `Public Profile` when public, and `Sign Out`), disambiguate touch taps from desktop pointer hover and keyboard navigation (`aria-haspopup`, `aria-expanded`, `aria-controls`, `ArrowDown`, `Escape`, focus-out dismissal) on the Account dropdown with lightweight CSS entry transitions, support optional `signInHref` routing for static `(public)` pages lacking `<AuthModal />`, label primary navigation (`aria-label="Primary navigation"` + `aria-current="page"`), render the standalone Compendium `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` without modifying `NAV_ITEMS`, debounce hover-intent `onPrefetchCompendium` by `COMPENDIUM_PREFETCH_HOVER_DELAY_MS` (`120 ms`, cancelled on `mouseLeave`, `click`, or unmount; `onFocus` remains immediate), forward optional `onCompendiumClick`, `onPrefetchCompendium`, and `onAccountNavigate` callbacks without coupling `Navbar` to `AppShellChromeProvider` or `useQueryClient`, prevent Spacebar scroll on the brand button, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `!activeTabId` (e.g. `'account'`).
  * @rationale Coupling server auth hints, touch/pointer/keyboard accessibility, and capability-gated layout measurement eliminates hydration CTA flicker, sticky mobile hover traps, keyboard nav gaps, and main-thread jank on lower-tier devices.
  * @adr ADR-005, ADR-055, ADR-072, ADR-080, ADR-093
  */
@@ -11,17 +11,14 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useId } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
-import { motionTokens } from '@/components/motion/motion-config';
 import { User as UserIcon, LogOut, ShieldCheck, Users, Globe, ScrollText } from 'lucide-react';
-import { useShallow } from 'zustand/react/shallow';
 import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import { useHydratedBookshelfCounts } from '@/stores/useBookshelfStore';
 import { useHydratedAnnotationCount } from '@/stores/useAnnotationStore';
 import { useReaderStore, getActiveReadingCount } from '@/stores/useReaderStore';
 import { useThemeStore, getCookieValue } from '@/stores/useThemeStore';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { useFellowshipStore } from '@/stores/useFellowshipStore';
+import { useFellowshipStore, selectIncomingInviteCount } from '@/stores/useFellowshipStore';
 import { usePerformanceTier } from '@/hooks/usePerformanceTier';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { Button } from '@/components/ui/Button';
@@ -40,6 +37,7 @@ export interface NavbarProps {
   onCompendiumClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
   onAccountNavigate?: () => void;
   onPrefetchCompendium?: () => void;
+  signInHref?: string;
   isVisible?: boolean;
   hasShadow?: boolean;
   initialIsAuthenticated?: boolean;
@@ -57,6 +55,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onCompendiumClick,
   onAccountNavigate,
   onPrefetchCompendium,
+  signInHref,
   isVisible = true,
   hasShadow = true,
   initialIsAuthenticated,
@@ -78,18 +77,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isAuthLoading = useAuthStore((s) => s.isLoading);
   const openAuthModal = useAuthStore((s) => s.openAuthModal);
   const signOut = useAuthStore((s) => s.signOut);
-  const { circles: fellowshipCircles, symposiums: fellowshipSymposiums } = useFellowshipStore(
-    useShallow((s) => ({
-      circles: s.circles,
-      symposiums: s.symposiums,
-    }))
+  const incomingInviteCount = useFellowshipStore(
+    selectIncomingInviteCount(hasMounted ? user?.id : null)
   );
-  const incomingInviteCount =
-    hasMounted && user
-      ? fellowshipCircles.filter((c) => c.status === 'pending' && c.recipient_id === user.id)
-          .length +
-        fellowshipSymposiums.filter((s) => s.status === 'pending' && s.fellow_id === user.id).length
-      : 0;
   const isEmailVerified = Boolean(
     user &&
       (user.email_confirmed_at ||
@@ -491,7 +481,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   accountNotificationCount > 0 && (
                     <span
                       data-testid="navbar-fellowship-dot"
-                      className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-600 text-white border border-background text-[10px] font-bold leading-none inline-flex items-center justify-center shadow-xs pointer-events-none"
+                      className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-700 text-white border border-background text-[10px] font-bold leading-none inline-flex items-center justify-center shadow-xs pointer-events-none"
                       aria-label={`${accountNotificationCount} pending account notification${accountNotificationCount === 1 ? '' : 's'}`}
                     >
                       {accountNotificationCount > 9 ? '9+' : accountNotificationCount}
@@ -500,20 +490,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </Link>
 
-              <AnimatePresence>
-                {isAccountMenuOpen && (
-                  <motion.div
-                    id={accountMenuId}
-                    key="navbar-account-hover-menu"
-                    data-testid="navbar-account-hover-menu"
-                    role="menu"
-                    aria-label="Account Quick Actions"
-                    initial={{ opacity: 0, scale: 0.95, y: -4 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                    transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.smooth }}
-                    className="absolute right-0 top-full mt-1.5 w-52 rounded-xl border border-border bg-card shadow-xl p-1.5 z-50 origin-top-right"
-                  >
+              {isAccountMenuOpen && (
+                <div
+                  id={accountMenuId}
+                  key="navbar-account-hover-menu"
+                  data-testid="navbar-account-hover-menu"
+                  role="menu"
+                  aria-label="Account Quick Actions"
+                  className="absolute right-0 top-full mt-1.5 w-52 rounded-xl border border-border bg-card shadow-xl p-1.5 z-50 origin-top-right animate-in fade-in zoom-in-95 duration-150"
+                >
                     {(profile?.display_name || user) && (
                       <div className="px-2.5 py-2 border-b border-border mb-1">
                         <p className="text-xs font-serif font-bold text-foreground truncate">
@@ -542,7 +527,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       {isEmailUnverified && !isOffline && (
                         <span
                           data-testid="navbar-hover-verify-badge"
-                          className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-600 text-white shrink-0"
+                          className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-700 text-white shrink-0"
                           title="Verify your email address"
                         >
                           Verify
@@ -567,7 +552,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       {incomingInviteCount > 0 && (
                         <span
                           data-testid="navbar-hover-invite-count"
-                          className="min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-bold bg-amber-600 text-white inline-flex items-center justify-center shrink-0"
+                          className="min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-bold bg-amber-700 text-white inline-flex items-center justify-center shrink-0"
                         >
                           {incomingInviteCount > 99 ? '99+' : incomingInviteCount}
                         </span>
@@ -602,14 +587,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <LogOut className="w-3.5 h-3.5 shrink-0" />
                       <span>Sign Out</span>
                     </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                  </div>
+              )}
             </div>
           ) : (
             <Button
               variant={!isOffline && activeView === 'account' ? 'primary' : 'outline'}
-              onClick={() => (isOffline ? router.push(ROUTES.ACCOUNT) : openAuthModal('sign_in'))}
+              onClick={() => {
+                if (isOffline) {
+                  router.push(ROUTES.ACCOUNT);
+                } else if (signInHref) {
+                  router.push(signInHref);
+                } else {
+                  openAuthModal('sign_in');
+                }
+              }}
               title={isOffline ? 'Offline Account & Local Settings' : 'Sign In'}
               aria-label={isOffline ? 'Sign In (Offline Mode)' : 'Sign In'}
               className={`h-8 w-8 lg:w-auto px-0 lg:px-3 inline-flex items-center justify-center gap-1.5 font-mono text-xs font-bold ${

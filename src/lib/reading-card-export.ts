@@ -181,6 +181,13 @@ export function buildReadingShareText(config: ReadingCardConfig): string {
   const safeAuthor = config.author.trim() || 'Classical Author';
   const showProgress = config.includeProgress !== false;
   const clampedProgress = Math.max(0, Math.min(100, Math.round(config.progress ?? 0)));
+  const trimmedQuote = config.quote?.trim() || '';
+
+  if (!showProgress && trimmedQuote) {
+    const truncatedQuote =
+      trimmedQuote.length > 180 ? `${trimmedQuote.slice(0, 177).trimEnd()}…` : trimmedQuote;
+    return `“${truncatedQuote}” — ${safeTitle} by ${safeAuthor} on Bookarium — free public domain library.`;
+  }
 
   if (showProgress && clampedProgress > 0) {
     return `Currently reading “${safeTitle}” by ${safeAuthor} (${clampedProgress}% completed) on Bookarium — free public domain library.`;

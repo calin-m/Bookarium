@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/ast/contracts-catalog
  * @scope Layer-1 behavioral contract extractor exporting `TIER_1_CONTRACTED_MODULES`, `TIER_2_CONTRACTED_MODULES`, `TIER_3_CONTRACTED_MODULES`, `TIER_4_CONTRACTED_MODULES`, `PROTECTED_CONTRACTED_MODULES`, `CONTRACT_LAYER_ORDER`, `parseJsDocContractTags`, and `extractBehavioralContractsCatalog` across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`.
- * @invariant Preserve exact Tier-1..Tier-4 protected module lists (`268` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
+ * @invariant Preserve exact Tier-1..Tier-4 protected module lists (`269` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
  * @rationale Extracting JSDoc contract parsing and protection-tier registries isolates contract taxonomy rules cleanly behind the `ast-parser.js` facade.
  * @adr ADR-079, ADR-080, ADR-081, ADR-084
  */
@@ -86,9 +86,9 @@ const TIER_2_CONTRACTED_MODULES = [
   'src/lib/fellow-marginalia-sync.ts',
   'src/lib/public-profile-queries.ts',
   'src/components/pwa/ServiceWorkerRegister.tsx',
-  'src/app/(app)/privacy/page.tsx',
-  'src/app/(app)/terms/page.tsx',
-  'src/app/(app)/copyright/page.tsx',
+  'src/app/(public)/privacy/page.tsx',
+  'src/app/(public)/terms/page.tsx',
+  'src/app/(public)/copyright/page.tsx',
   'src/app/api/books/content/jurisdiction-gate.ts',
   'src/components/account/AccountDeleteModal.tsx',
   'src/lib/content-advisory.ts',
@@ -101,6 +101,7 @@ const TIER_2_CONTRACTED_MODULES = [
   'src/hooks/useOfflineCatalogFallback.ts',
   'src/components/presentation/AppShellChromeProvider.tsx',
   'src/lib/fellowship-mutations.ts',
+  'src/instrumentation.ts',
 ];
 
 const TIER_3_CONTRACTED_MODULES = [
@@ -322,6 +323,7 @@ function classifyContractLayer(relPath) {
   if (relPath === 'next.config.ts') return 'Config & Type Contracts';
   if (
     relPath === 'src/proxy.ts' ||
+    relPath === 'src/instrumentation.ts' ||
     relPath.startsWith('src/app/api/') ||
     /^src\/app\/(?:.*\/)?route\.[jt]sx?$/.test(relPath)
   ) {

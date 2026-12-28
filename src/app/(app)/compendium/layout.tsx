@@ -1,4 +1,9 @@
 import type { Metadata } from 'next';
+
+/**
+ * @module src/app/(app)/compendium/layout
+ * @scope Server layout defining canonical `/compendium` SEO, OpenGraph, and `/og/site.png` `summary_large_image` Twitter metadata for the Literary Compendium Reference Atlas.
+ */
 import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';

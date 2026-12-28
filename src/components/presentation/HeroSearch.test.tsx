@@ -304,11 +304,20 @@ describe('HeroSearch component', () => {
   });
 
   it('should shuffle to next passage within the featured book when rotate button is clicked', () => {
-    renderWithClient(<HeroSearch search="" />);
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1200 });
+    try {
+      renderWithClient(<HeroSearch search="" />);
 
-    const shuffleBtns = screen.getAllByRole('button', { name: /Shuffle/i });
-    expect(shuffleBtns.length).toBeGreaterThanOrEqual(1);
-    fireEvent.click(shuffleBtns[0]);
+      const bookStage = screen.getByTestId('hero-featured-book-3d-stage');
+      fireEvent.click(bookStage);
+
+      const shuffleBtns = screen.getAllByRole('button', { name: /Shuffle/i });
+      expect(shuffleBtns.length).toBeGreaterThanOrEqual(1);
+      fireEvent.click(shuffleBtns[0]);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: originalWidth });
+    }
   });
 
   it('should toggle pinned open and closed states on click and keyboard events on desktop, and trigger read from open action button', () => {
@@ -319,13 +328,16 @@ describe('HeroSearch component', () => {
     try {
       renderWithClient(<HeroSearch search="" onReadFeaturedBook={handleReadFeatured} />);
 
-      const bookStage = screen.getByRole('button', { name: /Click to pin open volume/i });
+      const bookStage = screen.getByTestId('hero-featured-book-3d-stage');
+      const pinToggle = screen.getByRole('button', { name: /Click to pin open volume/i });
       expect(bookStage).toHaveClass('book-3d-stage');
       expect(bookStage).not.toHaveClass('book-open');
+      expect(pinToggle).toHaveAttribute('aria-expanded', 'false');
 
       // Click to pin open
       fireEvent.click(bookStage);
       expect(bookStage).toHaveClass('book-open');
+      expect(pinToggle).toHaveAttribute('aria-expanded', 'true');
 
       // Action button in open state triggers onReadFeaturedBook
       const readBtn = screen.getByTestId('hero-book-read-btn');
@@ -336,18 +348,19 @@ describe('HeroSearch component', () => {
       // Click to pin closed
       fireEvent.click(bookStage);
       expect(bookStage).toHaveClass('book-closed');
+      expect(pinToggle).toHaveAttribute('aria-expanded', 'false');
 
       // Mouse leave resets pinState so next hover opens
       fireEvent.mouseLeave(bookStage);
       expect(bookStage).not.toHaveClass('book-closed');
 
-      // Hover in, click again
+      // Hover in, close via Escape on stage
       fireEvent.mouseEnter(bookStage);
-      fireEvent.keyDown(bookStage, { key: 'Enter' });
+      fireEvent.keyDown(bookStage, { key: 'Escape' });
       expect(bookStage).toHaveClass('book-closed');
 
-      // Keyboard Space to toggle
-      fireEvent.keyDown(bookStage, { key: ' ' });
+      // Dedicated keyboard pin toggle button opens cleanly
+      fireEvent.click(pinToggle);
       expect(bookStage).toHaveClass('book-open');
     } finally {
       Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: originalWidth });
@@ -361,7 +374,7 @@ describe('HeroSearch component', () => {
     try {
       renderWithClient(<HeroSearch search="" />);
 
-      const bookStage = screen.getByRole('button', { name: /Click to pin open volume/i });
+      const bookStage = screen.getByTestId('hero-featured-book-3d-stage');
       expect(bookStage).not.toHaveClass('book-open');
 
       // Click should not pin open on mobile
@@ -845,6 +858,33 @@ describe('HeroSearch component', () => {
       act(() => {
         vi.advanceTimersByTime(4000);
       });
+      vi.useRealTimers();
+    });
+
+    it('pauses typewriter ticks when activeMediaQuery does not match or document is hidden', () => {
+      vi.useFakeTimers();
+      const originalMatchMedia = window.matchMedia;
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      const { unmount } = render(
+        <HeroFeatureTypewriter activeMediaQuery="(max-width: 639.98px)" />
+      );
+      act(() => {
+        vi.advanceTimersByTime(6000);
+      });
+      expect(screen.getByText('100% Public Domain')).toBeInTheDocument();
+      unmount();
+
+      window.matchMedia = originalMatchMedia;
       vi.useRealTimers();
     });
   });

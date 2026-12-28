@@ -8,9 +8,9 @@
  * direct batch upserts into Supabase PostgreSQL (public.book_translations).
  *
  * @module scripts/ingest-translations
- * @scope Wikidata SPARQL (`P2034` / `P407`) FRBR work-clustering CLI populating idempotent cross-language edition links in `public.book_translations`.
- * @invariant Enforce all anti-collision clustering defenses (`isOmnibusOrAnthology`, surname compatibility, significant keyword matching, singleton pruning), enforce bounded `WIKIDATA_SPARQL_TIMEOUT_MS` (`45s`) HTTP socket timeout cleanly triggering `Defense 3` snapshot fallback, validate `book_id` public-domain catalog presence (`copyright !== true` via `filterValidCatalogBookIds` — throwing fail-closed by default unless callers explicitly supply `{ throwOnError: false }` — and `WHERE b.copyright = false` in `generateAtomicSeedSql`, handling empty-catalog `validBookIds.size === 0` skips), and execute bounded-retry bisected upserts (`upsertTranslationBatchesWithRetry`) failing non-zero on persistent write errors.
- * @invariant Support offline `--dry-run` / `--output=...` atomic SQL seed generation (`generateAtomicSeedSql`) cleanly even when Supabase env credentials are absent, validate CLI flags strictly, and append Markdown-escaped `H2` run telemetry (`appendTranslationsStepSummary`) to `$GITHUB_STEP_SUMMARY`.
+ * @scope Wikidata SPARQL (`P2034` / `P629` / `P407`) FRBR edition-to-work clustering CLI populating idempotent cross-language edition links in `public.book_translations`.
+ * @invariant Enforce all anti-collision clustering defenses (`clusterAndValidateTranslations`: `isOmnibusOrAnthology`, author surname compatibility, catalog-authoritative `public.books.languages[0]`, `is_original` from `?workLangCode`, singleton pruning), bounded `WIKIDATA_SPARQL_TIMEOUT_MS` (`45s`) HTTP socket timeout with exponential retry/backoff (`3` attempts) cleanly triggering `Defense 3` snapshot fallback (suppressing destructive pruning in fallback mode), validate `book_id` public-domain catalog presence (`copyright !== true && content_format !== 'none'` via `fetchCatalogBooksForTranslationValidation` / `filterValidCatalogBookIds` — throwing fail-closed by default unless callers explicitly supply `{ throwOnError: false }` — and `WHERE b.copyright = false AND b.content_format <> 'none'` in `generateAtomicSeedSql`, handling empty-catalog `validBookIds.size === 0` skips), prune stale copyrighted/none-format rows (`<= 500`/run) on full live Wikidata syncs, and execute bounded-retry bisected upserts (`upsertTranslationBatchesWithRetry`) failing non-zero on persistent write errors.
+ * @invariant Support offline `--dry-run` / explicit `--output=...` atomic SQL seed generation (`generateAtomicSeedSql`, never dirtying tracked `supabase/seed_translations.sql` on bare live runs) cleanly even when Supabase env credentials are absent, validate CLI flags strictly, and append Markdown-escaped `H2` run telemetry (`appendTranslationsStepSummary`) to `$GITHUB_STEP_SUMMARY`.
  * @rationale Strict anthology rejection, socket-bounded Wikidata queries, fail-closed catalog FK pre-validation, bisected batch retries, and public-domain `copyright !== true` filtering eliminate stalled CI runners, silent upsert drops, spurious cross-author translation links, and copyrighted volume associations.
  * @adr ADR-010, ADR-038, ADR-080, ADR-085, ADR-087, ADR-089
  * 
@@ -194,27 +194,42 @@ function checkHeuristicWorkMatch(bookA, bookB) {
   };
 }
 
-// 8. Stream Wikidata SPARQL with Fallback Snapshot (Blocker 1 & Defense 3)
+// 8. Stream Wikidata SPARQL with FRBR P629 Traversal, Bounded Retries & Fallback Snapshot (Blocker 1 & Defense 3)
 const WIKIDATA_SPARQL_TIMEOUT_MS = 45_000;
+const DEFAULT_WIKIDATA_SPARQL_RETRIES = 3;
+const DEFAULT_WIKIDATA_RETRY_DELAY_MS = 1500;
 const MAX_WIKIDATA_RESPONSE_BYTES = 32 * 1024 * 1024;
+const MAX_STALE_TRANSLATION_PRUNE_PER_RUN = 500;
 
-function fetchWikidataTranslations(limit = null, options = {}) {
-  const timeoutMs =
-    typeof options.timeoutMs === 'number' && options.timeoutMs > 0
-      ? options.timeoutMs
-      : WIKIDATA_SPARQL_TIMEOUT_MS;
-  const maxBytes =
-    typeof options.maxBytes === 'number' && options.maxBytes > 0
-      ? options.maxBytes
-      : MAX_WIKIDATA_RESPONSE_BYTES;
-  const httpsGet = typeof options.httpsGet === 'function' ? options.httpsGet : https.get;
+function isRetryableWikidataError(err) {
+  const msg = String((err && err.message) || err || '').toLowerCase();
+  return (
+    msg.includes('http 429') ||
+    msg.includes('http 500') ||
+    msg.includes('http 502') ||
+    msg.includes('http 503') ||
+    msg.includes('http 504') ||
+    msg.includes('timed out') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('socket hang up')
+  );
+}
+
+function fetchWikidataTranslationsOnce(limit, options) {
+  const timeoutMs = options.timeoutMs;
+  const maxBytes = options.maxBytes;
+  const httpsGet = options.httpsGet;
 
   return new Promise((resolve, reject) => {
     const limitClause = limit && Number.isInteger(limit) && limit > 0 ? `LIMIT ${limit}` : '';
     const sparql = `
-      SELECT ?work ?workLabel ?gutenbergId ?langCode WHERE {
-        ?work wdt:P2034 ?gutenbergId .
-        OPTIONAL { ?work wdt:P407 ?lang . ?lang wdt:P424 ?langCode . }
+      SELECT ?work ?gutenbergId ?itemLangCode ?workLangCode WHERE {
+        ?item wdt:P2034 ?gutenbergId .
+        OPTIONAL { ?item wdt:P629 ?parentWork . }
+        BIND(COALESCE(?parentWork, ?item) AS ?work)
+        OPTIONAL { ?item wdt:P407 ?itemLang . ?itemLang wdt:P424 ?itemLangCode . }
+        OPTIONAL { ?work wdt:P407 ?workLang . ?workLang wdt:P424 ?workLangCode . }
       }
       ${limitClause}
     `;
@@ -288,6 +303,44 @@ function fetchWikidataTranslations(limit = null, options = {}) {
   });
 }
 
+async function fetchWikidataTranslations(limit = null, options = {}) {
+  const timeoutMs =
+    typeof options.timeoutMs === 'number' && options.timeoutMs > 0
+      ? options.timeoutMs
+      : WIKIDATA_SPARQL_TIMEOUT_MS;
+  const maxBytes =
+    typeof options.maxBytes === 'number' && options.maxBytes > 0
+      ? options.maxBytes
+      : MAX_WIKIDATA_RESPONSE_BYTES;
+  const httpsGet = typeof options.httpsGet === 'function' ? options.httpsGet : https.get;
+  const retries =
+    Number.isInteger(options.retries) && options.retries > 0
+      ? options.retries
+      : DEFAULT_WIKIDATA_SPARQL_RETRIES;
+  const retryDelayMs =
+    typeof options.retryDelayMs === 'number' && options.retryDelayMs >= 0
+      ? options.retryDelayMs
+      : DEFAULT_WIKIDATA_RETRY_DELAY_MS;
+  const sleepFn = options.sleepFn || ((ms) => new Promise((r) => setTimeout(r, ms)));
+
+  let lastErr = null;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      return await fetchWikidataTranslationsOnce(limit, { timeoutMs, maxBytes, httpsGet });
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries && isRetryableWikidataError(err)) {
+        if (retryDelayMs > 0) {
+          await sleepFn(retryDelayMs * Math.pow(2, attempt - 1));
+        }
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr || new Error('Wikidata SPARQL query failed after retries');
+}
+
 function loadFallbackSnapshot() {
   const cachePath = path.join(__dirname, 'data', 'wikidata-translations-cache.json');
   if (fs.existsSync(cachePath)) {
@@ -313,7 +366,218 @@ function isTransientSupabaseError(err) {
   );
 }
 
-// 9. Foreign-Key Pre-Validation (Defense 4)
+// 9. Foreign-Key Pre-Validation & Catalog Metadata Loader (Defense 4)
+async function fetchCatalogBooksForTranslationValidation(supabase, candidateIds = [], options = {}) {
+  const validBooksById = new Map();
+  if (!supabase || !candidateIds || !candidateIds.length) return validBooksById;
+  const uniqueIds = Array.from(new Set(candidateIds.filter((id) => Number.isInteger(id) && id > 0)));
+  const chunkSize = 500;
+  const retries = Number.isInteger(options.retries) && options.retries > 0 ? options.retries : 1;
+  const baseDelayMs =
+    typeof options.baseDelayMs === 'number' && options.baseDelayMs >= 0 ? options.baseDelayMs : 0;
+  const throwOnError = options.throwOnError !== false;
+  const sleepFn = options.sleepFn || ((ms) => new Promise((r) => setTimeout(r, ms)));
+
+  for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+    const chunk = uniqueIds.slice(i, i + chunkSize);
+    let lastError = null;
+    let chunkData = null;
+
+    for (let attempt = 1; attempt <= retries; attempt++) {
+      try {
+        const { data, error } = await supabase
+          .from('books')
+          .select('id, title, authors, languages, copyright, content_format')
+          .in('id', chunk);
+
+        if (error) {
+          throw error;
+        }
+        chunkData = data || [];
+        lastError = null;
+        break;
+      } catch (err) {
+        lastError = err;
+        if (attempt < retries && baseDelayMs > 0) {
+          await sleepFn(baseDelayMs * attempt);
+        }
+      }
+    }
+
+    if (lastError) {
+      const msg = lastError.message || String(lastError);
+      if (throwOnError) {
+        throw new Error(`Foreign-key catalog pre-check failed: ${msg}`);
+      }
+      console.warn(`  ⚠ Foreign-key catalog pre-check warning: ${msg}`);
+      return null;
+    }
+
+    chunkData.forEach((r) => {
+      if (r && Number.isInteger(r.id) && r.copyright !== true && r.content_format !== 'none') {
+        validBooksById.set(r.id, r);
+      }
+    });
+  }
+
+  return validBooksById;
+}
+
+function hasUsableAuthorMetadata(book) {
+  if (!book || !Array.isArray(book.authors) || book.authors.length === 0) return false;
+  return book.authors.some((a) => {
+    const raw = typeof a === 'string' ? a : a?.name || '';
+    const clean = String(raw).trim().toLowerCase();
+    return clean.length > 0 && clean !== 'anonymous' && clean !== 'unknown' && clean !== 'various';
+  });
+}
+
+function clusterAndValidateTranslations(rawBindings = [], catalogBooksById = null) {
+  const clusters = new Map();
+  let omnibusQuarantinedCount = 0;
+  let authorMismatchCount = 0;
+  let skippedInvalidBookCount = 0;
+
+  for (const b of rawBindings) {
+    const rawWork = String(b?.work?.value || '').trim();
+    const workId = rawWork.split('/').pop() || '';
+    const bookId = parseInt(String(b?.gutenbergId?.value || ''), 10);
+    if (!workId || !Number.isInteger(bookId) || bookId <= 0) continue;
+
+    const catalogBook = catalogBooksById instanceof Map ? catalogBooksById.get(bookId) : null;
+    if (catalogBooksById instanceof Map && !catalogBook) {
+      skippedInvalidBookCount++;
+      continue;
+    }
+
+    if (catalogBook && isOmnibusOrAnthology(catalogBook.title)) {
+      omnibusQuarantinedCount++;
+      continue;
+    }
+
+    const catalogLang =
+      catalogBook && Array.isArray(catalogBook.languages) && catalogBook.languages.length > 0
+        ? normalizeLanguageToCode(catalogBook.languages[0])
+        : null;
+    const itemLangRaw = b?.itemLangCode?.value || b?.langCode?.value || '';
+    const workLangRaw = b?.workLangCode?.value || '';
+    const workOrigLang = workLangRaw ? normalizeLanguageToCode(workLangRaw) : null;
+    const resolvedLang =
+      catalogLang ||
+      (itemLangRaw ? normalizeLanguageToCode(itemLangRaw) : workOrigLang || 'en');
+
+    if (!clusters.has(workId)) {
+      clusters.set(workId, []);
+    }
+    const list = clusters.get(workId);
+    if (!list.some((item) => item.bookId === bookId)) {
+      list.push({
+        workId,
+        bookId,
+        language: resolvedLang,
+        workOrigLang,
+        catalogBook,
+      });
+    }
+  }
+
+  const translationsToInsert = [];
+  let singletonsCount = 0;
+
+  for (const [_workId, editions] of clusters.entries()) {
+    let validated = editions;
+    if (catalogBooksById instanceof Map && editions.length > 1) {
+      const anchor = editions.find((ed) => hasUsableAuthorMetadata(ed.catalogBook));
+      if (anchor) {
+        const filtered = [anchor];
+        for (const ed of editions) {
+          if (ed.bookId === anchor.bookId) continue;
+          if (hasUsableAuthorMetadata(ed.catalogBook)) {
+            if (!checkAuthorCompatibility(anchor.catalogBook, ed.catalogBook)) {
+              authorMismatchCount++;
+              continue;
+            }
+          }
+          filtered.push(ed);
+        }
+        validated = filtered;
+      }
+    }
+
+    if (validated.length < 2) {
+      singletonsCount++;
+      continue;
+    }
+
+    for (const ed of validated) {
+      const isOriginal = Boolean(ed.workOrigLang && ed.language === ed.workOrigLang);
+      translationsToInsert.push({
+        work_id: ed.workId,
+        book_id: ed.bookId,
+        language: ed.language,
+        is_original: isOriginal,
+      });
+    }
+  }
+
+  return {
+    canonicalWorks: clusters.size,
+    singletonsCount,
+    omnibusQuarantinedCount,
+    authorMismatchCount,
+    skippedInvalidBookCount,
+    translationsToInsert,
+  };
+}
+
+async function pruneStaleBookTranslationRows(supabase, options = {}) {
+  const maxPrune =
+    Number.isInteger(options.maxPrune) && options.maxPrune > 0
+      ? options.maxPrune
+      : MAX_STALE_TRANSLATION_PRUNE_PER_RUN;
+  const logger = options.logger || console;
+
+  const { data: existingRows, error: scanErr } = await supabase
+    .from('book_translations')
+    .select('work_id, book_id');
+  if (scanErr || !Array.isArray(existingRows) || existingRows.length === 0) {
+    return 0;
+  }
+
+  const allBookIds = Array.from(
+    new Set(existingRows.map((r) => r.book_id).filter((id) => Number.isInteger(id) && id > 0))
+  );
+  const validBooks = await fetchCatalogBooksForTranslationValidation(supabase, allBookIds, {
+    retries: 2,
+    baseDelayMs: 500,
+    throwOnError: true,
+  });
+  if (!(validBooks instanceof Map)) {
+    return 0;
+  }
+
+  const staleBookIds = allBookIds.filter((id) => !validBooks.has(id)).slice(0, maxPrune);
+  if (staleBookIds.length === 0) {
+    return 0;
+  }
+
+  let deletedCount = 0;
+  for (let i = 0; i < staleBookIds.length; i += 200) {
+    const chunk = staleBookIds.slice(i, i + 200);
+    const { error: delErr } = await supabase
+      .from('book_translations')
+      .delete()
+      .in('book_id', chunk);
+    if (delErr) {
+      logger.warn(`  ⚠ Failed pruning stale translation rows: ${delErr.message || delErr}`);
+      break;
+    }
+    deletedCount += chunk.length;
+  }
+
+  return deletedCount;
+}
+
 async function filterValidCatalogBookIds(supabase, candidateIds = [], options = {}) {
   if (!supabase || !candidateIds || !candidateIds.length) return new Set(candidateIds);
   const uniqueIds = Array.from(new Set(candidateIds.filter((id) => Number.isInteger(id) && id > 0)));
@@ -473,7 +737,7 @@ function generateAtomicSeedSql(translations = []) {
   sql += `JOIN public.books b ON b.id = v.book_id\n`;
   sql += `WHERE b.copyright = false AND b.content_format <> 'none'\n`;
   sql += `ON CONFLICT (work_id, book_id) DO UPDATE\n`;
-  sql += `SET language = EXCLUDED.language;\n\n`;
+  sql += `SET language = EXCLUDED.language, is_original = EXCLUDED.is_original;\n\n`;
   sql += `COMMIT;\n`;
 
   return sql;
@@ -546,6 +810,7 @@ Options:
     }
   } catch (err) {
     dataSource = 'Local Snapshot Fallback';
+    console.warn(`::warning::Wikidata SPARQL unreachable; using local fallback snapshot (skipping destructive pruning)`);
     console.warn(`\n⚠ Notice: Live Wikidata query failed (${err.message}). Engaging Defense 3 (Offline Snapshot).`);
     const snapshot = loadFallbackSnapshot();
     console.log(`  Loaded ${snapshot.length} canonical works from local snapshot.`);
@@ -555,95 +820,59 @@ Options:
         rawBindings.push({
           work: { value: `http://www.wikidata.org/entity/${item.workId}` },
           gutenbergId: { value: String(ed.bookId) },
-          langCode: { value: ed.langCode },
+          itemLangCode: { value: ed.langCode },
         });
       }
     }
   }
 
-  // Group bindings into work clusters
-  const clusters = new Map();
-  for (const b of rawBindings) {
-    const workId = b.work.value.split('/').pop();
-    const bookId = parseInt(b.gutenbergId.value, 10);
-    const lang = normalizeLanguageToCode(b.langCode?.value || 'en');
-
-    if (Number.isInteger(bookId) && bookId > 0) {
-      if (!clusters.has(workId)) {
-        clusters.set(workId, []);
-      }
-      const list = clusters.get(workId);
-      if (!list.some((item) => item.bookId === bookId)) {
-        list.push({ workId, bookId, language: lang });
-      }
-    }
+  // Optional catalog pre-load for live Supabase runs so edition languages, omnibus quarantine,
+  // and author compatibility run authoritatively before clustering.
+  let catalogBooksById = null;
+  if (supabase && !isDryRun) {
+    const rawCandidateIds = rawBindings
+      .map((b) => parseInt(String(b?.gutenbergId?.value || ''), 10))
+      .filter((id) => Number.isInteger(id) && id > 0);
+    console.log('\n🚀 Verifying foreign-key catalog integrity & metadata against public.books...');
+    catalogBooksById = await fetchCatalogBooksForTranslationValidation(supabase, rawCandidateIds, {
+      retries: 3,
+      baseDelayMs: 1000,
+      throwOnError: true,
+    });
   }
 
-  // Prune Singletons (Defense 6)
-  const translationsToInsert = [];
-  let singletonsCount = 0;
-
-  for (const [_workId, editions] of clusters.entries()) {
-    if (editions.length < 2) {
-      singletonsCount++;
-      continue;
-    }
-    for (const ed of editions) {
-      translationsToInsert.push({
-        work_id: ed.workId,
-        book_id: ed.bookId,
-        language: ed.language,
-        is_original: false,
-      });
-    }
-  }
+  const clustered = clusterAndValidateTranslations(rawBindings, catalogBooksById);
+  const translationsToInsert = clustered.translationsToInsert;
+  const singletonsCount = clustered.singletonsCount;
+  const skippedFkCount = clustered.skippedInvalidBookCount;
 
   console.log(`\n📊 Clustering Results:`);
-  console.log(`  • Canonical Works:              ${clusters.size}`);
+  console.log(`  • Canonical Works:              ${clustered.canonicalWorks}`);
+  console.log(`  • Omnibus Quarantined (Def 2):  ${clustered.omnibusQuarantinedCount}`);
+  console.log(`  • Author Mismatches (Blk 2):    ${clustered.authorMismatchCount}`);
   console.log(`  • Singletons Pruned (Def 6):    ${singletonsCount}`);
   console.log(`  • Multi-Edition Translation Rows: ${translationsToInsert.length}`);
 
-  // Emit SQL output if requested or default path provided
-  const targetSqlPath = outputPath || (isDryRun ? null : path.join(__dirname, '..', 'supabase', 'seed_translations.sql'));
-  if (targetSqlPath) {
+  // Gate SQL seed file emission strictly behind explicit --output=<path> so bare live runs never dirty git.
+  if (outputPath) {
     const sql = generateAtomicSeedSql(translationsToInsert);
-    const resolvedPath = path.resolve(targetSqlPath);
+    const resolvedPath = path.resolve(outputPath);
     fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
     fs.writeFileSync(resolvedPath, sql, 'utf8');
     console.log(`\n💾 Saved atomic SQL seed file: ${resolvedPath} (${(fs.statSync(resolvedPath).size / 1024).toFixed(2)} KB)`);
   }
 
-  let verifiedCount = translationsToInsert.length;
-  let skippedFkCount = 0;
+  const verifiedCount = translationsToInsert.length;
   let upsertedCount = 0;
+  let prunedStaleCount = 0;
 
   // Live Supabase Upsert
   if (supabase && !isDryRun) {
-    console.log('\n🚀 Verifying foreign-key catalog integrity against public.books...');
-    const candidateIds = translationsToInsert.map((t) => t.book_id);
-    const validBookIds = await filterValidCatalogBookIds(supabase, candidateIds, {
-      retries: 3,
-      baseDelayMs: 1000,
-      throwOnError: true,
-    });
-
-    const uniqueCandidateCount = new Set(candidateIds).size;
-    let finalTranslations = translationsToInsert;
-    if (validBookIds instanceof Set && validBookIds.size !== uniqueCandidateCount) {
-      finalTranslations = translationsToInsert.filter((t) => validBookIds.has(t.book_id));
-      skippedFkCount = translationsToInsert.length - finalTranslations.length;
-      verifiedCount = finalTranslations.length;
-      console.log(`  • Verified in Catalog:  ${finalTranslations.length} rows`);
-      console.log(`  • Safely Skipped (FK):  ${skippedFkCount} rows not present or copyrighted in public.books`);
-    } else {
-      console.log(`  • Verified in Catalog:  ${finalTranslations.length} rows (100% catalog coverage)`);
-    }
-
-    if (finalTranslations.length === 0) {
+    if (translationsToInsert.length === 0) {
       console.log('  ℹ Zero matching public.books catalog entries found; skipping Supabase upsert.');
     } else {
       console.log('\n🚀 Performing live batch upsert into Supabase (public.book_translations)...');
-      const upsertRes = await upsertTranslationBatchesWithRetry(supabase, finalTranslations, {
+      const upsertRes = await upsertTranslationBatchesWithRetry(supabase, translationsToInsert, {
         batchSize: 250,
         ignoreDuplicates: !shouldUpdateExisting,
       });
@@ -655,18 +884,26 @@ Options:
         );
       }
     }
+
+    if (!limit && dataSource === 'Wikidata SPARQL') {
+      prunedStaleCount = await pruneStaleBookTranslationRows(supabase);
+      if (prunedStaleCount > 0) {
+        console.log(`  🧹 Pruned ${prunedStaleCount} stale copyrighted/non-readable book_id group(s).`);
+      }
+    }
   }
 
   appendTranslationsStepSummary({
     mode: isDryRun ? 'DRY-RUN' : 'LIVE',
     strategy: shouldUpdateExisting ? 'OVERWRITE' : 'IDEMPOTENT MERGE',
     dataSource,
-    canonicalWorks: clusters.size,
+    canonicalWorks: clustered.canonicalWorks,
     singletonsPruned: singletonsCount,
     multiEditionRows: translationsToInsert.length,
     verifiedCount: supabase && !isDryRun ? verifiedCount : null,
     skippedFkCount,
     upsertedCount: supabase && !isDryRun ? upsertedCount : null,
+    prunedStaleCount: supabase && !isDryRun ? prunedStaleCount : null,
   });
 
   if (process.env.GITHUB_OUTPUT && !isDryRun) {
@@ -705,6 +942,9 @@ function appendTranslationsStepSummary(summaryData, options = {}) {
     ...(typeof summaryData.upsertedCount === 'number'
       ? [`| Rows Upserted (Supabase) | \`${summaryData.upsertedCount.toLocaleString()}\` |`]
       : []),
+    ...(typeof summaryData.prunedStaleCount === 'number' && summaryData.prunedStaleCount > 0
+      ? [`| Stale Rows Pruned | \`${summaryData.prunedStaleCount.toLocaleString()}\` |`]
+      : []),
   ];
   const block = `\n## 🌐 Relational Translations Sync — Run Report\n\n${rows.join('\n')}\n`;
   return appendStepSummary(stepSummaryPath, block, fsImpl);
@@ -731,6 +971,9 @@ module.exports = {
   fetchWikidataTranslations,
   loadFallbackSnapshot,
   isTransientSupabaseError,
+  fetchCatalogBooksForTranslationValidation,
+  clusterAndValidateTranslations,
+  pruneStaleBookTranslationRows,
   filterValidCatalogBookIds,
   upsertTranslationBatchesWithRetry,
   generateAtomicSeedSql,

@@ -629,4 +629,81 @@ describe('useHabitsStore', () => {
     const todayStr = new Date().toLocaleDateString('en-CA');
     expect(updated[todayStr]).toBe(45);
   });
+
+  it('Batch B (F-08.4): merges post-sync multi-device deltas additively, preserves pending on error, reconciles goal+year LWW, and clamps activeDates at 5000', async () => {
+    // 1. Seed previously synced state at 1200 reading / 400 listening
+    useHabitsStore.setState({
+      totalReadingSeconds: 1200,
+      totalListeningSeconds: 400,
+      pendingReadingSeconds: 0,
+      pendingListeningSeconds: 0,
+      lastHabitsSyncAt: '2026-12-28T09:00:00.000Z',
+      annualGoal: 12,
+      annualGoalYear: 2026,
+      goalUpdatedAt: '2026-12-28T08:00:00.000Z',
+    });
+
+    // Offline reading +300s & listening +100s on Device A
+    useHabitsStore.getState().addReadingDuration(300);
+    useHabitsStore.getState().addListeningDuration(100);
+    expect(useHabitsStore.getState().pendingReadingSeconds).toBe(300);
+    expect(useHabitsStore.getState().pendingListeningSeconds).toBe(100);
+
+    // Remote has Device B's extra reading (1600 > localBase 1200) and listening (700 > localBase 400)
+    mockMaybeSingle.mockResolvedValueOnce({
+      data: {
+        user_id: 'u-delta',
+        annual_goal: 24,
+        annual_goal_year: 2027,
+        active_dates: [],
+        total_reading_seconds: 1600,
+        total_listening_seconds: 700,
+        updated_at: '2026-12-28T10:00:00.000Z',
+      },
+      error: null,
+    });
+    mockUpsert.mockResolvedValueOnce({ error: { message: 'Temporary failure' } });
+
+    await useHabitsStore.getState().syncWithCloud('u-delta');
+    expect(useHabitsStore.getState().totalReadingSeconds).toBe(1900); // 1600 + 300
+    expect(useHabitsStore.getState().totalListeningSeconds).toBe(800); // 700 + 100
+    expect(useHabitsStore.getState().annualGoal).toBe(24);
+    expect(useHabitsStore.getState().annualGoalYear).toBe(2027);
+    // Upsert failed -> pending deltas preserved for retry!
+    expect(useHabitsStore.getState().pendingReadingSeconds).toBe(300);
+    expect(useHabitsStore.getState().pendingListeningSeconds).toBe(100);
+
+    // Retry succeeds -> deltas subtracted cleanly, no double-count on next sync
+    mockMaybeSingle.mockResolvedValueOnce({
+      data: {
+        user_id: 'u-delta',
+        annual_goal: 24,
+        annual_goal_year: 2027,
+        active_dates: [],
+        total_reading_seconds: 1600,
+        total_listening_seconds: 700,
+        updated_at: '2026-12-28T10:00:00.000Z',
+      },
+      error: null,
+    });
+    mockUpsert.mockResolvedValueOnce({ error: null });
+    await useHabitsStore.getState().syncWithCloud('u-delta');
+    expect(useHabitsStore.getState().pendingReadingSeconds).toBe(0);
+    expect(useHabitsStore.getState().pendingListeningSeconds).toBe(0);
+
+    // Year clamping to [1970, 2100]
+    useHabitsStore.getState().setAnnualGoal(10, 2500);
+    expect(useHabitsStore.getState().annualGoalYear).toBe(2100);
+    useHabitsStore.getState().setAnnualGoal(10, 1900);
+    expect(useHabitsStore.getState().annualGoalYear).toBe(1970);
+
+    // activeDates clamped to newest 5,000 ISO dates
+    const oversizedDates = Array.from({ length: 5020 }, (_, i) =>
+      new Date(Date.UTC(2012, 0, 1 + i)).toISOString().slice(0, 10)
+    );
+    useHabitsStore.setState({ activeDates: oversizedDates });
+    useHabitsStore.getState().recordDailyActivity('2026-12-28');
+    expect(useHabitsStore.getState().activeDates).toHaveLength(5000);
+    expect(useHabitsStore.getState().activeDates[4999]).toBe('2026-12-28');
+  });
 });

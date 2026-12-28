@@ -81,4 +81,49 @@ describe('useReaderKeyboardShortcuts', () => {
     expect(ctrlF.defaultPrevented).toBe(true);
     expect(onToggleSearch).toHaveBeenCalledTimes(1);
   });
+
+  it('respects modifier keys, scroll-mode pagination disable, contentEditable, and active overlays', () => {
+    const onToggleSearch = vi.fn();
+    const onNextPage = vi.fn();
+    const onPrevPage = vi.fn();
+
+    const { rerender } = renderHook(
+      ({ isPaginationEnabled, isOverlayActive }) =>
+        useReaderKeyboardShortcuts({
+          onToggleSearch,
+          onNextPage,
+          onPrevPage,
+          isPaginationEnabled,
+          isOverlayActive,
+        }),
+      { initialProps: { isPaginationEnabled: true, isOverlayActive: false } }
+    );
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true, cancelable: true }));
+    expect(onPrevPage).not.toHaveBeenCalled();
+    expect(onNextPage).not.toHaveBeenCalled();
+    expect(onToggleSearch).not.toHaveBeenCalled();
+
+    const editable = document.createElement('div');
+    editable.setAttribute('contenteditable', 'true');
+    Object.defineProperty(editable, 'isContentEditable', { value: true });
+    document.body.appendChild(editable);
+    editable.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(onNextPage).not.toHaveBeenCalled();
+
+    // Scroll mode disables PageUp/PageDown/Arrow paging
+    rerender({ isPaginationEnabled: false, isOverlayActive: false });
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true }));
+    expect(onNextPage).not.toHaveBeenCalled();
+
+    // Open overlays suppress '/' and pagination shortcuts
+    rerender({ isPaginationEnabled: true, isOverlayActive: true });
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true }));
+    expect(onToggleSearch).not.toHaveBeenCalled();
+    expect(onNextPage).not.toHaveBeenCalled();
+  });
 });

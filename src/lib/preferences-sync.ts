@@ -2,7 +2,7 @@
  * @module src/lib/preferences-sync
  * @scope Cross-store scholar preferences coordinator bundling active display/narration/library-browsing settings (19-key cloud snapshot; keeping `speechVoiceURI` and `offlineStorageLimitMb` strictly device-local), `customDefaults` presets, write-only pre-sign-out flushing (`flushPendingPreferencesCloudSync`), and LWW `public.profiles.preferences` cloud sync.
  * @invariant Sanitize every untrusted local or cloud field through `sanitizePreferencesSnapshot` with clamped numeric bounds and strict enum allowlists (safely ignoring legacy `speechVoiceURI` keys in older cloud payloads so OS Web Speech URIs never overwrite across devices), and resolve adaptive baseline font sizing (`resolveDefaultReaderFontSize`) and hardware-tier page transitions (`resolveDefaultPageTransition`) via `getFactoryPreferences`.
- * @invariant Perform Last-Write-Wins reconciliation strictly on `updatedAt` timestamps in `public.profiles.preferences` JSONB (writing only `preferences`, with non-writing fallback read compatibility for pre-migration legacy payloads), heal unsynced local `useThemeStore` vs. `useReaderStore` theme drift without aborting cloud `customDefaults` / LWW reconciliation, flush any queued debounce edits cleanly via `flushPendingPreferencesCloudSync()` on sign-out without emitting requests when clean or offline, and preserve unauthenticated local customization on sign-out unless explicitly wiped.
+ * @invariant Perform Last-Write-Wins reconciliation independently on `updatedAt` (active snapshot) and `customDefaultsUpdatedAt` (saved `"My Default"` preset) in `public.profiles.preferences` JSONB (writing only `preferences`, with non-writing fallback read compatibility for pre-migration legacy payloads), heal unsynced local `useThemeStore` vs. `useReaderStore` theme drift without aborting cloud `customDefaults` / LWW reconciliation, flush any queued debounce edits cleanly via `flushPendingPreferencesCloudSync()` on sign-out without emitting requests when clean or offline, and preserve unauthenticated local customization on sign-out unless explicitly wiped.
  * @rationale Centralizing cross-store capture/application breaks circular dependencies between `useThemeStore`, `useReaderStore`, `usePreferencesStore`, and `useAnnotationStore`, while consolidating settings into `profiles.preferences` removes split-brain legacy column dual-writes.
  * @adr ADR-073, ADR-079, ADR-080, ADR-086, ADR-087
  */
@@ -56,6 +56,7 @@ export type ReaderAppearanceSnapshot = Pick<
 export interface ProfilePreferencesPayload {
   active: ScholarPreferencesSnapshot;
   customDefaults: ScholarPreferencesSnapshot | null;
+  customDefaultsUpdatedAt?: string | null;
   updatedAt: string;
 }
 
@@ -355,12 +356,14 @@ export function buildProfilePreferencesPayload(
   preferences: Json;
 } {
   const active = getActivePreferencesSnapshot();
-  const { customDefaults, preferencesUpdatedAt } = usePreferencesStore.getState();
+  const { customDefaults, customDefaultsUpdatedAt, preferencesUpdatedAt } =
+    usePreferencesStore.getState();
   const updatedAt = updatedAtOverride || preferencesUpdatedAt || new Date().toISOString();
 
   const payload: ProfilePreferencesPayload = {
     active,
     customDefaults: customDefaults ? sanitizePreferencesSnapshot(customDefaults) : null,
+    ...(customDefaultsUpdatedAt ? { customDefaultsUpdatedAt } : {}),
     updatedAt,
   };
 
@@ -460,7 +463,9 @@ export function saveCurrentAsCustomDefaults(
   options: { syncCloud?: boolean; syncDelayMs?: number; tier?: 'high' | 'medium' | 'low' } = {}
 ): ScholarPreferencesSnapshot {
   const snapshot = getActivePreferencesSnapshot(options.tier);
-  usePreferencesStore.getState().setCustomDefaults(snapshot);
+  const prefStore = usePreferencesStore.getState();
+  prefStore.setCustomDefaults(snapshot);
+  prefStore.setCustomDefaultsUpdatedAt(new Date().toISOString());
   if (options.syncCloud !== false) {
     schedulePreferencesCloudSync(options.syncDelayMs ?? 0);
   }
@@ -493,7 +498,9 @@ export function resetAllPreferencesToFactoryDefaults(
   } = {}
 ): ScholarPreferencesSnapshot {
   if (options.clearCustomPreset) {
-    usePreferencesStore.getState().setCustomDefaults(null);
+    const prefStore = usePreferencesStore.getState();
+    prefStore.setCustomDefaults(null);
+    prefStore.setCustomDefaultsUpdatedAt(new Date().toISOString());
   }
   const factoryTarget = getFactoryPreferences(undefined, options.tier);
   const applied = applyPreferencesSnapshot(factoryTarget, {
@@ -508,7 +515,9 @@ export function resetAllPreferencesToFactoryDefaults(
     pageTransition: READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
   });
   if (options.clearCustomPreset && options.syncCloud === false) {
-    usePreferencesStore.getState().setPreferencesUpdatedAt(null);
+    const prefStore = usePreferencesStore.getState();
+    prefStore.setPreferencesUpdatedAt(null);
+    prefStore.setCustomDefaultsUpdatedAt(null);
   }
   return applied;
 }
@@ -569,8 +578,15 @@ export function reconcileCloudPreferencesWithLocal(
     useReaderStore.getState().setTheme(globalTheme);
   }
 
-  const localUpdatedAt = usePreferencesStore.getState().preferencesUpdatedAt;
+  const prefStore = usePreferencesStore.getState();
+  const localUpdatedAt = prefStore.preferencesUpdatedAt;
   const localTime = localUpdatedAt ? new Date(localUpdatedAt).getTime() : 0;
+  const localCustomDefaults = prefStore.customDefaults;
+  const localCustomUpdatedAt = localUpdatedAt
+    ? prefStore.customDefaultsUpdatedAt || (localCustomDefaults ? localUpdatedAt : null)
+    : null;
+  const localCustomTime = localCustomUpdatedAt ? Date.parse(localCustomUpdatedAt) : 0;
+  const safeLocalCustomTime = Number.isFinite(localCustomTime) ? localCustomTime : 0;
 
   const rawPrefs = profile.preferences;
   const hasStructuredCloudPrefs =
@@ -586,6 +602,15 @@ export function reconcileCloudPreferencesWithLocal(
         ? cloudRecord.updatedAt
         : profile.updated_at;
     const remoteTime = remoteUpdatedAt ? new Date(remoteUpdatedAt).getTime() : 0;
+    const remoteCustomUpdatedAt =
+      typeof cloudRecord.customDefaultsUpdatedAt === 'string' &&
+      Number.isFinite(Date.parse(cloudRecord.customDefaultsUpdatedAt))
+        ? cloudRecord.customDefaultsUpdatedAt
+        : remoteUpdatedAt;
+    const remoteCustomTime = remoteCustomUpdatedAt ? Date.parse(remoteCustomUpdatedAt) : 0;
+    const safeRemoteCustomTime = Number.isFinite(remoteCustomTime) ? remoteCustomTime : 0;
+
+    let shouldPushMerged = false;
 
     if (!localUpdatedAt || remoteTime >= localTime) {
       if (cloudRecord.active && typeof cloudRecord.active === 'object') {
@@ -603,19 +628,48 @@ export function reconcileCloudPreferencesWithLocal(
           useReaderStore.setState({ isPageTransitionCustomized: false });
         }
       }
-      if ('customDefaults' in cloudRecord) {
-        const remoteCustom = cloudRecord.customDefaults
-          ? sanitizePreferencesSnapshot(cloudRecord.customDefaults, FACTORY_PREFERENCES)
-          : null;
-        usePreferencesStore.getState().setCustomDefaults(remoteCustom);
-      }
       if (hadThemeDrift) {
-        schedulePreferencesCloudSync(0);
+        shouldPushMerged = true;
       } else if (remoteUpdatedAt) {
         usePreferencesStore.getState().setPreferencesUpdatedAt(remoteUpdatedAt);
       }
     } else {
-      // Local preferences were modified more recently (e.g. while offline) -> push to cloud
+      // Local active preferences were modified more recently (e.g. while offline) -> push to cloud
+      shouldPushMerged = true;
+    }
+
+    // Reconcile customDefaults independently so saving "My Default" on Device A is never
+    // clobbered by casual active typography tweaks on Device B.
+    const hasExplicitRemoteCustomTimestamp =
+      typeof cloudRecord.customDefaultsUpdatedAt === 'string' &&
+      Number.isFinite(Date.parse(cloudRecord.customDefaultsUpdatedAt));
+    const hasLocalCustomTimestamp = Boolean(
+      localUpdatedAt &&
+        prefStore.customDefaultsUpdatedAt &&
+        Number.isFinite(Date.parse(prefStore.customDefaultsUpdatedAt))
+    );
+    const shouldReconcileCustomIndependently =
+      hasExplicitRemoteCustomTimestamp || hasLocalCustomTimestamp;
+
+    if ('customDefaults' in cloudRecord) {
+      const adoptRemoteCustom = shouldReconcileCustomIndependently
+        ? !localUpdatedAt || safeRemoteCustomTime >= safeLocalCustomTime
+        : !localUpdatedAt || remoteTime >= localTime;
+      if (adoptRemoteCustom) {
+        const remoteCustom = cloudRecord.customDefaults
+          ? sanitizePreferencesSnapshot(cloudRecord.customDefaults, FACTORY_PREFERENCES)
+          : null;
+        usePreferencesStore.getState().setCustomDefaults(remoteCustom);
+        usePreferencesStore
+          .getState()
+          .setCustomDefaultsUpdatedAt(remoteCustomUpdatedAt || null);
+      } else if (shouldReconcileCustomIndependently) {
+        // Local customDefaults preset is newer than remote -> merge & push to cloud
+        shouldPushMerged = true;
+      }
+    }
+
+    if (shouldPushMerged) {
       schedulePreferencesCloudSync(0);
     }
     return;

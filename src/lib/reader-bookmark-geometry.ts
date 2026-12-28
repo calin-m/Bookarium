@@ -262,8 +262,8 @@ export function resolveTextRowSpanInElement(
 const DEFAULT_ROW_Y_TOLERANCE_PX = 4;
 
 export interface SourceDomOffsetMap {
-  sourceToDom: number[];
-  domToSource: number[];
+  sourceToDom: Int32Array;
+  domToSource: Int32Array;
   domTotalChars: number;
 }
 
@@ -278,8 +278,8 @@ export function buildSourceToDomOffsetMap(
   const domText = segments.map((s) => s.node.nodeValue ?? '').join('');
   const domTotalChars = domText.length;
   const sourceLen = sourceText.length;
-  const sourceToDom = new Array<number>(sourceLen + 1).fill(domTotalChars);
-  const domToSource = new Array<number>(domTotalChars + 1).fill(sourceLen);
+  const sourceToDom = new Int32Array(sourceLen + 1);
+  const domToSource = new Int32Array(domTotalChars + 1);
 
   if (domText === sourceText) {
     for (let i = 0; i <= sourceLen; i++) {
@@ -288,6 +288,9 @@ export function buildSourceToDomOffsetMap(
     }
     return { sourceToDom, domToSource, domTotalChars };
   }
+
+  sourceToDom.fill(domTotalChars);
+  domToSource.fill(sourceLen);
 
   let i = 0;
   let j = 0;

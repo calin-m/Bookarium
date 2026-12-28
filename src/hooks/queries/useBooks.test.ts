@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { renderHook, waitFor, act } from '@testing-library/react';
+import { renderHook, waitFor, act, cleanup } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
@@ -46,6 +46,7 @@ function createWrapper() {
 }
 
 afterEach(() => {
+  cleanup();
   vi.useRealTimers();
   clearCachedBookPassages();
   useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
@@ -90,11 +91,12 @@ describe('useBooks hook', () => {
     };
 
     const { TestWrapper } = createWrapper();
-    const { result: matching } = renderHook(
+    const { result: matching, unmount: unmountMatching } = renderHook(
       () => useBooks({}, { initialData: seededResponse }),
       { wrapper: TestWrapper }
     );
     expect(matching.current.data?.results[0]?.title).toBe('SSR Seeded Classic');
+    unmountMatching();
 
     useJurisdictionStore.setState({ country: 'DE', overrideCountry: null });
     const { TestWrapper: GermanWrapper } = createWrapper();

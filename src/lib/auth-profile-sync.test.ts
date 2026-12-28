@@ -289,4 +289,51 @@ describe('auth-profile-sync', () => {
 
     fetchSpy.mockRestore();
   });
+
+  it('Batch B (F-03.2): drops stale pending preferences patch before flushing when remote preferences are newer', async () => {
+    const newerRemotePrefs = {
+      updatedAt: '2026-12-28T12:00:00.000Z',
+      active: { theme: 'sepia' },
+    };
+    mockRpc.mockResolvedValueOnce({
+      data: [{ ...sampleProfile, preferences: newerRemotePrefs, updated_at: '2026-12-28T12:00:00.000Z' }],
+      error: null,
+    });
+    state.pendingProfileUpdates = {
+      userId: 'user-profile-1',
+      patch: {
+        preferences: { updatedAt: '2026-12-20T00:00:00.000Z', active: { theme: 'dark' } },
+        updated_at: '2026-12-20T00:00:00.000Z',
+      },
+    };
+
+    await state.fetchProfile();
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(state.pendingProfileUpdates).toBeNull();
+    expect(state.profile?.preferences).toEqual(newerRemotePrefs);
+
+    // Newer offline preferences patch flushes and merges onto profile without a second RPC read
+    profileSyncController.invalidateCooldown('user-profile-1');
+    mockRpc.mockResolvedValueOnce({
+      data: [{ ...sampleProfile, preferences: newerRemotePrefs, updated_at: '2026-12-28T12:00:00.000Z' }],
+      error: null,
+    });
+    const newerLocalPrefs = {
+      updatedAt: '2026-12-29T08:00:00.000Z',
+      active: { theme: 'dark' },
+    };
+    state.pendingProfileUpdates = {
+      userId: 'user-profile-1',
+      patch: { preferences: newerLocalPrefs, updated_at: '2026-12-29T08:00:00.000Z' },
+    };
+
+    await state.fetchProfile();
+    expect(mockRpc).toHaveBeenCalledTimes(2);
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ preferences: newerLocalPrefs })
+    );
+    expect(state.pendingProfileUpdates).toBeNull();
+    expect(state.profile?.preferences).toEqual(newerLocalPrefs);
+  });
 });

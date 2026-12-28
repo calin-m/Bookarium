@@ -88,4 +88,49 @@ describe('epub-pagination', () => {
     );
     expect(result.richPagesByChapter[0].length).toBe(result.chaptersWithPagination[0].pageCount);
   });
+
+  it('indexes epub-* fragment IDs and sourceDocPath coordinates across chapters and pages', () => {
+    const ch1Blocks = collectBlocksFromNodes([
+      {
+        type: 'element',
+        tag: 'p',
+        attrs: { id: 'epub-fn-ref' },
+        children: [{ type: 'text', text: 'First chapter footnote marker.' }],
+      },
+    ]);
+    const ch2Blocks = collectBlocksFromNodes([
+      {
+        type: 'element',
+        tag: 'p',
+        attrs: { id: 'epub-note-1' },
+        children: [{ type: 'text', text: 'Footnote body in appendix.' }],
+      },
+    ]);
+
+    const result = buildPaginatedRichChapters([
+      {
+        id: 0,
+        title: 'Chapter 1',
+        displayTitle: 'Chapter 1',
+        blocks: ch1Blocks,
+        isPlateOnly: false,
+        startsWithHeading: false,
+        sourceDocPath: 'OEBPS/ch1.xhtml',
+      },
+      {
+        id: 1,
+        title: 'Notes',
+        displayTitle: 'Notes',
+        blocks: ch2Blocks,
+        isPlateOnly: false,
+        startsWithHeading: false,
+        sourceDocPath: 'OEBPS/notes.xhtml',
+      },
+    ]);
+
+    expect(result.fragmentLocations['OEBPS/ch1.xhtml']).toEqual({ chapterIndex: 0, page: 1 });
+    expect(result.fragmentLocations['OEBPS/ch1.xhtml#epub-fn-ref']).toEqual({ chapterIndex: 0, page: 1 });
+    expect(result.fragmentLocations['OEBPS/notes.xhtml#epub-note-1']).toEqual({ chapterIndex: 1, page: 1 });
+    expect(result.fragmentLocations['epub-note-1']).toEqual({ chapterIndex: 1, page: 1 });
+  });
 });

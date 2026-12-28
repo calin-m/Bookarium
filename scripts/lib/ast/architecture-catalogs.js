@@ -846,10 +846,10 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
     },
     {
       id: 'worker_proxy',
-      layer: 'Background Web Worker & Edge Reverse Proxy',
-      scope: '`src/workers/*.test.ts` & `src/proxy.test.ts`',
-      match: (f) => f.startsWith('src/workers/') || f === 'src/proxy.test.ts',
-      strategy: 'Off-thread Web Worker message lifecycle (`GutenbergWorkerInput` -> `GutenbergWorkerOutput`) and Edge Geo-IP / cookie / Supabase session refresh proxy tests.',
+      layer: 'Background Web Worker, Edge Proxy & Instrumentation',
+      scope: '`src/workers/*.test.ts`, `src/proxy.test.ts` & `src/instrumentation.test.ts`',
+      match: (f) => f.startsWith('src/workers/') || f === 'src/proxy.test.ts' || f === 'src/instrumentation.test.ts',
+      strategy: 'Off-thread Web Worker message lifecycle (`GutenbergWorkerInput` -> `GutenbergWorkerOutput`), Edge Geo-IP / cookie / Supabase session refresh proxy tests, and Next.js 16 sanitized `onRequestError` instrumentation tests.',
     },
     {
       id: 'mocks',
@@ -870,7 +870,7 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
       layer: 'CLI Data Ingestion Pipelines & AST Security Rules',
       scope: '`scripts/**/*.test.ts`',
       match: (f) => f.startsWith('scripts/'),
-      strategy: 'Hermetic `pg_catalog.csv.gz` & `rdf-files.tar.bz2` `rsync`-only acquisition (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` `::gutenberg-epub/feeds/`, `--list-only --no-motd` server `mtime` freshness check + `--rsync-host` pinning, `--progress` telemetry, `< 64 KB/s` throttle abort, `<dcterms:rights>` extraction & HTML outage rejection), RFC 4180 CSV parsing, in-RAM `gutenberg-catalog-cache.json.gz` snapshot diffing, Cloudflare R2 `ListObjectsV2` / targeted `rsync --files-from` (`ftp.ibiblio.org` ↔ `aleph.gutenberg.org`) delta asset sync (`_meta/r2-sync-state.json.gz`, copyright/withdrawn pruning, bounded `$GITHUB_STEP_SUMMARY` tables), shared zero-dependency CLI common utilities (`cli-common.test.ts`), R2 SigV4 (`r2-sigv4.test.ts`), & Project Gutenberg `rsync` (`gutenberg-rsync.test.ts`) helpers, TTY/CI-aware CLI progress telemetry (`cli-progress.test.ts`), & read-only `.txt.gz` integrity scanning (`scan-r2-content.test.ts`), `quote-diff.json` hand-off, strict Cloudflare R2-only featured quotes extraction, Wikidata SPARQL FRBR translation clustering, Babel AST / SQL contract & layer-boundary checks (`ast-parser.test.ts`), Mermaid validator (`mermaid-validator.test.ts`), SQL/YAML schema parser (`schema-workflow-parser.test.ts`), stateless SAST validator checks (`sast-validators.test.ts`), and 9-rule ESLint AST & request-taint security verification (`bookarium-security.test.ts`, `security-taint-helpers.test.ts`).',
+      strategy: 'Hermetic `pg_catalog.csv.gz` & `rdf-files.tar.bz2` official `https://www.gutenberg.org/cache/epub/feeds/` HTTPS primary with `rsync` failover (`ftp.ibiblio.org` <-> `aleph.gutenberg.org` `::gutenberg-epub/feeds/`, `--list-only --no-motd` server `mtime` freshness check + `--rsync-host` pinning, `--progress` telemetry, `< 64 KB/s` throttle abort, `<dcterms:rights>` extraction & HTML outage rejection), RFC 4180 CSV parsing, in-RAM `gutenberg-catalog-cache.json.gz` snapshot diffing, Cloudflare R2 `ListObjectsV2` / targeted `rsync`-only `--files-from` (`ftp.ibiblio.org` ↔ `aleph.gutenberg.org`) delta asset sync (`_meta/r2-sync-state.json.gz`, copyright/withdrawn pruning, bounded `$GITHUB_STEP_SUMMARY` tables), shared zero-dependency CLI common utilities (`cli-common.test.ts`), R2 SigV4 (`r2-sigv4.test.ts`), & Project Gutenberg `rsync` (`gutenberg-rsync.test.ts`) helpers, TTY/CI-aware CLI progress telemetry (`cli-progress.test.ts`), & read-only `.txt.gz` integrity scanning (`scan-r2-content.test.ts`), `quote-diff.json` hand-off, strict Cloudflare R2-only featured quotes extraction, Wikidata SPARQL FRBR translation clustering, Babel AST / SQL contract & layer-boundary checks (`ast-parser.test.ts`), Mermaid validator (`mermaid-validator.test.ts`), SQL/YAML schema parser (`schema-workflow-parser.test.ts`), stateless SAST validator checks (`sast-validators.test.ts`), and 9-rule ESLint AST & request-taint security verification (`bookarium-security.test.ts`, `security-taint-helpers.test.ts`).',
     },
   ];
 

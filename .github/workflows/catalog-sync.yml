@@ -70,7 +70,7 @@ jobs:
   sync:
     name: Stream & Sync Gutenberg Catalog, R2 Assets, Translations & Quotes
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     outputs:
       publish_snapshot: ${{ steps.prepare_snapshot.outputs.publish_snapshot }}
 
@@ -382,16 +382,30 @@ jobs:
               SWR_TAGS="${SWR_TAGS:+$SWR_TAGS,}$R2_SWR_TAGS"
             fi
           fi
+          SWR_EXIT=0
+          HARD_EXIT=0
           if [ -n "$SWR_TAGS" ]; then
-            node scripts/purge-vercel-cache.js --tags="$SWR_TAGS"
+            if ! node scripts/purge-vercel-cache.js --tags="$SWR_TAGS"; then
+              SWR_EXIT=$?
+              echo "::warning::SWR Edge cache purge exited with code ${SWR_EXIT}; proceeding to legal hard-delete purge check." >&2
+            fi
           else
             echo "No catalog, translation, quote, or new cover mutations detected; skipping SWR Edge cache purge cleanly."
           fi
           if [ -s "r2-purge-tags.txt" ]; then
             R2_HARD_TAGS="$(tr -d ' \r\n' < r2-purge-tags.txt)"
             if [ -n "$R2_HARD_TAGS" ]; then
-              node scripts/purge-vercel-cache.js --tags="$R2_HARD_TAGS" --hard-delete
+              if ! node scripts/purge-vercel-cache.js --tags="$R2_HARD_TAGS" --hard-delete; then
+                HARD_EXIT=$?
+                echo "::error::Legal hard-delete Edge cache purge failed with code ${HARD_EXIT}." >&2
+              fi
             fi
+          fi
+          if [ "$SWR_EXIT" -ne 0 ]; then
+            exit "$SWR_EXIT"
+          fi
+          if [ "$HARD_EXIT" -ne 0 ]; then
+            exit "$HARD_EXIT"
           fi
 
       - name: Verify Downstream Step Outcomes
@@ -405,6 +419,33 @@ jobs:
           set -euo pipefail
           echo "::error::One or more fault-isolated downstream steps failed (r2_sync=${STEP_R2_OUTCOME}, reconcile_formats=${STEP_RECONCILE_OUTCOME}, trans_sync=${STEP_TRANS_OUTCOME}, quotes_sync=${STEP_QUOTES_OUTCOME}). Upstream catalog snapshot & Edge cache purge were still completed safely." >&2
           exit 1
+
+      - name: Alert on Scheduled Run Failure
+        if: failure() && !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/master'
+        env:
+          STEP_CATALOG_OUTCOME: ${{ steps.catalog_sync.outcome }}
+          STEP_R2_OUTCOME: ${{ steps.r2_sync.outcome }}
+          STEP_RECONCILE_OUTCOME: ${{ steps.reconcile_formats.outcome }}
+          STEP_TRANS_OUTCOME: ${{ steps.trans_sync.outcome }}
+          STEP_QUOTES_OUTCOME: ${{ steps.quotes_sync.outcome }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo "::error title=Scheduled Sunday Catalog Sync Failed::catalog_sync=${STEP_CATALOG_OUTCOME}, r2_sync=${STEP_R2_OUTCOME}, reconcile_formats=${STEP_RECONCILE_OUTCOME}, trans_sync=${STEP_TRANS_OUTCOME}, quotes_sync=${STEP_QUOTES_OUTCOME} (https://github.com/${REPO}/actions/runs/${RUN_ID})"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "## 🚨 Scheduled Sunday Pipeline Failure"
+              echo ""
+              echo "| Step | Outcome |"
+              echo "| :--- | :--- |"
+              echo "| \`catalog_sync\` | \`${STEP_CATALOG_OUTCOME:-skipped}\` |"
+              echo "| \`r2_sync\` | \`${STEP_R2_OUTCOME:-skipped}\` |"
+              echo "| \`reconcile_formats\` | \`${STEP_RECONCILE_OUTCOME:-skipped}\` |"
+              echo "| \`trans_sync\` | \`${STEP_TRANS_OUTCOME:-skipped}\` |"
+              echo "| \`quotes_sync\` | \`${STEP_QUOTES_OUTCOME:-skipped}\` |"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   publish-cache:
     name: Publish Verified Catalog Snapshot Cache

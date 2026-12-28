@@ -326,7 +326,7 @@
 - **Design Rationale (`@rationale`)**:
   - Centralizing physics tokens and `as const` easing tuples guarantees consistent editorial motion choreography across overlays and ribbons while preventing `motion-dom` type-widening build failures.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 19 runtime, 0 type-only ([`src/components/accolades/AccoladeCelebrationModal.tsx`](../../src/components/accolades/AccoladeCelebrationModal.tsx), [`src/components/account/AccountBottomDock.tsx`](../../src/components/account/AccountBottomDock.tsx), [`src/components/auth/AuthModal.tsx`](../../src/components/auth/AuthModal.tsx), [`src/components/motion/MotionReveal.tsx`](../../src/components/motion/MotionReveal.tsx), …)
+- **AST Blast Radius**: 18 runtime, 0 type-only ([`src/components/accolades/AccoladeCelebrationModal.tsx`](../../src/components/accolades/AccoladeCelebrationModal.tsx), [`src/components/account/AccountBottomDock.tsx`](../../src/components/account/AccountBottomDock.tsx), [`src/components/auth/AuthModal.tsx`](../../src/components/auth/AuthModal.tsx), [`src/components/motion/MotionReveal.tsx`](../../src/components/motion/MotionReveal.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/motion/motion-config.test.ts`](../../src/components/motion/motion-config.test.ts) (2 tests)
 
@@ -442,13 +442,13 @@
 
 - **Intended Scope (`@scope`)**: Top navigation bar orchestrating view switching, collection counters, auth CTA/account hover menu, theme cycling, and hardware-adaptive active underline gliding.
 - **Behavioral Invariants (`@invariant`)**:
-  - Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), subscribe reactively to `useFellowshipStore` (`incomingInviteCount`) and `useAuthStore` email verification (`isEmailUnverified`) for the `Account` button's amber notification count bubble (`navbar-fellowship-dot`) and simplified hover/keyboard dropdown actions (`Account` + `Verify` badge when unverified, `Fellowship` / `Invitations` + count bubble, `Public Profile` when public, and `Sign Out`), disambiguate touch taps from desktop pointer hover and keyboard navigation (`aria-haspopup`, `aria-expanded`, `aria-controls`, `ArrowDown`, `Escape`, focus-out dismissal) on the Account dropdown inside `<AnimatePresence>`, label primary navigation (`aria-label="Primary navigation"` + `aria-current="page"`), render the standalone Compendium `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` without modifying `NAV_ITEMS`, debounce hover-intent `onPrefetchCompendium` by `COMPENDIUM_PREFETCH_HOVER_DELAY_MS` (`120 ms`, cancelled on `mouseLeave`, `click`, or unmount; `onFocus` remains immediate), forward optional `onCompendiumClick`, `onPrefetchCompendium`, and `onAccountNavigate` callbacks without coupling `Navbar` to `AppShellChromeProvider` or `useQueryClient`, prevent Spacebar scroll on the brand button, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `!activeTabId` (e.g. `'account'`).
+  - Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), subscribe reactively to `useFellowshipStore` via primitive `selectIncomingInviteCount` (`incomingInviteCount`) and `useAuthStore` email verification (`isEmailUnverified`) for the `Account` button's amber notification count bubble (`navbar-fellowship-dot`) and simplified hover/keyboard dropdown actions (`Account` + `Verify` badge when unverified, `Fellowship` / `Invitations` + count bubble, `Public Profile` when public, and `Sign Out`), disambiguate touch taps from desktop pointer hover and keyboard navigation (`aria-haspopup`, `aria-expanded`, `aria-controls`, `ArrowDown`, `Escape`, focus-out dismissal) on the Account dropdown with lightweight CSS entry transitions, support optional `signInHref` routing for static `(public)` pages lacking `<AuthModal />`, label primary navigation (`aria-label="Primary navigation"` + `aria-current="page"`), render the standalone Compendium `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` without modifying `NAV_ITEMS`, debounce hover-intent `onPrefetchCompendium` by `COMPENDIUM_PREFETCH_HOVER_DELAY_MS` (`120 ms`, cancelled on `mouseLeave`, `click`, or unmount; `onFocus` remains immediate), forward optional `onCompendiumClick`, `onPrefetchCompendium`, and `onAccountNavigate` callbacks without coupling `Navbar` to `AppShellChromeProvider` or `useQueryClient`, prevent Spacebar scroll on the brand button, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `!activeTabId` (e.g. `'account'`).
 - **Design Rationale (`@rationale`)**:
   - Coupling server auth hints, touch/pointer/keyboard accessibility, and capability-gated layout measurement eliminates hydration CTA flicker, sticky mobile hover traps, keyboard nav gaps, and main-thread jank on lower-tier devices.
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-055](../decisions/adr-036-065.md), [ADR-072](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
-- **AST Blast Radius**: 9 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/copyright/page.tsx`](<../../src/app/(app)/copyright/page.tsx>), [`src/app/(app)/privacy/page.tsx`](<../../src/app/(app)/privacy/page.tsx>), …)
+- **AST Blast Radius**: 9 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/u/[username]/page.tsx`](<../../src/app/(app)/u/[username]/page.tsx>), [`src/app/(public)/copyright/page.tsx`](<../../src/app/(public)/copyright/page.tsx>), …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-auth-hint`
-- **Test Contract**: [`src/components/presentation/Navbar.test.tsx`](../../src/components/presentation/Navbar.test.tsx) (47 tests)
+- **Test Contract**: [`src/components/presentation/Navbar.test.tsx`](../../src/components/presentation/Navbar.test.tsx) (48 tests)
 
 #### [`src/components/profile/PublicProfileHeaderCard.tsx`](../../src/components/profile/PublicProfileHeaderCard.tsx)
 
@@ -466,37 +466,37 @@
 
 - **Intended Scope (`@scope`)**: Production client Service Worker registration and loaded-asset precache coordinator for `/sw.js`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Register `/sw.js` (`scope: '/'`) strictly in browser production environments (`process.env.NODE_ENV === 'production'`), guard against duplicate registrations (`hasRegistered`), and message already-loaded same-origin `/_next/static/` URLs via `CACHE_URLS` (`collectLoadedStaticAssetUrls`) without firing eager chunk imports or redundant `registration.update()` calls.
+  - Register `/sw.js` (`scope: '/'`) strictly in browser production environments (`process.env.NODE_ENV === 'production'`), guard against duplicate registrations (`hasRegistered`), and lazily message already-loaded same-origin `/_next/static/` URLs plus the active route shell (`'/compendium'`, `'/account'`, or `/read/<id>`, never eagerly adding unvisited route shells on `'/'`) deduplicated once per route category per session via `CACHE_URLS` (`collectLoadedStaticAssetUrls`, including `pathname` for build-skew detection) without firing eager chunk imports or redundant `registration.update()` calls.
 - **Design Rationale (`@rationale`)**:
-  - Relying on natural SW install precaching for `/` and lazy route navigation warming avoids repeat `'/'` SSR triggers and eager multi-route JS chunk downloads on every page load.
-- **Governing Decisions (`@adr`)**: [ADR-020](../decisions/adr-001-035.md), [ADR-073](../decisions/adr-066-079.md), [ADR-091](../decisions/adr-085-092.md)
+  - Relying on natural SW install precaching for `'/'` and lazy per-category visited route shell warming protects offline reading, Compendium, and Account hubs while avoiding repeat `'/'` SSR triggers and eager multi-route JS chunk downloads.
+- **Governing Decisions (`@adr`)**: [ADR-020](../decisions/adr-001-035.md), [ADR-073](../decisions/adr-066-079.md), [ADR-091](../decisions/adr-085-092.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/providers.tsx`](../../src/app/providers.tsx))
 - **Cross-Boundary Coupling**: Env Vars: `NODE_ENV`
-- **Test Contract**: [`src/components/pwa/ServiceWorkerRegister.test.tsx`](../../src/components/pwa/ServiceWorkerRegister.test.tsx) (10 tests)
+- **Test Contract**: [`src/components/pwa/ServiceWorkerRegister.test.tsx`](../../src/components/pwa/ServiceWorkerRegister.test.tsx) (11 tests)
 
 #### [`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, URL coordinate resolution, synced appearance/speech preferences, and delegation to `useReaderSpeechOrchestrator` (bookmark/viewport-aware Read Aloud) and `ReaderOverlaysHost` (lazy `next/dynamic` secondary drawer/modal orchestration + re-exported `preloadReaderDrawers`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook`, mount `key={readerKey}` cleanly across edition switches, route `.epub`/`.html.zip` volumes through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, share one memoized `formatReaderDisplayContent` pass between `textToRead` and `canAdjustActivePopoverSelection`, mirror preference mutations locally before scheduling debounced cloud sync (`createSyncedPreferenceSetter` / `schedulePreferencesCloudSync`), delegate Read Aloud anchoring and remote `"Bookmark p. X"` jumps to `useReaderSpeechOrchestrator`, and delegate all 10 secondary `next/dynamic` drawers/modals with open-latch mounting to `ReaderOverlaysHost` while keeping `preloadReaderDrawers()` re-exported for online idle and offline download pre-warming.
+  - Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook` (gating SSR `initialBook`, `ssrTranslations`, hub links, and `relatedBooks` strictly on `initialBook?.id === numericId` and syncing `document.title` when an offline cached shell opens a different book ID), mount `key={readerKey}` cleanly across edition switches (post-mount preferring `pathnameBookId`), route `.epub`/`.html.zip` volumes (including unshelved offline IndexedDB `archiveBlob` records via `getOfflineBookRecord` format probing ahead of `useBookContent`) through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, flatten all chapter blocks and full `activeChapter.content` in `readingMode === 'scroll'` for rich editions, share one memoized `formatReaderDisplayContent` pass between plain-text `textToRead` and `canAdjustActivePopoverSelection` (using `rawPageText` in rich mode), mirror preference mutations locally before scheduling debounced cloud sync (`createSyncedPreferenceSetter` / `schedulePreferencesCloudSync`), delegate Read Aloud anchoring and remote `"Bookmark p. X"` jumps to `useReaderSpeechOrchestrator`, and delegate all 10 secondary `next/dynamic` drawers/modals (passing `isRichMode` to `ReaderControls`) with open-latch mounting to `ReaderOverlaysHost` while keeping `preloadReaderDrawers()` re-exported for online idle and offline download pre-warming.
 - **Design Rationale (`@rationale`)**:
   - Isolating stateful reader orchestration from static SSR metadata shells and delegating Read Aloud and secondary overlay trees keeps the primary reader workspace focused while preserving offline PWA drawer availability.
 - **Governing Decisions (`@adr`)**: [ADR-012](../decisions/adr-001-035.md), [ADR-016](../decisions/adr-001-035.md), [ADR-018](../decisions/adr-001-035.md), [ADR-058](../decisions/adr-036-065.md), [ADR-068](../decisions/adr-066-079.md), [ADR-089](../decisions/adr-085-092.md), [ADR-090](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(app)/read/[id]/page.tsx`](<../../src/app/(app)/read/[id]/page.tsx>), [`src/components/presentation/HomeClient.tsx`](../../src/components/presentation/HomeClient.tsx), [`src/hooks/useOfflineBooks.ts`](../../src/hooks/useOfflineBooks.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/BookReaderClient.test.tsx`](../../src/components/reader/BookReaderClient.test.tsx) (61 tests)
+- **Test Contract**: [`src/components/reader/BookReaderClient.test.tsx`](../../src/components/reader/BookReaderClient.test.tsx) (63 tests)
 
 #### [`src/components/reader/EpubContentRenderer.tsx`](../../src/components/reader/EpubContentRenderer.tsx) *(Tier-2 Protected)*
 
 - **Intended Scope (`@scope`)**: Pure React JSX AST renderer translating sanitized `EpubNode[]` trees (`epub-reader.ts`) into styled typography, illustrations, SVG/MathML figures, personal/symposium highlights, `@username` marginalia badges, and TTS sentence spans.
 - **Behavioral Invariants (`@invariant`)**:
-  - Never emit `dangerouslySetInnerHTML`, raw HTML strings, or `data-archive-path` attributes into the DOM; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` so character offsets stay 1:1 with annotations and canonical TTS (`resolveHighlightedSentenceSpan` / `splitSliceWithSpeechRange`); apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; normalize element `id` props with the `epub-` prefix and scope `#epub-...` fragment anchor `scrollIntoView` lookups strictly inside `containerRef.current`.
+  - Never emit `dangerouslySetInnerHTML`, raw HTML strings, or `data-archive-path` attributes into the DOM; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` and emitting synchronized single-space virtual separators at `<br>` and `PROSE_BOUNDARY_TAGS` block/cell boundaries in both `collectDomProseText()` and `renderNode()` so cross-block character offsets stay 1:1 with annotations and canonical TTS (`resolveHighlightedSentenceSpan` / `splitSliceWithSpeechRange`); avoid hardcoded `leading-relaxed` on `<p>`/`<li>` so dynamic `lineHeight` cascades from `ReaderSurface`; apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; normalize element `id` props with the `epub-` prefix and scope `#epub-...` fragment anchor `scrollIntoView` lookups strictly inside `containerRef.current`.
 - **Design Rationale (`@rationale`)**:
   - Rendering sanitized AST nodes directly through `React.createElement` preserves Focus Reader highlights, fellow marginalia, and Read-Aloud parity across `.epub` and `.html.zip` editions with zero XSS surface.
 - **Governing Decisions (`@adr`)**: [ADR-018](../decisions/adr-001-035.md), [ADR-089](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/ReaderSurface.tsx`](../../src/components/reader/ReaderSurface.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/EpubContentRenderer.test.tsx`](../../src/components/reader/EpubContentRenderer.test.tsx) (6 tests)
+- **Test Contract**: [`src/components/reader/EpubContentRenderer.test.tsx`](../../src/components/reader/EpubContentRenderer.test.tsx) (8 tests)
 
 #### [`src/components/reader/ReaderAnnotatedProse.tsx`](../../src/components/reader/ReaderAnnotatedProse.tsx) *(Tier-3 Protected)*
 
@@ -536,15 +536,15 @@
 
 #### [`src/components/reader/ReaderOverlaysHost.tsx`](../../src/components/reader/ReaderOverlaysHost.tsx) *(Tier-3 Protected)*
 
-- **Intended Scope (`@scope`)**: Lazy `next/dynamic` secondary drawer and modal host for the Focus Reader (`ReaderControls`, `ReaderTocDrawer`, `ReaderSearchDrawer`, `ReaderLanguageDrawer`, `ReaderSpeechBar`, `TextHighlightPopover`, `ReaderAnnotationsDrawer`, `DeleteAnnotationModal`, `VolumeCompletionModal`, `ReaderExitBookmarkModal`) plus `preloadReaderDrawers()` chunk pre-warming.
+- **Intended Scope (`@scope`)**: Lazy `next/dynamic` secondary drawer and modal host for the Focus Reader (`ReaderControls`, `ReaderTocDrawer`, `ReaderSearchDrawer`, `ReaderLanguageDrawer`, `ReaderSpeechBar`, `TextHighlightPopover`, `ReaderAnnotationsDrawer`, `DeleteAnnotationModal`, `VolumeCompletionModal`, `ReaderExitBookmarkModal`, and quote-mode `ReaderShareModal`) plus `preloadReaderDrawers()` chunk pre-warming.
 - **Behavioral Invariants (`@invariant`)**:
-  - Keep all 10 secondary drawers/modals behind `next/dynamic(..., { ssr: false })` with render-phase open-latch `mountedDrawers` state so closed overlays incur zero initial hydration cost while preserving exit animations and state once opened; expose `preloadReaderDrawers()` for online idle and offline download pre-warming so offline reading never throws chunk load errors.
+  - Keep all 11 secondary drawers/modals behind `next/dynamic(..., { ssr: false })` with render-phase open-latch `mountedDrawers` state so closed overlays incur zero initial hydration cost while preserving exit animations and state once opened; expose `preloadReaderDrawers()` for online idle and offline download pre-warming so offline reading never throws chunk load errors.
 - **Design Rationale (`@rationale`)**:
   - Isolating the 10-flag `mountedDrawers` latch and lazy overlay tree from `BookReaderClient` keeps the primary reading shell lighter and avoids re-rendering overlay orchestration boilerplate in the root workspace file.
 - **Governing Decisions (`@adr`)**: [ADR-012](../decisions/adr-001-035.md), [ADR-018](../decisions/adr-001-035.md), [ADR-058](../decisions/adr-036-065.md), [ADR-068](../decisions/adr-066-079.md), [ADR-089](../decisions/adr-085-092.md), [ADR-090](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/ReaderOverlaysHost.test.tsx`](../../src/components/reader/ReaderOverlaysHost.test.tsx) (3 tests)
+- **Test Contract**: [`src/components/reader/ReaderOverlaysHost.test.tsx`](../../src/components/reader/ReaderOverlaysHost.test.tsx) (4 tests)
 
 #### [`src/components/reader/ReaderPageCurlOverlay.tsx`](../../src/components/reader/ReaderPageCurlOverlay.tsx) *(Tier-4 Protected)*
 
@@ -568,7 +568,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-001](../decisions/adr-001-035.md), [ADR-018](../decisions/adr-001-035.md), [ADR-019](../decisions/adr-001-035.md), [ADR-068](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-089](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/ReaderSurface.test.tsx`](../../src/components/reader/ReaderSurface.test.tsx) (46 tests)
+- **Test Contract**: [`src/components/reader/ReaderSurface.test.tsx`](../../src/components/reader/ReaderSurface.test.tsx) (47 tests)
 
 #### [`src/components/ui/AmbientSanctuaryGlow.tsx`](../../src/components/ui/AmbientSanctuaryGlow.tsx) *(Tier-4 Protected)*
 
@@ -622,13 +622,13 @@
 
 - **Intended Scope (`@scope`)**: Cursor-tracking portal tooltip (`CursorTooltip`), cross-component `BOOK_LINK_COPIED_EVENT` clipboard feedback (`copyBookLinkToClipboard`, `handleCopyBookLinkClick`, `CopyBookLinkIndicator`, `CopyBookLinkBlock`, `CopyBookLinkButton`), and global `[title]`/`[data-tooltip]` delegate (`GlobalTitleTooltip`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Skip hover delegation on coarse non-hover devices (`(hover: none)`), honor `[data-cursor-tooltip-zone="true"]` opt-outs, restore stashed `[data-original-title]` attributes safely before unmount/clear, construct share links exclusively via `buildBookShareUrl`, and clamp viewport flips against `window.innerWidth`/`window.innerHeight`.
+  - Skip hover delegation on coarse non-hover devices (`(hover: none)`), honor `[data-cursor-tooltip-zone="true"]` opt-outs, restore stashed `[data-original-title]` attributes safely before unmount/clear, construct share links exclusively via `buildBookShareUrl`, update live pointer coordinates imperatively via `applyCursorTooltipPosition` (zero `setMousePos` re-renders during hidden hover delays or mouse movement), and clamp viewport flips against `window.innerWidth`/`window.innerHeight`.
 - **Design Rationale (`@rationale`)**:
   - Upgrading native OS `title` hints and syncing copy indicators cleanly in one portal prevents parent overflow clipping and stale browser tooltips across interactive bookshelves and citation cards.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 12 runtime, 0 type-only ([`src/app/providers.tsx`](../../src/app/providers.tsx), [`src/components/presentation/BookCard.tsx`](../../src/components/presentation/BookCard.tsx), [`src/components/presentation/BookIdCopyChip.tsx`](../../src/components/presentation/BookIdCopyChip.tsx), [`src/components/presentation/BookmarkCard.tsx`](../../src/components/presentation/BookmarkCard.tsx), …)
 - **Cross-Boundary Coupling**: Signals: emits `CustomEvent:bookarium:book-link-copied`; listens `CustomEvent:bookarium:book-link-copied`
-- **Test Contract**: [`src/components/ui/CursorTooltip.test.tsx`](../../src/components/ui/CursorTooltip.test.tsx) (11 tests)
+- **Test Contract**: [`src/components/ui/CursorTooltip.test.tsx`](../../src/components/ui/CursorTooltip.test.tsx) (12 tests)
 
 #### [`src/components/ui/Input.tsx`](../../src/components/ui/Input.tsx) *(Tier-4 Protected)*
 

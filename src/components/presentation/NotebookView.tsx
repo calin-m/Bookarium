@@ -62,6 +62,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
     router,
     annotations,
     fellowAnnotations,
+    isFellowMarginaliaTruncated,
     marginaliaSourceFilter,
     setMarginaliaSourceFilter,
     addAnnotation,
@@ -258,6 +259,15 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
             pairedAllCount={pairedAllAnnotations.length}
             sourceFilteredItems={sourceFilteredAnnotations}
           />
+          {isFellowMarginaliaTruncated && marginaliaSourceFilter !== 'mine' && (
+            <p
+              role="status"
+              data-testid="fellow-marginalia-truncation-notice"
+              className="text-xs font-sans text-muted-foreground bg-muted/40 border border-border rounded-xl px-3.5 py-2"
+            >
+              Showing the 5,000 most recent shared symposium notes.
+            </p>
+          )}
 
           {/* Zero Results State */}
           {(groupMode === 'volume' ? sortedGroupedByVolume.length === 0 : sortedAnnotations.length === 0) && (

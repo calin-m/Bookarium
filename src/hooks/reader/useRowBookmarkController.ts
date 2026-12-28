@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/reader/useRowBookmarkController
+ * @scope Silk margin row-bookmark geometry, reflow-resilient phrase span syncing, `attachWindowDragListeners` drag tracking, viewport centering, and jump pulse animation controller extracted from `ReaderSurface.tsx`.
+ */
+
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { ReaderFontFamily, ReaderColumnWidth } from '@/stores/useReaderStore';
 import { BOOKMARK_DRAWER_TOKEN } from '@/config/annotation-tokens';

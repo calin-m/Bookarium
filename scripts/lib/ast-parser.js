@@ -145,8 +145,13 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     },
     TRUST_X_REAL_IP: {
       scope: 'Optional Reverse-Proxy Trust Flag (Non-Vercel Deployments)',
-      fallback: 'Default unset (`false`): ignores `x-real-ip` when deriving rate-limiter keys (`getClientIp`), falling back to rightmost `x-forwarded-for`.',
+      fallback: 'Default unset (`false`): ignores `x-real-ip` when deriving rate-limiter keys (`getClientIp`), falling back to `TRUSTED_PROXY_HOPS`-indexed `x-forwarded-for`.',
       purpose: 'When set to `"true"` outside Vercel (`VERCEL !== "1"`), opts into reading a proxy-overwritten `x-real-ip` header in `src/lib/api-utils.ts`.',
+    },
+    TRUSTED_PROXY_HOPS: {
+      scope: 'Optional Multi-Hop Reverse-Proxy Depth (Non-Vercel Deployments)',
+      fallback: 'Default unset (`1`): reads the rightmost `x-forwarded-for` entry in `getClientIp()` outside Vercel.',
+      purpose: 'Positive integer (`1..10`) selecting the Nth-from-right trusted `x-forwarded-for` hop outside Vercel (`VERCEL !== "1"`) so multi-hop reverse proxies cannot have client IPs spoofed via header prepending.',
     },
     GUTENBERG_CONTACT_EMAIL: {
       scope: 'CLI Catalog, Translation & Config Pipelines (Optional)',
@@ -496,9 +501,6 @@ const REQUIRED_GOVERNANCE_DOCS = Object.freeze([
 
 const MATRIX_GENERATOR_LOOKUP_MAP_NAMES = Object.freeze([
   'scriptMetaMap',
-  'pageDescriptions',
-  'storeDescriptions',
-  'hookRoles',
   'utilityDescriptions',
   'purposeMap',
   'overridePurposeMap',
@@ -509,7 +511,6 @@ const MATRIX_GENERATOR_LOOKUP_MAP_NAMES = Object.freeze([
   'functionMetaMap',
   'signalMetaMap',
   'workflowResponsibilityMap',
-  'scriptSuiteMetaMap',
 ]);
 
 const AST_PARSER_LOOKUP_MAP_NAMES = Object.freeze([
@@ -560,10 +561,6 @@ function findOrphanedGeneratorLookupKeys(rootDir, srcDir, options = {}) {
         reason: `Failed to parse generator lookup maps: ${parseError}`,
       });
     } else {
-      const apiAndHooks = extractApiAndHookCatalog(srcDir);
-      const appPagesSet = new Set(apiAndHooks.appPages.map((p) => p.file));
-      const hooksSet = new Set(apiAndHooks.hooks.map((h) => h.name));
-      const storesSet = new Set(extractStoreCatalog(srcDir).map((s) => s.name));
       const utilitiesSet = new Set(extractDomainUtilitiesCatalog(srcDir).map((u) => u.name));
 
       checkAgainstDisk(
@@ -571,27 +568,6 @@ function findOrphanedGeneratorLookupKeys(rootDir, srcDir, options = {}) {
         matrixRel,
         keysByVar.get('scriptMetaMap'),
         'Script file no longer exists on disk.'
-      );
-      checkAgainstSet(
-        'pageDescriptions',
-        matrixRel,
-        keysByVar.get('pageDescriptions'),
-        appPagesSet,
-        'App Router entrypoint no longer exists in src/app/.'
-      );
-      checkAgainstSet(
-        'storeDescriptions',
-        matrixRel,
-        keysByVar.get('storeDescriptions'),
-        storesSet,
-        'Zustand store no longer exists in src/stores/.'
-      );
-      checkAgainstSet(
-        'hookRoles',
-        matrixRel,
-        keysByVar.get('hookRoles'),
-        hooksSet,
-        'Custom hook no longer exists in src/hooks/.'
       );
       checkAgainstSet(
         'utilityDescriptions',
@@ -699,20 +675,6 @@ function findOrphanedGeneratorLookupKeys(rootDir, srcDir, options = {}) {
           keysByVar.get('workflowResponsibilityMap'),
           wfFilesSet,
           'GitHub Actions workflow file no longer exists in .github/workflows/.'
-        );
-      }
-
-      const suiteKeys = keysByVar.get('scriptSuiteMetaMap') || [];
-      if (suiteKeys.length > 0) {
-        const scriptSuiteNames = new Set(
-          extractTestHarnessCatalog(srcDir, rootDir).scriptSuites.map((f) => path.basename(f))
-        );
-        checkAgainstSet(
-          'scriptSuiteMetaMap',
-          matrixRel,
-          suiteKeys,
-          scriptSuiteNames,
-          'CLI pipeline test suite no longer exists in scripts/.'
         );
       }
     }

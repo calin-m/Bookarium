@@ -17,6 +17,18 @@ describe('GET /api/books/taxonomies', () => {
     vi.unstubAllEnvs();
   });
 
+  it('rejects disallowed scraper bots with 403 private, no-store ahead of rate limiting', async () => {
+    const rateSpy = vi.spyOn(catalogTaxonomiesRateLimiter, 'check');
+    const botRes = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies', {
+        headers: { 'user-agent': 'Bytespider' },
+      })
+    );
+    expect(botRes.status).toBe(403);
+    expect(botRes.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+    expect(rateSpy).not.toHaveBeenCalled();
+  });
+
   it('rejects unexpected query params and invalid taxonomy kinds with 400 no-store', async () => {
     const badParamReq = new NextRequest('https://bookarium.example/api/books/taxonomies?foo=bar', {
       headers: { 'x-forwarded-for': '198.51.100.11' },

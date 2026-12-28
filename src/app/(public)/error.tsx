@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/app/(public)/error
+ * @scope Route-level React Error Boundary for `(public)` ISR discovery hubs providing `rounded-3xl` recovery UI and catalog link.
+ */
+
 import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';

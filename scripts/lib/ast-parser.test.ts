@@ -1020,10 +1020,10 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(catalog.parseErrors).toEqual([]);
     expect(catalog.validationIssues).toEqual([]);
     expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(33);
-    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(50);
+    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(51);
     expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(84);
     expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(101);
-    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(268);
+    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(269);
     expect(astParser.TIER_3_CONTRACTED_MODULES).toEqual(
       expect.arrayContaining([
         'src/hooks/useAccountSessionsManager.ts',
@@ -1098,7 +1098,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(syncUtils?.symbolContracts.some((s) => s.name === 'syncAllStoresWithCloud')).toBe(true);
   }, 45_000);
 
-  it('verifies zero orphaned lookup keys exist across all 18 live generator registries', () => {
+  it('verifies zero orphaned lookup keys exist across all 14 live generator registries', () => {
     const repoRoot = path.resolve(__dirname, '..', '..');
     const repoSrc = path.join(repoRoot, 'src');
 
@@ -1167,18 +1167,6 @@ describe('ast-parser architectural & SQL verification engine', () => {
         "  'scripts/live-runner.js': {},",
         "  'scripts/deleted-runner.js': {},",
         '};',
-        'const pageDescriptions = {',
-        "  'src/app/page.tsx': 'ok',",
-        "  'src/app/retired/page.tsx': 'dead',",
-        '};',
-        'const storeDescriptions = {',
-        "  useLiveStore: 'ok',",
-        "  useRemovedStore: 'dead',",
-        '};',
-        'const hookRoles = {',
-        "  useLiveHook: 'ok',",
-        "  useRemovedHook: 'dead',",
-        '};',
         'const utilityDescriptions = {',
         "  'live-util': 'ok',",
         "  'removed-util': 'dead',",
@@ -1199,10 +1187,6 @@ describe('ast-parser architectural & SQL verification engine', () => {
         'const workflowResponsibilityMap = {',
         "  'ci.yml': 'ok',",
         "  'deleted-wf.yml': 'dead',",
-        '};',
-        'const scriptSuiteMetaMap = {',
-        "  'live-runner.test.ts': {},",
-        "  'deleted-suite.test.ts': {},",
         '};',
       ].join('\n'),
       'scripts/lib/ast-parser.js': [
@@ -1226,15 +1210,11 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(orphans.map((o) => `${o.mapName}:${o.key}`)).toEqual([
       'descMap:retired_desc',
       'functionMetaMap:removed_rpc',
-      'hookRoles:useRemovedHook',
       'indexDescMap:idx_removed',
-      'pageDescriptions:src/app/retired/page.tsx',
       'purposeMap:removed-pkg',
       'roleMap:public/missing-asset.png',
       'scriptMetaMap:scripts/deleted-runner.js',
-      'scriptSuiteMetaMap:deleted-suite.test.ts',
       'signalMetaMap:CustomEvent:bookarium:dead-evt',
-      'storeDescriptions:useRemovedStore',
       'storeMap:retired_table',
       'utilityDescriptions:removed-util',
       'varMetaMap:RETIRED_ENV_VAR',
@@ -1788,12 +1768,18 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(astParser.REQUIRED_GOVERNANCE_DOCS).toEqual(
       expect.arrayContaining(['README.md', 'SECURITY.md', 'docs/ARCHITECTURE.md', 'docs/GITHUB_ACTIONS.md'])
     );
-    expect(astParser.GENERATOR_LOOKUP_MAP_COUNT).toBe(18);
+    expect(astParser.GENERATOR_LOOKUP_MAP_COUNT).toBe(14);
 
-    expect(sqlEntities.triggers.length).toBe(17);
+    expect(sqlEntities.triggers.length).toBe(19);
     expect(sqlEntities.triggers.some((t) => t.name === 'trg_user_accolades_pinned_limit')).toBe(
       true
     );
+    expect(
+      sqlEntities.triggers.some((t) => t.name === 'trg_symposium_sessions_invite_rate_limit')
+    ).toBe(true);
+    expect(
+      sqlEntities.triggers.some((t) => t.name === 'trg_symposium_sessions_decline_cooldown')
+    ).toBe(true);
     expect(sqlEntities.userScopedTables.length).toBe(12);
     expect(sqlEntities.userScopedTables).toEqual(
       expect.arrayContaining([

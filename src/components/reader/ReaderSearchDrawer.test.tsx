@@ -113,6 +113,32 @@ describe('ReaderSearchDrawer', () => {
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
 
+  it('invokes optional onSelectMatchDetail alongside 2-arg onSelectMatch', () => {
+    const handleSelectMatch = vi.fn();
+    const handleSelectMatchDetail = vi.fn();
+    const handleClose = vi.fn();
+
+    render(
+      <ReaderSearchDrawer
+        isOpen={true}
+        onClose={handleClose}
+        chapters={mockChapters}
+        onSelectMatch={handleSelectMatch}
+        onSelectMatchDetail={handleSelectMatchDetail}
+      />
+    );
+
+    const input = screen.getByRole('textbox', { name: /search book text/i });
+    fireEvent.change(input, { target: { value: 'truth' } });
+    fireEvent.click(screen.getByTestId('search-match-match-0-0-8'));
+
+    expect(handleSelectMatch).toHaveBeenCalledWith(0, 1);
+    expect(handleSelectMatchDetail).toHaveBeenCalledWith(
+      expect.objectContaining({ chapterIndex: 0, chapterPage: 1 }),
+      'truth'
+    );
+  });
+
   it('shows empty feedback when no matches are found', () => {
     render(
       <ReaderSearchDrawer

@@ -1,4 +1,9 @@
 import type { Metadata } from 'next';
+
+/**
+ * @module src/app/(public)/terms/layout
+ * @scope Server layout defining `SITE_CONFIG.SITE_URL` canonical SEO, OpenGraph, and `/og/site.png` `summary_large_image` Twitter metadata for the build-time static (`revalidate = false`) Terms of Service.
+ */
 import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';

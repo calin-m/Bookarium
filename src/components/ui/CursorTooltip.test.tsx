@@ -53,6 +53,7 @@ describe('CursorTooltip', () => {
 
     const tooltip = screen.getByTestId('cursor-tooltip');
     expect(tooltip).toBeInTheDocument();
+    expect(tooltip).toHaveAttribute('role', 'tooltip');
     expect(tooltip.className).toContain('z-[10020]');
     expect(tooltip).toHaveTextContent('Preview Mode');
     expect(tooltip.style.left).toBe('200px');
@@ -423,11 +424,42 @@ describe('GlobalTitleTooltip', () => {
     expect(btn).toHaveAttribute('data-copy-book-id', '1342');
     expect(btn).toHaveAttribute('data-tooltip', 'Pride and Prejudice — by Anonymous');
     expect(btn).toHaveAttribute('aria-label', 'Copy link to Pride and Prejudice by Anonymous');
+    expect(btn.className).toContain('after:-inset-1.5');
 
     fireEvent.click(btn);
     expect(parentClick).not.toHaveBeenCalled();
     expect(writeTextMock).toHaveBeenCalledWith(expect.stringMatching(/\/read\/1342$/));
     expect(screen.getByTestId('copy-book-link-indicator-1342')).toHaveTextContent('Copied!');
+  });
+
+  it('GlobalTitleTooltip supports keyboard focusin/focusout and Escape dismissal', () => {
+    render(
+      <div>
+        <GlobalTitleTooltip delayMs={100} />
+        <button type="button" data-testid="focus-target" data-tooltip="Keyboard hint">
+          Trigger
+        </button>
+      </div>
+    );
+
+    const target = screen.getByTestId('focus-target');
+    fireEvent.focusIn(target);
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(screen.getByTestId('global-cursor-tooltip')).toHaveTextContent('Keyboard hint');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('global-cursor-tooltip')).not.toBeInTheDocument();
+
+    fireEvent.focusIn(target);
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(screen.getByTestId('global-cursor-tooltip')).toBeInTheDocument();
+
+    fireEvent.focusOut(target);
+    expect(screen.queryByTestId('global-cursor-tooltip')).not.toBeInTheDocument();
   });
 });
 

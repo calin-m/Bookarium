@@ -1255,6 +1255,9 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
           '/popular',
           '/popular/page/2',
           '/languages/en',
+          '/privacy',
+          '/terms',
+          '/copyright',
         ];
         const mistakenlyMatched = mustExcludeStateless.filter((p) => matcherRegex.test(p));
         if (mistakenlyMatched.length > 0) {
@@ -1266,9 +1269,6 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
           '/',
           '/read/1342',
           '/account',
-          '/privacy',
-          '/terms',
-          '/copyright',
           '/compendium',
           '/u/scholar',
           '/auth/verify',

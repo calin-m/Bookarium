@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
+import { usePrefersReducedMotion } from '@/hooks/usePerformanceTier';
 import { cn } from '@/lib/utils';
 import type { TypewriterPlaceholderConfig } from '@/config/views.config';
 
@@ -105,9 +105,21 @@ export const TypewriterPlaceholder: React.FC<TypewriterPlaceholderProps> = ({
   onActiveChange,
   testId,
 }) => {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const [isDocumentVisible, setIsDocumentVisible] = useState(() =>
+    typeof document === 'undefined' ? true : document.visibilityState !== 'hidden'
+  );
   const terms = config.terms;
   const isActive = terms.length > 0 && !hasValue && !prefersReducedMotion;
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisibilityChange = () => {
+      setIsDocumentVisible(document.visibilityState !== 'hidden');
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
 
   const termsKey = `${config.prefix}|${config.compactPrefix ?? ''}|${config.suffix ?? ''}|${terms.join('\u0000')}`;
   const [prevTermsKey, setPrevTermsKey] = useState(termsKey);
@@ -131,7 +143,7 @@ export const TypewriterPlaceholder: React.FC<TypewriterPlaceholderProps> = ({
   }, [isActive, onActiveChange]);
 
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive || !isDocumentVisible) return;
     const step = getTypewriterNextStep(phase, charCount, termIndex, terms);
     const timer = setTimeout(() => {
       setPhase(step.nextPhase);
@@ -139,7 +151,7 @@ export const TypewriterPlaceholder: React.FC<TypewriterPlaceholderProps> = ({
       setTermIndex(step.nextTermIndex);
     }, step.delayMs);
     return () => clearTimeout(timer);
-  }, [isActive, phase, charCount, termIndex, terms]);
+  }, [isActive, isDocumentVisible, phase, charCount, termIndex, terms]);
 
   if (!isActive) {
     return null;

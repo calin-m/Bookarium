@@ -321,10 +321,69 @@ describe('public/sw.js runtime behavior', () => {
     const extractedKeys = Array.from(cache.keys()).filter((k) => k.includes('/_next/static/chunks/chunk-'));
     expect(extractedKeys.length).toBe(40);
 
-    const dynamicKeys = Array.from(cache.keys()).filter(
-      (k) => !k.includes('/_next/static/') && !k.includes('/icons/') && new URL(k).pathname !== '/'
-    );
+    const dynamicKeys = Array.from(cache.keys()).filter((k) => {
+      const p = new URL(k).pathname;
+      return (
+        !p.startsWith('/_next/static/') &&
+        !p.startsWith('/icons/') &&
+        p !== '/' &&
+        p !== '/compendium' &&
+        p !== '/account' &&
+        !/^\/read\/\d+$/.test(p)
+      );
+    });
     expect(dynamicKeys.length).toBe(50);
+    // Protected anonymous /read/1342 shell survives 50-entry dynamic FIFO eviction
+    expect(cache.has(`${ORIGIN}/read/1342`)).toBe(true);
+  });
+
+  it('protects /compendium and /account shells and refreshes shells + prunes stale chunks on build skew', async () => {
+    let buildVersion = 'v1';
+    const harness = createSwHarness(async (input) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (url === '/' || url === '/compendium' || url === '/account' || url === '/read/1342') {
+        return makeResponse(
+          `<html><head><link href="/_next/static/css/app-${buildVersion}.css" rel="stylesheet" /><script src="/_next/static/chunks/main-${buildVersion}.js"></script></head></html>`,
+          { headers: { 'content-type': 'text/html', 'cache-control': 'private, no-store' } }
+        );
+      }
+      return makeResponse('asset', { headers: { 'content-type': 'application/javascript' } });
+    });
+
+    await harness.dispatchInstall();
+    await harness.dispatchMessage({
+      type: 'CACHE_URLS',
+      pathname: '/compendium',
+      urls: ['/compendium', '/account', '/read/1342'],
+    });
+    const cache = harness.cacheMap.get('bookarium-app-shell-v11')!;
+    expect(cache.has(`${ORIGIN}/compendium`)).toBe(true);
+    expect(cache.has(`${ORIGIN}/account`)).toBe(true);
+    expect(cache.has(`${ORIGIN}/read/1342`)).toBe(true);
+    expect(cache.has(`${ORIGIN}/_next/static/css/app-v1.css`)).toBe(true);
+
+    // 60 dynamic pages must not evict /compendium, /account, or /read/1342
+    await harness.dispatchMessage({
+      type: 'CACHE_URLS',
+      urls: Array.from({ length: 60 }, (_, idx) => `/dyn-${idx}`),
+    });
+    expect(cache.has(`${ORIGIN}/compendium`)).toBe(true);
+    expect(cache.has(`${ORIGIN}/account`)).toBe(true);
+    expect(cache.has(`${ORIGIN}/read/1342`)).toBe(true);
+
+    // Simulate deploy v2 build skew: incoming CSS hash differs from cached '/' HTML
+    buildVersion = 'v2';
+    await harness.dispatchMessage({
+      type: 'CACHE_URLS',
+      pathname: '/',
+      urls: ['/_next/static/css/app-v2.css', '/_next/static/chunks/main-v2.js'],
+    });
+    expect(cache.has(`${ORIGIN}/_next/static/css/app-v2.css`)).toBe(true);
+    expect(cache.has(`${ORIGIN}/_next/static/chunks/main-v2.js`)).toBe(true);
+    expect(cache.has(`${ORIGIN}/_next/static/css/app-v1.css`)).toBe(false);
+    expect(cache.has(`${ORIGIN}/_next/static/chunks/main-v1.js`)).toBe(false);
+    expect(cache.get(`${ORIGIN}/compendium`)?.bodyText).toContain('app-v2.css');
+    expect(cache.get(`${ORIGIN}/read/1342`)?.bodyText).toContain('app-v2.css');
   });
 
   it('fetch enforces bypass rules, offline /api 503 JSON, RSC HTML-substitution ban, icon ignoreSearch fallback, and /read shell fallback', async () => {

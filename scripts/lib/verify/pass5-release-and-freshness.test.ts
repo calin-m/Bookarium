@@ -2,6 +2,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { execFileSync } from 'child_process';
 import { describe, it, expect, afterEach } from 'vitest';
 import { createRequire } from 'module';
 
@@ -94,5 +95,28 @@ describe('scripts/lib/verify/pass5-release-and-freshness', () => {
         /CHANGELOG\.md|release\.yml|bug_report\.yml|GITHUB_ACTIONS\.md|ADR-093|targetMinVersion/i.test(v)
       )
     ).toEqual([]);
+  });
+
+  it('downgrades Gate 7 changelog drift to advisory when advisoryOnly is true', () => {
+    const dir = makeTmpDir();
+    execFileSync('git', ['init'], { cwd: dir, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir, stdio: 'ignore' });
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'README.md'), '# Demo\n');
+    execFileSync('git', ['add', 'README.md'], { cwd: dir, stdio: 'ignore' });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: dir, stdio: 'ignore' });
+    fs.writeFileSync(path.join(dir, 'src', 'feature.ts'), 'export const x = 1;\n');
+
+    const advisories: string[] = [];
+    const advisoryViolations = pass5Rel.validateWorkingTreeFreshness(dir, {
+      advisoryOnly: true,
+      onAdvisory: (m: string) => advisories.push(m),
+    });
+    expect(advisoryViolations).toEqual([]);
+    expect(advisories.some((m) => m.includes('Multi-batch drift guard'))).toBe(true);
+
+    const strictViolations = pass5Rel.validateWorkingTreeFreshness(dir, { advisoryOnly: false });
+    expect(strictViolations.some((v: string) => v.includes('Multi-batch drift guard'))).toBe(true);
   });
 });

@@ -3,7 +3,7 @@
 /**
  * @module src/components/reader/BookReaderClient
  * @scope Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, URL coordinate resolution, synced appearance/speech preferences, and delegation to `useReaderSpeechOrchestrator` (bookmark/viewport-aware Read Aloud) and `ReaderOverlaysHost` (lazy `next/dynamic` secondary drawer/modal orchestration + re-exported `preloadReaderDrawers`).
- * @invariant Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook`, mount `key={readerKey}` cleanly across edition switches, route `.epub`/`.html.zip` volumes through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, share one memoized `formatReaderDisplayContent` pass between `textToRead` and `canAdjustActivePopoverSelection`, mirror preference mutations locally before scheduling debounced cloud sync (`createSyncedPreferenceSetter` / `schedulePreferencesCloudSync`), delegate Read Aloud anchoring and remote `"Bookmark p. X"` jumps to `useReaderSpeechOrchestrator`, and delegate all 10 secondary `next/dynamic` drawers/modals with open-latch mounting to `ReaderOverlaysHost` while keeping `preloadReaderDrawers()` re-exported for online idle and offline download pre-warming.
+ * @invariant Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook` (gating SSR `initialBook`, `ssrTranslations`, hub links, and `relatedBooks` strictly on `initialBook?.id === numericId` and syncing `document.title` when an offline cached shell opens a different book ID), mount `key={readerKey}` cleanly across edition switches (post-mount preferring `pathnameBookId`), route `.epub`/`.html.zip` volumes (including unshelved offline IndexedDB `archiveBlob` records via `getOfflineBookRecord` format probing ahead of `useBookContent`) through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, flatten all chapter blocks and full `activeChapter.content` in `readingMode === 'scroll'` for rich editions, share one memoized `formatReaderDisplayContent` pass between plain-text `textToRead` and `canAdjustActivePopoverSelection` (using `rawPageText` in rich mode), mirror preference mutations locally before scheduling debounced cloud sync (`createSyncedPreferenceSetter` / `schedulePreferencesCloudSync`), delegate Read Aloud anchoring and remote `"Bookmark p. X"` jumps to `useReaderSpeechOrchestrator`, and delegate all 10 secondary `next/dynamic` drawers/modals (passing `isRichMode` to `ReaderControls`) with open-latch mounting to `ReaderOverlaysHost` while keeping `preloadReaderDrawers()` re-exported for online idle and offline download pre-warming.
  * @rationale Isolating stateful reader orchestration from static SSR metadata shells and delegating Read Aloud and secondary overlay trees keeps the primary reader workspace focused while preserving offline PWA drawer availability.
  * @adr ADR-012, ADR-016, ADR-018, ADR-058, ADR-068, ADR-089, ADR-090
  */
@@ -13,6 +13,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useBookContent } from '@/hooks/queries/useBookContent';
 import { useRichBookArchive } from '@/hooks/queries/useRichBookArchive';
 import { buildPaginatedRichChapters } from '@/lib/epub/epub-reader';
+import type { BookSearchMatch } from '@/lib/in-book-search';
 import { useBookTranslations } from '@/hooks/queries/useBookTranslations';
 import { useReaderStore, useHydratedReaderAppearance } from '@/stores/useReaderStore';
 import { useThemeStore } from '@/stores/useThemeStore';
@@ -23,7 +24,11 @@ import {
   resolveBookMetadata,
   resolveBookOpeningSnippet,
   truncateTextAtWordBoundary,
+  isPlaceholderTitle,
+  isPlaceholderAuthor,
 } from '@/lib/book-metadata';
+import { getOfflineBookRecord } from '@/lib/offline-storage';
+import { useHasMounted } from '@/hooks/useHasMounted';
 import { resolveBookTags } from '@/lib/book-tags';
 import {
   resolvePrimaryGenreHubForBook,
@@ -73,7 +78,7 @@ import { useFellowshipStore } from '@/stores/useFellowshipStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useBookshelfStore, useBookRating, useReadingStatus } from '@/stores/useBookshelfStore';
 import { ROUTES } from '@/config/routes';
-import type { CatalogBook } from '@/types/book.types';
+import type { BookContentFormat, CatalogBook } from '@/types/book.types';
 
 export { preloadReaderDrawers };
 
@@ -119,6 +124,22 @@ function BookReaderContent({
       : '';
   const bookId = pathnameBookId || paramBookId || (initialBook?.id ? String(initialBook.id) : '');
   const numericId = parseInt(bookId, 10) || 0;
+  const isMatchingInitialBook = Boolean(initialBook && initialBook.id === numericId);
+  const effectiveInitialBook = isMatchingInitialBook ? initialBook : null;
+  const effectivePrimaryGenreHub = isMatchingInitialBook ? primaryGenreHub : null;
+  const effectivePrimaryAuthorHub = isMatchingInitialBook ? primaryAuthorHub : null;
+  const effectiveCollectionLinks = useMemo(
+    () => (isMatchingInitialBook ? collectionLinks : []),
+    [isMatchingInitialBook, collectionLinks]
+  );
+  const effectiveSsrTranslations = useMemo(
+    () => (isMatchingInitialBook ? ssrTranslations : []),
+    [isMatchingInitialBook, ssrTranslations]
+  );
+  const effectiveRelatedBooks = useMemo(
+    () => (isMatchingInitialBook ? relatedBooks : []),
+    [isMatchingInitialBook, relatedBooks]
+  );
 
   const urlChapter = searchParams.get('chapter');
   const urlPage = searchParams.get('page');
@@ -130,8 +151,24 @@ function BookReaderContent({
     activeAnnotationTargetId ||
     (urlAnnotationId && urlAnnotationId !== dismissedUrlAnnotationId ? urlAnnotationId : null);
 
+  const [sharedQuoteText, setSharedQuoteText] = useState<string | null>(null);
+  const [searchScrollTarget, setSearchScrollTarget] = useState<{
+    chapterIndex: number;
+    page: number;
+    query: string;
+    nonce: number;
+  } | null>(null);
+  const [pendingFragmentTarget, setPendingFragmentTarget] = useState<{
+    chapterIndex: number;
+    page: number;
+    targetId: string;
+    nonce: number;
+  } | null>(null);
+
   const dismissAnnotationTarget = useCallback(() => {
     setActiveAnnotationTargetId(null);
+    setSearchScrollTarget(null);
+    setPendingFragmentTarget(null);
     if (urlAnnotationId) {
       setDismissedUrlAnnotationId(urlAnnotationId);
     }
@@ -312,6 +349,28 @@ function BookReaderContent({
   });
 
   const [isImmersiveBarsHidden, setIsImmersiveBarsHidden] = useState(false);
+  const [isRefreshingFellowAnnotations, setIsRefreshingFellowAnnotations] = useState(false);
+
+  const handleRefreshFellowAnnotations = useCallback(async () => {
+    if (!user?.id || isOffline || numericId <= 0) return;
+    setIsRefreshingFellowAnnotations(true);
+    try {
+      await Promise.all([
+        fetchFellowshipData(user.id, { minSyncIntervalMs: 5_000 }),
+        fetchFellowAnnotationsForBook(numericId, user.id, undefined, { minSyncIntervalMs: 5_000 }),
+      ]);
+      enrichFellowAnnotations();
+    } finally {
+      setIsRefreshingFellowAnnotations(false);
+    }
+  }, [
+    user?.id,
+    isOffline,
+    numericId,
+    fetchFellowshipData,
+    fetchFellowAnnotationsForBook,
+    enrichFellowAnnotations,
+  ]);
 
   const bookAnnotations = useMemo(() => {
     return annotations.filter((a) => a.bookId === numericId);
@@ -332,21 +391,82 @@ function BookReaderContent({
     }
   }, [hasMounted]);
 
-  const knownFormat =
-    initialBook?.id === numericId && initialBook.content_format
-      ? initialBook.content_format
-      : currentBook?.id === numericId
-        ? ('content_format' in currentBook && currentBook.content_format
-            ? currentBook.content_format
-            : 'contentFormat' in currentBook && currentBook.contentFormat
-              ? currentBook.contentFormat
-              : undefined)
-        : undefined;
+  const { savedBooks, favoriteBooks, recentBooks } = useBookshelfStore(
+    useShallow((s) => ({
+      savedBooks: s.savedBooks,
+      favoriteBooks: s.favoriteBooks,
+      recentBooks: s.recentBooks,
+    }))
+  );
+  const localShelfBookFormat = useMemo<BookContentFormat | undefined>(() => {
+    if (numericId <= 0) return undefined;
+    return (
+      favoriteBooks.find((b) => b.id === numericId)?.content_format ??
+      savedBooks.find((b) => b.id === numericId)?.content_format ??
+      recentBooks.find((b) => b.id === numericId)?.content_format
+    );
+  }, [numericId, favoriteBooks, savedBooks, recentBooks]);
+
+  const syncKnownFormat: BookContentFormat | undefined =
+    effectiveInitialBook?.content_format ??
+    localShelfBookFormat ??
+    (currentBook?.id === numericId
+      ? ('content_format' in currentBook && currentBook.content_format
+          ? currentBook.content_format
+          : 'contentFormat' in currentBook && currentBook.contentFormat
+            ? currentBook.contentFormat
+            : undefined)
+      : undefined);
+
+  const [offlineProbeResult, setOfflineProbeResult] = useState<{
+    bookId: number;
+    contentFormat?: BookContentFormat;
+  } | null>(null);
+
+  useEffect(() => {
+    if (
+      !isOffline ||
+      numericId <= 0 ||
+      syncKnownFormat ||
+      typeof getOfflineBookRecord !== 'function'
+    ) {
+      return;
+    }
+    let cancelled = false;
+    void Promise.resolve(getOfflineBookRecord(numericId))
+      .then((record) => {
+        if (!cancelled) {
+          setOfflineProbeResult({
+            bookId: numericId,
+            contentFormat: record && record.bookId === numericId ? record.contentFormat : undefined,
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setOfflineProbeResult({ bookId: numericId, contentFormat: undefined });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOffline, numericId, syncKnownFormat]);
+
+  const isOfflineProbePending = Boolean(
+    isOffline &&
+      numericId > 0 &&
+      !syncKnownFormat &&
+      typeof getOfflineBookRecord === 'function' &&
+      offlineProbeResult?.bookId !== numericId
+  );
+  const probedOfflineFormat =
+    offlineProbeResult?.bookId === numericId ? offlineProbeResult.contentFormat : undefined;
+  const knownFormat = syncKnownFormat ?? probedOfflineFormat;
   const isKnownNonTxtFormat = Boolean(knownFormat && knownFormat !== 'txt');
 
   // Queries
   const { data: contentText, isLoading: isContentLoading, isError: isContentError, error: contentError, refetch } = useBookContent(undefined, numericId, {
-    enabled: !isKnownNonTxtFormat,
+    enabled: !isKnownNonTxtFormat && !isOfflineProbePending,
   });
 
   const {
@@ -361,10 +481,25 @@ function BookReaderContent({
   } = useReaderBookIdentity({
     numericId,
     currentBook,
-    initialBook,
+    initialBook: effectiveInitialBook,
     contentText,
     isOffline,
   });
+
+  // Update document.title when an offline cached shell opens a different book ID
+  useEffect(() => {
+    if (
+      hasMounted &&
+      !isMatchingInitialBook &&
+      bookTitle &&
+      !isPlaceholderTitle(bookTitle) &&
+      typeof document !== 'undefined'
+    ) {
+      const authorSuffix =
+        bookAuthor && !isPlaceholderAuthor(bookAuthor) ? ` by ${bookAuthor}` : '';
+      document.title = `${bookTitle}${authorSuffix} | Bookarium`;
+    }
+  }, [hasMounted, isMatchingInitialBook, bookTitle, bookAuthor]);
 
   // Language & International Translations (hydrated from SSR when present; client fetch deferred until drawer open)
   const { translations, isLoading: isTranslationsLoading } = useBookTranslations(
@@ -372,13 +507,15 @@ function BookReaderContent({
     bookAuthor,
     numericId,
     resolvedIdentity.languages,
-    !isOffline && (isTranslationsOpen || hasOpenedTranslations) && ssrTranslations.length === 0,
-    ssrTranslations
+    !isOffline &&
+      (isTranslationsOpen || hasOpenedTranslations) &&
+      effectiveSsrTranslations.length === 0,
+    effectiveSsrTranslations
   );
 
   const mergedTranslationsForDiscovery = useMemo<ReaderSsrTranslationItem[]>(() => {
     const byId = new Map<number, ReaderSsrTranslationItem>();
-    for (const item of ssrTranslations) {
+    for (const item of effectiveSsrTranslations) {
       if (item.bookId !== numericId) byId.set(item.bookId, item);
     }
     for (const item of translations) {
@@ -391,17 +528,30 @@ function BookReaderContent({
       }
     }
     return Array.from(byId.values());
-  }, [ssrTranslations, translations, numericId]);
+  }, [effectiveSsrTranslations, translations, numericId]);
+
+  const resolvedGenreHubForReader = useMemo<ReaderPrimaryGenreLink | null>(() => {
+    if (effectivePrimaryGenreHub) return effectivePrimaryGenreHub;
+    const hub = resolvePrimaryGenreHubForBook(
+      resolvedIdentity.subjects,
+      resolvedIdentity.bookshelves
+    );
+    return hub ? { slug: hub.slug, label: hub.label } : null;
+  }, [effectivePrimaryGenreHub, resolvedIdentity.subjects, resolvedIdentity.bookshelves]);
 
   const resolvedAuthorHubForReader = useMemo<ReaderPrimaryAuthorLink | null>(() => {
-    if (primaryAuthorHub) return primaryAuthorHub;
+    if (effectivePrimaryAuthorHub) return effectivePrimaryAuthorHub;
     const match = resolveVerifiedAuthorHub(resolvedIdentity.authors);
     return match ? { slug: match.slug, name: match.name } : null;
-  }, [primaryAuthorHub, resolvedIdentity.authors]);
+  }, [effectivePrimaryAuthorHub, resolvedIdentity.authors]);
 
   // Parse Chapters and Volume Spread via Web Worker (plain text) or sanitized EPUB/HTML-ZIP AST
+  const resolvedEffectiveFormat =
+    contentFormat !== 'txt' ? contentFormat : (knownFormat ?? contentFormat);
   const richArchiveFormat =
-    contentFormat === 'epub' || contentFormat === 'html_zip' ? contentFormat : null;
+    resolvedEffectiveFormat === 'epub' || resolvedEffectiveFormat === 'html_zip'
+      ? resolvedEffectiveFormat
+      : null;
   const {
     data: richArchive,
     isLoading: isRichLoading,
@@ -412,8 +562,11 @@ function BookReaderContent({
 
   const isRichMode = Boolean(richArchiveFormat);
 
-  const { chaptersWithPagination: textChapters, totalVolumePages: textTotalPages } =
-    useGutenbergParserWorker(isRichMode ? undefined : contentText, fontSize);
+  const {
+    chaptersWithPagination: textChapters,
+    totalVolumePages: textTotalPages,
+    isProcessing: isTextWorkerProcessing,
+  } = useGutenbergParserWorker(isRichMode ? undefined : contentText, fontSize);
 
   const richPagination = useMemo(
     () => (richArchive ? buildPaginatedRichChapters(richArchive.chapters, fontSize) : null),
@@ -426,7 +579,11 @@ function BookReaderContent({
   );
   const totalVolumePages = isRichMode ? (richPagination?.totalVolumePages ?? 1) : textTotalPages;
 
-  const effectiveIsLoading = isRichMode ? isRichLoading : isContentLoading;
+  const effectiveIsLoading = isOfflineProbePending
+    ? true
+    : isRichMode
+      ? isRichLoading
+      : isContentLoading || (Boolean(contentText) && isTextWorkerProcessing && textChapters.length === 0);
   const effectiveIsError = isRichMode ? isRichError : isContentError;
   const effectiveError = isRichMode ? richError : contentError;
   const effectiveRefetch = isRichMode ? refetchRich : refetch;
@@ -605,15 +762,18 @@ function BookReaderContent({
     if (!selectionPopover.activeAnnotation || selectionPopover.isFellowOnly) {
       return false;
     }
+    const visibleText = isRichMode ? rawPageText : formattedPlainText;
     return Boolean(
       resolveInitialSelectionOffsets(
-        formattedPlainText,
+        visibleText,
         selectionPopover.activeAnnotation.selectedText
       )
     );
   }, [
     selectionPopover.activeAnnotation,
     selectionPopover.isFellowOnly,
+    isRichMode,
+    rawPageText,
     formattedPlainText,
   ]);
 
@@ -668,17 +828,50 @@ function BookReaderContent({
     handleRestart();
   }, [dismissAnnotationTarget, handleRestart]);
 
-  useReaderKeyboardShortcuts({
-    onToggleSearch: handleToggleSearchShortcut,
-    onNextPage: handleNextPageWithTargetDismiss,
-    onPrevPage: handlePrevPageWithTargetDismiss,
-  });
-
   const handleSelectSearchMatch = useCallback((chapterIndex: number, page: number) => {
     dismissAnnotationTarget();
     jumpTo(chapterIndex, page);
     closeDrawer();
   }, [dismissAnnotationTarget, closeDrawer, jumpTo]);
+
+  const handleSelectSearchMatchDetail = useCallback(
+    (match: BookSearchMatch, query: string) => {
+      if (readingMode !== 'scroll') return;
+      const trimmed = query.trim();
+      if (!trimmed) return;
+      setSearchScrollTarget({
+        chapterIndex: match.chapterIndex,
+        page: match.chapterPage,
+        query: trimmed,
+        nonce: Date.now(),
+      });
+    },
+    [readingMode]
+  );
+
+  const handleNavigateFragment = useCallback(
+    (targetId: string, targetDocPath?: string) => {
+      if (!richPagination) return;
+      const locations = richPagination.fragmentLocations;
+      const normalizedId = targetId.startsWith('epub-') ? targetId : `epub-${targetId}`;
+      const currentDocPath = richArchive?.chapters[activeChapterIndex]?.sourceDocPath;
+      const targetLocation =
+        (targetDocPath ? locations[`${targetDocPath}#${normalizedId}`] : undefined) ||
+        (currentDocPath ? locations[`${currentDocPath}#${normalizedId}`] : undefined) ||
+        locations[normalizedId] ||
+        (targetDocPath ? locations[targetDocPath] : undefined);
+      if (!targetLocation) return;
+      dismissAnnotationTarget();
+      jumpTo(targetLocation.chapterIndex, targetLocation.page);
+      setPendingFragmentTarget({
+        chapterIndex: targetLocation.chapterIndex,
+        page: targetLocation.page,
+        targetId: normalizedId,
+        nonce: Date.now(),
+      });
+    },
+    [richPagination, richArchive, activeChapterIndex, dismissAnnotationTarget, jumpTo]
+  );
 
   const isPrevDisabled = activeChapterIndex === 0 && currentChapterPage === 1;
   const isNextDisabled =
@@ -690,9 +883,24 @@ function BookReaderContent({
 
   const activeTheme = getReaderTheme(theme);
 
+  const activeRichNodes = useMemo(() => {
+    if (!isRichMode) return undefined;
+    if (readingMode === 'scroll') {
+      return (
+        richArchive?.chapters[activeChapterIndex]?.blocks.flatMap((block) => block.nodes) ?? []
+      );
+    }
+    return richPagination?.richPagesByChapter[activeChapterIndex]?.[
+      Math.max(0, currentChapterPage - 1)
+    ];
+  }, [isRichMode, readingMode, richArchive, richPagination, activeChapterIndex, currentChapterPage]);
+
   // Active reading content aligned 1:1 with ReaderSurface display prose
   const textToRead = useMemo(() => {
     if (isRichMode) {
+      if (readingMode === 'scroll') {
+        return activeChapter?.content ?? rawPageText;
+      }
       return (
         richPagination?.chaptersWithPagination[activeChapterIndex]?.pages?.[
           Math.max(0, currentChapterPage - 1)
@@ -702,6 +910,8 @@ function BookReaderContent({
     return formattedPlainText;
   }, [
     isRichMode,
+    readingMode,
+    activeChapter,
     richPagination,
     activeChapterIndex,
     currentChapterPage,
@@ -872,6 +1082,23 @@ function BookReaderContent({
     bookMetadata: positionBookMetadata,
   });
 
+  useReaderKeyboardShortcuts({
+    onToggleSearch: handleToggleSearchShortcut,
+    onNextPage: handleNextPageWithTargetDismiss,
+    onPrevPage: handlePrevPageWithTargetDismiss,
+    isPaginationEnabled: readingMode === 'paginated',
+    isSearchOpen,
+    isOverlayActive: Boolean(
+      activeDrawer ||
+        selectionPopover.isOpen ||
+        adjustingAnnotation ||
+        isCompletionModalOpen ||
+        isExitModalOpen ||
+        sharedQuoteText ||
+        annotationToDelete
+    ),
+  });
+
   // Reset any residual outer window scroll when entering the full-viewport reader
   useEffect(() => {
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function' && window.scrollY > 0) {
@@ -973,26 +1200,24 @@ function BookReaderContent({
         bookTitle={bookTitle}
         bookAuthor={bookAuthor}
         bookId={numericId}
-        contentFormat={contentFormat}
-        richPageNodes={
-          isRichMode
-            ? richPagination?.richPagesByChapter[activeChapterIndex]?.[
-                Math.max(0, currentChapterPage - 1)
-              ]
-            : undefined
-        }
+        contentFormat={resolvedEffectiveFormat}
+        richPageNodes={activeRichNodes}
+        richCurrentDocPath={richArchive?.chapters[activeChapterIndex]?.sourceDocPath}
+        onNavigateFragment={handleNavigateFragment}
+        pendingFragmentTarget={pendingFragmentTarget}
+        searchScrollTarget={searchScrollTarget}
         suppressChapterBanner={
           isRichMode &&
           Boolean(richArchive?.chapters[activeChapterIndex]?.startsWithHeading) &&
-          currentChapterPage === 1
+          (readingMode === 'scroll' || currentChapterPage === 1)
         }
         bookSubjects={loadingSubjects}
         openingHook={loadingOpeningHook}
-        primaryGenreHub={primaryGenreHub}
+        primaryGenreHub={resolvedGenreHubForReader}
         primaryAuthorHub={resolvedAuthorHubForReader}
-        collectionLinks={collectionLinks}
+        collectionLinks={effectiveCollectionLinks}
         ssrTranslations={mergedTranslationsForDiscovery}
-        relatedBooks={relatedBooks}
+        relatedBooks={effectiveRelatedBooks}
         onPreviousPage={handlePrevPageWithTargetDismiss}
         onNextPage={handleNextPageWithTargetDismiss}
         onFontSizeChange={handleFontSizeChange}
@@ -1066,6 +1291,7 @@ function BookReaderContent({
         readingMode={readingMode}
         columnWidth={columnWidth}
         pageTransition={pageTransition}
+        isRichMode={isRichMode}
         onFontSizeChange={handleFontSizeChange}
         onLineHeightChange={handleLineHeightChange}
         onFontFamilyChange={handleFontFamilyChange}
@@ -1089,8 +1315,11 @@ function BookReaderContent({
         chaptersWithPagination={chaptersWithPagination}
         activeChapterIndex={activeChapterIndex}
         bookTitle={bookTitle}
+        bookId={numericId}
+        bookAuthor={bookAuthor}
         onSelectChapter={handleSelectChapterWithTargetDismiss}
         onSelectSearchMatch={handleSelectSearchMatch}
+        onSelectSearchMatchDetail={handleSelectSearchMatchDetail}
         translations={translations}
         isTranslationsLoading={isTranslationsLoading}
         onSelectTranslation={(targetBookId) => {
@@ -1113,6 +1342,9 @@ function BookReaderContent({
         onDeletePopoverAnnotation={handleDeleteAnnotation}
         onStartAdjustingSelection={startAdjustingSelection}
         onDismissSelectionPopover={dismissSelectionPopover}
+        sharedQuoteText={sharedQuoteText}
+        onShareQuote={(quote) => setSharedQuoteText(quote)}
+        onCloseQuoteShareModal={() => setSharedQuoteText(null)}
         bookAnnotations={bookAnnotations}
         bookFellowAnnotations={bookFellowAnnotations}
         resolvedPinnedBookmark={resolvedPinnedBookmark}
@@ -1130,6 +1362,10 @@ function BookReaderContent({
         furthestReadPosition={furthestReadPosition}
         spoilerShieldEnabled={spoilerShieldEnabled}
         onToggleSpoilerShield={handleSpoilerShieldChange}
+        onRefreshFellowAnnotations={
+          user?.id && !isOffline ? handleRefreshFellowAnnotations : undefined
+        }
+        isRefreshingFellowAnnotations={isRefreshingFellowAnnotations}
         onJumpToAnnotation={handleJumpToAnnotation}
         onDeleteAnnotationById={(id) => deleteAnnotation(id, user?.id)}
         onUpdateAnnotationNote={(id, note) => updateAnnotationNote(id, note, user?.id)}
@@ -1165,6 +1401,18 @@ function BookReaderContent({
         isUnderThreshold={isUnderThreshold}
       />
 
+      <span
+        className="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="reader-page-live-status"
+      >
+        {readingMode === 'paginated' && activeChapter
+          ? `${activeChapter.title || `Section ${activeChapterIndex + 1}`}, Page ${currentChapterPage} of ${activeChapterPageCount}`
+          : ''}
+      </span>
+
     </div>
   );
 }
@@ -1177,42 +1425,61 @@ export function BookReaderClient({
   ssrTranslations = [],
   relatedBooks = [],
 }: BookReaderClientProps) {
+  const hasMounted = useHasMounted();
   const params = useParams();
   const rawId = params?.id;
   const paramId = typeof rawId === 'string' ? rawId : Array.isArray(rawId) ? rawId[0] : '';
-  const readerKey = paramId || (initialBook?.id ? String(initialBook.id) : 'reader');
+  const pathnameBookId =
+    hasMounted && typeof window !== 'undefined'
+      ? window.location.pathname.split('?')[0].match(/^\/read\/(\d+)(?:\/|$)/)?.[1] || ''
+      : '';
+  const readerKey =
+    pathnameBookId || paramId || (initialBook?.id ? String(initialBook.id) : 'reader');
+  const activeFallbackBookId = parseInt(pathnameBookId || paramId || '', 10) || initialBook?.id || 0;
+  const isFallbackMatchingInitialBook = Boolean(
+    initialBook && activeFallbackBookId > 0 && initialBook.id === activeFallbackBookId
+  );
+  const effectiveFallbackBook = isFallbackMatchingInitialBook ? initialBook : null;
 
-  const initialIdentity = initialBook
+  const initialIdentity = effectiveFallbackBook
     ? resolveBookMetadata({
-        id: initialBook.id,
-        booksData: { count: 1, next: null, previous: null, results: [initialBook] },
+        id: effectiveFallbackBook.id,
+        booksData: { count: 1, next: null, previous: null, results: [effectiveFallbackBook] },
       })
     : null;
   const fallbackTags = initialIdentity
     ? resolveBookTags(initialIdentity.subjects, initialIdentity.bookshelves).primaryDesktop
     : [];
-  const fallbackHook = initialBook
-    ? truncateTextAtWordBoundary(resolveBookOpeningSnippet(initialBook.id, initialBook), 160)
+  const fallbackHook = effectiveFallbackBook
+    ? truncateTextAtWordBoundary(
+        resolveBookOpeningSnippet(effectiveFallbackBook.id, effectiveFallbackBook),
+        160
+      )
     : '';
-  const resolvedGenreHub: ReaderPrimaryGenreLink | null =
-    primaryGenreHub ||
-    (initialIdentity
-      ? (() => {
-          const hub = resolvePrimaryGenreHubForBook(
-            initialIdentity.subjects,
-            initialIdentity.bookshelves
-          );
-          return hub ? { slug: hub.slug, label: hub.label } : null;
-        })()
-      : null);
-  const resolvedAuthorHub: ReaderPrimaryAuthorLink | null =
-    primaryAuthorHub ||
-    (initialIdentity
-      ? (() => {
-          const match = resolveVerifiedAuthorHub(initialIdentity.authors);
-          return match ? { slug: match.slug, name: match.name } : null;
-        })()
-      : null);
+  const resolvedGenreHub: ReaderPrimaryGenreLink | null = isFallbackMatchingInitialBook
+    ? primaryGenreHub ||
+      (initialIdentity
+        ? (() => {
+            const hub = resolvePrimaryGenreHubForBook(
+              initialIdentity.subjects,
+              initialIdentity.bookshelves
+            );
+            return hub ? { slug: hub.slug, label: hub.label } : null;
+          })()
+        : null)
+    : null;
+  const resolvedAuthorHub: ReaderPrimaryAuthorLink | null = isFallbackMatchingInitialBook
+    ? primaryAuthorHub ||
+      (initialIdentity
+        ? (() => {
+            const match = resolveVerifiedAuthorHub(initialIdentity.authors);
+            return match ? { slug: match.slug, name: match.name } : null;
+          })()
+        : null)
+    : null;
+  const fallbackCollectionLinks = isFallbackMatchingInitialBook ? collectionLinks : [];
+  const fallbackSsrTranslations = isFallbackMatchingInitialBook ? ssrTranslations : [];
+  const fallbackRelatedBooks = isFallbackMatchingInitialBook ? relatedBooks : [];
 
   return (
     <React.Suspense
@@ -1226,21 +1493,21 @@ export function BookReaderClient({
             openingHook={fallbackHook}
             primaryGenreHub={resolvedGenreHub}
             primaryAuthorHub={resolvedAuthorHub}
-            collectionLinks={collectionLinks}
-            translations={ssrTranslations}
-            relatedBooks={relatedBooks}
+            collectionLinks={fallbackCollectionLinks}
+            translations={fallbackSsrTranslations}
+            relatedBooks={fallbackRelatedBooks}
           />
         </div>
       }
     >
       <BookReaderContent
         key={readerKey}
-        initialBook={initialBook}
+        initialBook={effectiveFallbackBook}
         primaryGenreHub={resolvedGenreHub}
         primaryAuthorHub={resolvedAuthorHub}
-        collectionLinks={collectionLinks}
-        ssrTranslations={ssrTranslations}
-        relatedBooks={relatedBooks}
+        collectionLinks={fallbackCollectionLinks}
+        ssrTranslations={fallbackSsrTranslations}
+        relatedBooks={fallbackRelatedBooks}
       />
     </React.Suspense>
   );

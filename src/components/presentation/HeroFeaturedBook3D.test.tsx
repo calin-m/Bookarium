@@ -163,7 +163,10 @@ describe('HeroFeaturedBook3D', () => {
       />
     );
 
-    const stage = screen.getByRole('button', { name: /click to pin open volume/i });
+    const stage = screen.getByTestId('hero-featured-book-3d-stage');
+    const pinToggle = screen.getByTestId('hero-book-pin-toggle-btn');
+    expect(pinToggle).toHaveAttribute('aria-label', 'Click to pin open volume');
+    expect(pinToggle.querySelectorAll('button, a')).toHaveLength(0);
 
     // Click to pin open
     fireEvent.click(stage);
@@ -177,16 +180,16 @@ describe('HeroFeaturedBook3D', () => {
     fireEvent.mouseEnter(stage);
     expect(stage.className).not.toContain('book-closed');
 
-    // Keyboard Enter closes when open (hovered in auto mode)
-    fireEvent.keyDown(stage, { key: 'Enter' });
+    // Keyboard click on dedicated pin toggle closes when open (hovered in auto mode)
+    fireEvent.click(pinToggle);
     expect(stage.className).toContain('book-closed');
 
     // Mouse leave resets closed to auto
     fireEvent.mouseLeave(stage);
     expect(stage.className).not.toContain('book-closed');
 
-    // Keyboard Space opens when closed
-    fireEvent.keyDown(stage, { key: ' ' });
+    // Keyboard click on dedicated pin toggle opens when closed
+    fireEvent.click(pinToggle);
     expect(stage.className).toContain('book-open');
 
     // Shuffle triggers turning leaf and animationEnd clears it
@@ -213,7 +216,7 @@ describe('HeroFeaturedBook3D', () => {
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1280 });
     renderWithClient(<HeroFeaturedBook3D featuredBook={mockFeaturedBook} />);
 
-    const stage = screen.getByRole('button', { name: /click to pin open volume/i });
+    const stage = screen.getByTestId('hero-featured-book-3d-stage');
     fireEvent.click(stage);
     expect(stage.className).toContain('book-open');
 
@@ -230,7 +233,7 @@ describe('HeroFeaturedBook3D', () => {
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1280 });
     renderWithClient(<HeroFeaturedBook3D featuredBook={mockFeaturedBook} />);
 
-    const stage = screen.getByRole('button', { name: /click to pin open volume/i });
+    const stage = screen.getByTestId('hero-featured-book-3d-stage');
     fireEvent.click(stage);
     expect(stage.className).toContain('book-open');
 
@@ -246,7 +249,7 @@ describe('HeroFeaturedBook3D', () => {
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1024 });
     renderWithClient(<HeroFeaturedBook3D featuredBook={mockFeaturedBook} />);
 
-    const stage = screen.getByRole('button', { name: /click to pin open volume/i });
+    const stage = screen.getByTestId('hero-featured-book-3d-stage');
     expect(stage.style.getPropertyValue('--hero-open-scale')).toBe('0.61');
     expect(stage.style.getPropertyValue('--hero-open-tx')).toBe('73px');
 
@@ -274,7 +277,7 @@ describe('HeroFeaturedBook3D', () => {
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1142 });
 
     renderWithClient(<HeroFeaturedBook3D featuredBook={mockFeaturedBook} />);
-    const stage = screen.getByRole('button', { name: /click to pin open volume/i });
+    const stage = screen.getByTestId('hero-featured-book-3d-stage');
 
     // Open book by clicking
     fireEvent.click(stage);
@@ -300,7 +303,7 @@ describe('HeroFeaturedBook3D', () => {
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1280 });
 
     renderWithClient(<HeroFeaturedBook3D featuredBook={mockFeaturedBook} />);
-    const stage = screen.getByRole('button', { name: /click to pin open volume/i });
+    const stage = screen.getByTestId('hero-featured-book-3d-stage');
 
     // Open book
     fireEvent.click(stage);

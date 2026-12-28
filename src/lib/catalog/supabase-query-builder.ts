@@ -1,7 +1,7 @@
 /**
  * @module src/lib/catalog/supabase-query-builder
- * @scope Server-side PostgREST query builder (`buildCatalogSearchQuery`), GIN-first facet RPC parameter builder (`buildCatalogFacetRpcParams`), and multi-jurisdictional runtime batch filter (`filterCatalogBatch`) for `SupabaseCatalogProvider`.
- * @invariant Enforce `.eq('copyright', false)`, exclude `content_format = 'none'` on public catalog queries (`!options.ids && !options.includeRestrictedMetadata`), expand multi-term `topic` filters via `expandTopicTokens` with separate `.textSearch('search_vector', ...)` chaining for `search` + `topic`, filter `options.bookshelf` via `overlaps('bookshelves', ...)` on `idx_books_bookshelves`, route pure bookshelf and non-English language facet queries through `buildCatalogFacetRpcParams` (`public.query_books_by_facet`), push down `options.mimeType` to `content_format` (`'txt'`, `'epub'`, `'html_zip'`), select `CATALOG_WITH_QUOTES_COLUMNS` only when `options.hasQuotes`, apply `{ count: hasSelectiveFilters ? 'planned' : 'estimated' }` on initial queries while omitting count during backfill (`queryConfig.includeCount === false`), apply indexed `max_author_death_year` SQL cutoffs via `getJurisdictionTermYears` for non-US rules, and never chain `.order('id')` onto `.order('download_count')`.
+ * @scope Server-side PostgREST query builder (`buildCatalogSearchQuery`, `buildCatalogSearchTsQuery`), GIN-first facet RPC parameter builder (`buildCatalogFacetRpcParams`), and multi-jurisdictional runtime batch filter (`filterCatalogBatch`) for `SupabaseCatalogProvider`.
+ * @invariant Enforce `.eq('copyright', false)`, exclude `content_format = 'none'` on public catalog queries (`!options.ids && !options.includeRestrictedMetadata`), fold diacritics/ligatures (`foldSearchDiacritics`), expand classical author transliterations (`expandSearchTokenVariants`) and opt-in prefix rescue (`prefixFallback`) via `buildCatalogSearchTsQuery` while preserving `websearch` for quoted/negated/`or` queries, expand multi-term `topic` filters via `expandTopicTokens` with separate `.textSearch('search_vector', ...)` chaining for `search` + `topic`, filter `options.bookshelf` via `overlaps('bookshelves', ...)` on `idx_books_bookshelves`, route pure bookshelf and non-English language facet queries through `buildCatalogFacetRpcParams` (`public.query_books_by_facet`), push down `options.mimeType` to `content_format` (`'txt'`, `'epub'`, `'html_zip'`), select `CATALOG_WITH_QUOTES_COLUMNS` only when `options.hasQuotes`, apply `{ count: hasSelectiveFilters ? 'planned' : 'estimated' }` on initial queries while omitting count during backfill (`queryConfig.includeCount === false`), apply indexed `max_author_death_year` SQL cutoffs via `getJurisdictionTermYears` for non-US rules, and never chain `.order('id')` onto `.order('download_count')`.
  * @rationale Extracting query assembly and batch verification isolates PostgREST planner and index contracts from caching/coalescing state inside `SupabaseCatalogProvider`.
  * @adr ADR-036, ADR-038, ADR-080, ADR-086, ADR-087, ADR-089, ADR-091
  */
@@ -16,6 +16,7 @@ import {
   isBookPublicDomainInJurisdiction,
   type JurisdictionRule,
 } from '@/lib/copyright-engine';
+import { expandSearchTokenVariants, foldSearchDiacritics } from '@/lib/smart-search';
 import {
   CATALOG_METADATA_COLUMNS,
   CATALOG_WITH_QUOTES_COLUMNS,
@@ -137,6 +138,60 @@ export function buildCatalogFacetRpcParams(
   };
 }
 
+export interface CatalogTsQuerySpec {
+  query: string;
+  type?: 'plain' | 'phrase' | 'websearch';
+  config: 'english';
+  isPrefixQuery: boolean;
+}
+
+/**
+ * Normalizes a catalog search query for PostgreSQL `search_vector` matching (accent/ligature
+ * folding, bidirectional classical author transliterations, and optional zero-result prefix
+ * rescue) while preserving `websearch` syntax for quoted phrases, `-negation`, and `or` queries.
+ */
+export function buildCatalogSearchTsQuery(
+  rawSearch: string,
+  options?: { prefixFallback?: boolean }
+): CatalogTsQuerySpec {
+  const folded = foldSearchDiacritics(rawSearch).trim();
+  const hasWebsearchOperators = /"|(?:^|\s)-\w|\bor\b/i.test(folded);
+  if (hasWebsearchOperators) {
+    return { query: folded, type: 'websearch', config: 'english', isPrefixQuery: false };
+  }
+
+  const tokens = (folded.toLowerCase().match(/[a-z0-9]+/g) ?? []).slice(0, 12);
+  if (tokens.length === 0) {
+    return { query: folded, type: 'websearch', config: 'english', isPrefixQuery: false };
+  }
+
+  if (options?.prefixFallback) {
+    const hasPrefixableToken = tokens.some((token) => token.length >= 4);
+    if (!hasPrefixableToken) {
+      return { query: folded, type: 'websearch', config: 'english', isPrefixQuery: false };
+    }
+    const clauses = tokens.map((token) => {
+      const variants = expandSearchTokenVariants(token);
+      if (variants.length > 1) return `(${variants.join(' | ')})`;
+      return token.length >= 4 ? `${token}:*` : token;
+    });
+    return { query: clauses.join(' & '), config: 'english', isPrefixQuery: true };
+  }
+
+  const hasTransliterationVariant = tokens.some(
+    (token) => expandSearchTokenVariants(token).length > 1
+  );
+  if (!hasTransliterationVariant) {
+    return { query: folded, type: 'websearch', config: 'english', isPrefixQuery: false };
+  }
+
+  const clauses = tokens.map((token) => {
+    const variants = expandSearchTokenVariants(token);
+    return variants.length > 1 ? `(${variants.join(' | ')})` : token;
+  });
+  return { query: clauses.join(' & '), config: 'english', isPrefixQuery: false };
+}
+
 /**
  * Constructs the base Supabase query with all filters and ordering applied (without range).
  */
@@ -145,7 +200,7 @@ export function buildCatalogSearchQuery(
   options: CatalogQueryOptions,
   jurisdictionRule: string,
   currentYear: number,
-  queryConfig?: { includeCount?: boolean }
+  queryConfig?: { includeCount?: boolean; usePrefixFallback?: boolean }
 ) {
   const selectedColumns = options.hasQuotes
     ? CATALOG_WITH_QUOTES_COLUMNS
@@ -197,14 +252,21 @@ export function buildCatalogSearchQuery(
   }
 
   if (cleanSearch) {
-    query = query.textSearch('search_vector', cleanSearch, {
-      type: 'websearch',
-      config: 'english',
+    const tsSpec = buildCatalogSearchTsQuery(cleanSearch, {
+      prefixFallback: queryConfig?.usePrefixFallback,
     });
+    query = tsSpec.type
+      ? query.textSearch('search_vector', tsSpec.query, {
+          type: tsSpec.type,
+          config: tsSpec.config,
+        })
+      : query.textSearch('search_vector', tsSpec.query, {
+          config: tsSpec.config,
+        });
   }
 
   if (topicTerms.length > 0) {
-    const topicOrQuery = topicTerms.join(' or ');
+    const topicOrQuery = foldSearchDiacritics(topicTerms.join(' or '));
     query = query.textSearch('search_vector', topicOrQuery, {
       type: topicTerms.length === 1 ? 'plain' : 'websearch',
       config: 'english',

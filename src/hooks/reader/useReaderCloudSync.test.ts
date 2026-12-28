@@ -27,7 +27,7 @@ vi.mock('@/stores/useFellowshipStore', async () => {
   };
 });
 
-import { useReaderCloudSync } from './useReaderCloudSync';
+import { useReaderCloudSync, ACTIVE_SYMPOSIUM_POLL_INTERVAL_MS } from './useReaderCloudSync';
 
 const makeSymposium = (bookId = 2701): SymposiumSessionRow => ({
   id: 'symp-1',
@@ -138,5 +138,91 @@ describe('useReaderCloudSync', () => {
     });
     expect(syncWithCloud).toHaveBeenCalledTimes(2);
     expect(fetchFellowAnnotationsForBook).toHaveBeenCalledTimes(2);
+  });
+
+  it('Batch D (F-09.4): polls active symposium companion state every 60s only while tab is visible', async () => {
+    vi.useFakeTimers();
+    const symp = makeSymposium(2701);
+    fellowshipState.symposiums = [symp];
+    const originalVisibility = document.visibilityState;
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+
+    const syncWithCloud = vi.fn().mockResolvedValue(undefined);
+    const fetchFellowshipData = vi.fn().mockResolvedValue(undefined);
+    const fetchFellowAnnotationsForBook = vi.fn().mockResolvedValue(undefined);
+    const enrichFellowAnnotations = vi.fn();
+
+    try {
+      const { unmount } = renderHook(() =>
+        useReaderCloudSync({
+          userId: 'user-1',
+          isOffline: false,
+          numericId: 2701,
+          isAnnotationsOpen: false,
+          fellowAnnotationsCount: 1,
+          symposiums: [symp],
+          circles: [],
+          syncWithCloud,
+          fetchFellowshipData,
+          fetchFellowAnnotationsForBook,
+          enrichFellowAnnotations,
+        })
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      fetchFellowshipData.mockClear();
+      fetchFellowAnnotationsForBook.mockClear();
+
+      // Advance 60s while visible -> triggers poll
+      await act(async () => {
+        vi.advanceTimersByTime(ACTIVE_SYMPOSIUM_POLL_INTERVAL_MS);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(fetchFellowshipData).toHaveBeenCalledWith('user-1', {
+        minSyncIntervalMs: ACTIVE_SYMPOSIUM_POLL_INTERVAL_MS,
+      });
+      expect(fetchFellowAnnotationsForBook).toHaveBeenCalledWith(2701, 'user-1', undefined, {
+        minSyncIntervalMs: ACTIVE_SYMPOSIUM_POLL_INTERVAL_MS,
+      });
+
+      // Switch tab hidden -> poll is skipped
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'hidden',
+      });
+      fetchFellowshipData.mockClear();
+      fetchFellowAnnotationsForBook.mockClear();
+      await act(async () => {
+        vi.advanceTimersByTime(ACTIVE_SYMPOSIUM_POLL_INTERVAL_MS);
+        await Promise.resolve();
+      });
+      expect(fetchFellowshipData).not.toHaveBeenCalled();
+
+      // Return to visible -> immediate visibilitychange resume poll
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'visible',
+      });
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(fetchFellowshipData).toHaveBeenCalledTimes(1);
+      unmount();
+    } finally {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: originalVisibility,
+      });
+      vi.useRealTimers();
+    }
   });
 });

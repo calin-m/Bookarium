@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/app/global-error
+ * @scope Root document-level React Error Boundary catching fatal top-level layout exceptions inside a `rounded-3xl` sanctuary card.
+ */
+
 import React, { useEffect } from 'react';
 
 export interface GlobalErrorProps {

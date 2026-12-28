@@ -1,7 +1,7 @@
 /**
  * @module src/lib/smart-search
- * @scope Order-independent multi-token fuzzy search (`normalizeSearchText`, `extractSearchTokens`, `matchesSmartSearch`, `filterBooksSmart`) paired with exact `#ID` volume query parsing (`parseBookIdSearchQuery`, `resolvePureBookIdSet`).
- * @invariant Treat only `#`-prefixed positive integer tokens capped at `MAX_ID_SEARCH_BATCH` as pure `#ID` queries in `parseBookIdSearchQuery` so unprefixed years (e.g. `"1984"`), mixed keyword queries, and invalid tokens fall back to normalized multi-token text matching without partial-ID substring collisions.
+ * @scope Order-independent multi-token fuzzy search (`foldSearchDiacritics`, `normalizeSearchText`, `extractSearchTokens`, `CLASSICAL_AUTHOR_TRANSLITERATION_GROUPS`, `expandSearchTokenVariants`, `matchesSmartSearch`, `filterBooksSmart`) paired with exact `#ID` volume query parsing (`parseBookIdSearchQuery`, `resolvePureBookIdSet`).
+ * @invariant Treat only `#`-prefixed positive integer tokens capped at `MAX_ID_SEARCH_BATCH` as pure `#ID` queries in `parseBookIdSearchQuery` so unprefixed years (e.g. `"1984"`), mixed keyword queries, and invalid tokens fall back to Latin-ligature/diacritic-folded, transliteration-expanded multi-token text matching without partial-ID substring collisions.
  * @rationale Sharing one client/URL `#ID` parser and NFD-normalized AND-matcher across Catalog API query promotion, Offline Catalog fallback, Bookshelf, Favorites, Bookmarks, Notebook, and Profile bio highlight pickers prevents divergent search semantics or numeric-title regressions.
  * @adr ADR-008, ADR-080, ADR-081
  */
@@ -68,19 +68,82 @@ export function resolvePureBookIdSet(
   return parsed.isPureIdQuery ? new Set(parsed.ids) : null;
 }
 
+const LATIN_SPECIAL_CHAR_MAP: Record<string, string> = {
+  ß: 'ss',
+  ẞ: 'SS',
+  æ: 'ae',
+  Æ: 'AE',
+  œ: 'oe',
+  Œ: 'OE',
+  ø: 'o',
+  Ø: 'O',
+  ł: 'l',
+  Ł: 'L',
+  đ: 'd',
+  Đ: 'D',
+  ð: 'd',
+  Ð: 'D',
+  þ: 'th',
+  Þ: 'TH',
+};
+
+const LATIN_SPECIAL_CHAR_REGEX = /[ßẞæÆœŒøØłŁđĐðÐþÞ]/g;
+
+export const CLASSICAL_AUTHOR_TRANSLITERATION_GROUPS: readonly (readonly string[])[] = [
+  ['dostoevsky', 'dostoyevsky', 'dostoievsky'],
+  ['tolstoy', 'tolstoi'],
+  ['chekhov', 'tchekhov', 'chekov', 'tchekhoff'],
+  ['turgenev', 'turgenieff', 'tourgueniev'],
+  ['pushkin', 'poushkin'],
+  ['virgil', 'vergil'],
+  ['homer', 'homeros'],
+  ['aesop', 'esop'],
+  ['confucius', 'kongzi'],
+  ['laozi', 'laotze', 'laotzu'],
+  ['sunzi', 'suntzu'],
+  ['scheherazade', 'shahrazad'],
+];
+
+const TRANSLITERATION_VARIANT_MAP = new Map<string, readonly string[]>();
+for (const group of CLASSICAL_AUTHOR_TRANSLITERATION_GROUPS) {
+  for (const variant of group) {
+    TRANSLITERATION_VARIANT_MAP.set(variant, group);
+  }
+}
+
+/**
+ * Folds Unicode combining diacritics and non-NFD Latin ligatures/letters (`ß`, `æ`, `œ`, `ø`, `ł`, `đ`, `ð`, `þ`)
+ * while preserving case, quotes, and search operators for downstream PostgreSQL FTS builders.
+ */
+export function foldSearchDiacritics(text: string | null | undefined): string {
+  if (!text) return '';
+  return text
+    .replace(LATIN_SPECIAL_CHAR_REGEX, (ch) => LATIN_SPECIAL_CHAR_MAP[ch] ?? ch)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Expands known classical author transliteration variants bidirectionally (e.g. `tolstoi` <-> `tolstoy`,
+ * `dostoyevsky` <-> `dostoevsky`). Returns `[normalizedToken]` for ordinary tokens.
+ */
+export function expandSearchTokenVariants(token: string): readonly string[] {
+  const normalized = foldSearchDiacritics(token).toLowerCase().trim();
+  if (!normalized) return [];
+  return TRANSLITERATION_VARIANT_MAP.get(normalized) ?? [normalized];
+}
+
 /**
  * Normalizes text for search indexing and matching:
- * 1. Lowercases the string.
- * 2. Decomposes Unicode diacritics via NFD and removes combining marks (e.g., é -> e, ñ -> n).
+ * 1. Folds Latin ligatures/special letters and strips Unicode NFD diacritics (e.g., é -> e, ñ -> n, ß -> ss).
+ * 2. Lowercases the string.
  * 3. Replaces punctuation and special symbols with spaces to prevent punctuation clumping.
  * 4. Normalizes multiple whitespace into a single space and trims.
  */
 export function normalizeSearchText(text: string | null | undefined): string {
   if (!text) return '';
-  return text
+  return foldSearchDiacritics(text)
     .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -110,7 +173,9 @@ export function matchesSmartSearch<T>(
   const haystack = normalizeSearchText(extractHaystack(item));
   if (!haystack) return false;
 
-  return tokens.every((token) => haystack.includes(token));
+  return tokens.every((token) =>
+    expandSearchTokenVariants(token).some((variant) => haystack.includes(variant))
+  );
 }
 
 /**

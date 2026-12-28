@@ -3,7 +3,7 @@
 /**
  * @module src/hooks/reader/useReaderBookIdentity
  * @scope Focus Reader multi-pool book identity, author lifespan, position-metadata, and `content_format` resolver (`useReaderBookIdentity`).
- * @invariant Resolve book titles, contributor lifespans, and `contentFormat` across live catalog queries (`includeRestrictedMetadata: true`), authoritative SSR `initialBook` (treated as complete without requiring non-null author lifespans), local shelf pools (`hasCompleteLocalShelfBook`), raw Gutenberg text headers, and IndexedDB `getOfflineBookRecord` fallback so offline/direct links never revert to placeholder `"Anonymous"` or `"Volume #<id>"` labels or refetch undated works unnecessarily.
+ * @invariant Resolve book titles, contributor lifespans, and `contentFormat` across live catalog queries (`includeRestrictedMetadata: true`), authoritative SSR `initialBook` (treated as complete without requiring non-null author lifespans), local shelf pools (`hasCompleteLocalShelfBook`), raw Gutenberg text headers, and IndexedDB `getOfflineBookRecord` fallback (including `activeOfflineRecord?.contentFormat` ahead of `'txt'` and `isOfflineFormatPending` while an offline format probe is unsettled) so offline/direct links never revert to placeholder `"Anonymous"` or `"Volume #<id>"` labels, refetch undated works unnecessarily, or misroute unshelved offline `.epub`/`.html.zip` archives to plain-text mode.
  * @rationale Centralizing identity healing across all reader data pools preserves Core Principle 2 contributor lifespan accuracy and prevents format-routing regressions.
  * @adr ADR-036, ADR-086, ADR-087, ADR-089
  */
@@ -68,6 +68,7 @@ export function useReaderBookIdentity({
   }, [numericId, favoriteBooks, savedBooks, recentBooks]);
 
   const [offlineRecord, setOfflineRecord] = useState<OfflineBookRecord | null>(null);
+  const [checkedOfflineBookId, setCheckedOfflineBookId] = useState<number | null>(null);
   const hasCompleteCurrentBook = Boolean(
     currentBook &&
       currentBook.id === numericId &&
@@ -141,49 +142,80 @@ export function useReaderBookIdentity({
     return !isPlaceholderTitle(syncIdentity.title) && !isPlaceholderAuthor(syncIdentity.author);
   }, [numericId, currentBook, booksData, localShelfBook, extractedMeta]);
 
+  const knownSyncContentFormat: BookContentFormat | undefined =
+    booksData?.results?.find((b) => b.id === numericId)?.content_format ??
+    matchingInitialBook?.content_format ??
+    localShelfBook?.content_format ??
+    (currentBook?.id === numericId
+      ? ('content_format' in currentBook && currentBook.content_format
+          ? currentBook.content_format
+          : 'contentFormat' in currentBook && currentBook.contentFormat
+            ? currentBook.contentFormat
+            : undefined)
+      : undefined);
+
   useEffect(() => {
-    if (numericId <= 0 || hasSynchronousIdentity || typeof getOfflineBookRecord !== 'function') {
+    if (
+      numericId <= 0 ||
+      (hasSynchronousIdentity && (!isOffline || knownSyncContentFormat)) ||
+      typeof getOfflineBookRecord !== 'function'
+    ) {
       return;
     }
 
     let cancelled = false;
     void Promise.resolve(getOfflineBookRecord(numericId))
       .then((record) => {
-        if (!cancelled && record && record.bookId === numericId) {
-          setOfflineRecord(record);
+        if (!cancelled) {
+          if (record && record.bookId === numericId) {
+            setOfflineRecord(record);
+          }
+          setCheckedOfflineBookId(numericId);
         }
       })
       .catch(() => {
         // IndexedDB may be unavailable in restricted environments
+        if (!cancelled) {
+          setCheckedOfflineBookId(numericId);
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [numericId, hasSynchronousIdentity]);
+  }, [numericId, isOffline, hasSynchronousIdentity, knownSyncContentFormat]);
+
+  const activeOfflineRecord =
+    offlineRecord && offlineRecord.bookId === numericId ? offlineRecord : null;
 
   const offlineLocalBook = useMemo<Book | null>(() => {
-    if (!offlineRecord || offlineRecord.bookId !== numericId) return null;
-    const normalizedAuthors = (offlineRecord.authors || [])
+    if (!activeOfflineRecord) return null;
+    const normalizedAuthors = (activeOfflineRecord.authors || [])
       .map((a) => (typeof a === 'string' ? a : a?.name))
       .filter((name): name is string => Boolean(name));
     return {
-      id: offlineRecord.bookId,
-      title: offlineRecord.title,
+      id: activeOfflineRecord.bookId,
+      title: activeOfflineRecord.title,
       authors: normalizedAuthors,
-      authorDetails: offlineRecord.authors || [],
-      ...(offlineRecord.translators && offlineRecord.translators.length > 0
-        ? { translators: offlineRecord.translators }
+      authorDetails: activeOfflineRecord.authors || [],
+      ...(activeOfflineRecord.translators && activeOfflineRecord.translators.length > 0
+        ? { translators: activeOfflineRecord.translators }
         : {}),
-      subjects: offlineRecord.subjects && offlineRecord.subjects.length > 0 ? offlineRecord.subjects : [],
-      languages: offlineRecord.languages && offlineRecord.languages.length > 0 ? offlineRecord.languages : ['en'],
+      subjects:
+        activeOfflineRecord.subjects && activeOfflineRecord.subjects.length > 0
+          ? activeOfflineRecord.subjects
+          : [],
+      languages:
+        activeOfflineRecord.languages && activeOfflineRecord.languages.length > 0
+          ? activeOfflineRecord.languages
+          : ['en'],
       coverUrl: null,
       epubUrl: null,
       htmlUrl: null,
       txtUrl: null,
       downloadCount: 0,
     };
-  }, [offlineRecord, numericId]);
+  }, [activeOfflineRecord]);
 
   const resolvedLocalBook = localShelfBook ?? offlineLocalBook;
 
@@ -247,23 +279,22 @@ export function useReaderBookIdentity({
   }, [numericId, booksData, matchingInitialBook]);
 
   const resolvedContentFormat: BookContentFormat =
-    booksData?.results?.find((b) => b.id === numericId)?.content_format ??
-    matchingInitialBook?.content_format ??
-    localShelfBook?.content_format ??
-    (currentBook?.id === numericId
-      ? ('content_format' in currentBook && currentBook.content_format
-          ? currentBook.content_format
-          : 'contentFormat' in currentBook && currentBook.contentFormat
-            ? currentBook.contentFormat
-            : undefined)
-      : undefined) ??
-    'txt';
+    knownSyncContentFormat ?? activeOfflineRecord?.contentFormat ?? 'txt';
+
+  const isOfflineFormatPending = Boolean(
+    isOffline &&
+      numericId > 0 &&
+      !knownSyncContentFormat &&
+      typeof getOfflineBookRecord === 'function' &&
+      checkedOfflineBookId !== numericId
+  );
 
   return {
     booksData,
     resolvedIdentity,
     positionBookMetadata,
     contentFormat: resolvedContentFormat,
+    isOfflineFormatPending,
     bookTitle: resolvedIdentity.title,
     bookAuthor: resolvedIdentity.author,
     loadingSubjects,

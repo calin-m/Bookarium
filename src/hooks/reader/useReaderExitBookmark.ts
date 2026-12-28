@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/reader/useReaderExitBookmark
+ * @scope Encapsulated reader exit interception, cross-device `resolveReflowedChapterPage` bookmark-ahead reflow resolution (`hasBookmarkAhead`) + `formatReaderDisplayContent` quote extraction, layered drawer-first & `Escape` key dismissal, Page-3+ engagement gating, and line-1 bookmark placement with explicit `bookMetadata` persistence (`src/components/reader/BookReaderClient.tsx`).
+ */
+
 import { useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useReaderStore, type BookReadingPosition } from '@/stores/useReaderStore';

@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/useVisualViewportKeyboard
+ * @scope Mobile software virtual keyboard elevation hook leveraging the Visual Viewport API (`window.visualViewport`) to dynamically elevate floating inputs above tactile on-screen keyboards.
+ */
+
 import { useState, useEffect } from 'react';
 
 export interface VisualViewportKeyboardState {

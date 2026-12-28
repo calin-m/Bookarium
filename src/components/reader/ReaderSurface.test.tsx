@@ -2671,4 +2671,44 @@ describe('ReaderSurface', () => {
       '/read/161'
     );
   });
+
+  it('resets scrollTop to 0 when switching chapters in continuous scroll mode', () => {
+    const scrollToSpy = vi.fn();
+    const { rerender } = render(
+      <ReaderSurface
+        {...defaultProps}
+        readingMode="scroll"
+        activeChapterIndex={0}
+        chapter={{
+          id: 0,
+          title: 'Chapter 1',
+          displayTitle: 'Chapter 1',
+          content: 'Long chapter one text.',
+          pages: ['Long chapter one text.'],
+          startPageNumber: 1,
+          pageCount: 1,
+        }}
+      />
+    );
+    const mainEl = screen.getByRole('main');
+    mainEl.scrollTo = scrollToSpy;
+
+    rerender(
+      <ReaderSurface
+        {...defaultProps}
+        readingMode="scroll"
+        activeChapterIndex={1}
+        chapter={{
+          id: 1,
+          title: 'Chapter 2',
+          displayTitle: 'Chapter 2',
+          content: 'Chapter two text.',
+          pages: ['Chapter two text.'],
+          startPageNumber: 2,
+          pageCount: 1,
+        }}
+      />
+    );
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+  });
 });

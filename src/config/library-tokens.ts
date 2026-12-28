@@ -58,7 +58,7 @@ export const LIBRARY_THEMES = {
     hoverBorder: 'hover:border-amber-500',
     focusRing: 'focus-visible:ring-amber-500',
     arrowColor: 'text-amber-500',
-    navActiveText: 'text-amber-600 dark:text-amber-400 sepia:text-amber-400',
+    navActiveText: 'text-amber-700 dark:text-amber-400 sepia:text-amber-400',
     navActiveBorder: 'border-amber-500',
     navFill: 'fill-amber-500 text-amber-500',
   },

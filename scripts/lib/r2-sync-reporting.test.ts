@@ -23,6 +23,7 @@ describe('scripts/lib/r2-sync-reporting', () => {
     expect(reporting.shouldFailR2SyncRun({ failedCount: 3, textsUploaded: 0 })).toBe(true);
     expect(reporting.shouldFailR2SyncRun({ failedCount: 2, textsUploaded: 8 })).toBe(false);
     expect(reporting.shouldFailR2SyncRun({ failedCount: 3, textsUploaded: 2 })).toBe(true);
+    expect(reporting.shouldFailR2SyncRun({ failedCount: 1, epubsDeleted: 4, htmlZipsDeleted: 1 })).toBe(false);
   });
 
   it('formats coverage banner, run report, console summary, and appends step summary', () => {

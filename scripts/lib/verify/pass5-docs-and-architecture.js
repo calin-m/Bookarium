@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/verify/pass5-docs-and-architecture
  * @scope Pass 5 Gate 6 semantic documentation and architecture parity module exporting `countRepoTestSuites` and `validateSemanticDocsAndArchitectureParity`.
- * @invariant Enforce valid `npm run` commands, relative links, dead-path bans, GitHub template parity, V8 threshold/suite/index/jurisdiction count parity, bidirectional `docs/ARCHITECTURE.md`↔`docs/architecture/*.md` TOC & corpus parity, Mermaid diagram validity, workflow/cron/SHA-pin parity, and `ci.yml` generated-artifact circular parity with zero `exec`/`execSync` calls.
+ * @invariant Enforce valid `npm run` commands, relative links, dead-path bans, GitHub template parity, V8 threshold/suite/index/jurisdiction count parity, bidirectional `docs/ARCHITECTURE.md`↔`docs/architecture/*.md` TOC & corpus parity, Service Worker `CACHE_NAME`/version parity across architecture corpus, `README.md`, and `docs/INFRASTRUCTURE.md`, Mermaid diagram validity, workflow/cron/SHA-pin parity, and `ci.yml` generated-artifact circular parity + `.husky/pre-push` `verify-build.js` binding with zero `exec`/`execSync` calls.
  * @rationale Isolating the 908-line Gate 6 semantic parity suite keeps `verify-build.js` maintainable and allows direct fixture testing of `countRepoTestSuites` and doc parity rules.
  * @adr ADR-073, ADR-079, ADR-080, ADR-081, ADR-084
  */
@@ -466,14 +466,39 @@ function validateSemanticDocsAndArchitectureParity(
           }
         }
         if (liveSwVer) {
-          const staleVerMatches = archContent.matchAll(
-            /(?<!Mock\s)\b(?:App Shell|Service Worker|sw\.js)\s*\(?(v\d+)\)?/g
-          );
-          for (const m of staleVerMatches) {
-            if (m[1] !== liveSwVer) {
-              docViolations.push(
-                `Stale Service Worker version reference "${m[0]}" in docs/ARCHITECTURE.md (expected "${liveSwVer}" from public/sw.js; run "npm run docs:sync").`
-              );
+          const swVerTargets = [
+            { rel: 'docs/ARCHITECTURE.md', content: archContent },
+            {
+              rel: 'README.md',
+              content: fs.existsSync(path.join(rootDir, 'README.md'))
+                ? fs.readFileSync(path.join(rootDir, 'README.md'), 'utf-8')
+                : '',
+            },
+            {
+              rel: 'docs/INFRASTRUCTURE.md',
+              content: fs.existsSync(path.join(rootDir, 'docs', 'INFRASTRUCTURE.md'))
+                ? fs.readFileSync(path.join(rootDir, 'docs', 'INFRASTRUCTURE.md'), 'utf-8')
+                : '',
+            },
+          ];
+          const swVerRe = /(?<!Mock\s)\b(?:App Shell|Service Worker|sw\.js)\s*\(?`?(v\d+)`?\)?/g;
+          for (const target of swVerTargets) {
+            if (!target.content) continue;
+            const staleCacheInTarget = target.content.matchAll(/\bbookarium-app-shell-v\d+\b/g);
+            for (const m of staleCacheInTarget) {
+              if (target.rel !== 'docs/ARCHITECTURE.md' && m[0] !== liveCacheName) {
+                docViolations.push(
+                  `Stale Service Worker cache name "${m[0]}" in ${target.rel} (expected "${liveCacheName}"; update guide or run "npm run docs:sync").`
+                );
+              }
+            }
+            const staleVerMatches = target.content.matchAll(swVerRe);
+            for (const m of staleVerMatches) {
+              if (m[1] !== liveSwVer) {
+                docViolations.push(
+                  `Stale Service Worker version reference "${m[0]}" in ${target.rel} (expected "${liveSwVer}" from public/sw.js; update guide or run "npm run docs:sync").`
+                );
+              }
             }
           }
         }
@@ -729,9 +754,14 @@ function validateSemanticDocsAndArchitectureParity(
               ciTrackedPaths.push(cleaned);
             }
           }
-          const preCommitTxt = fs.existsSync(path.join(rootDir, '.husky', 'pre-commit'))
-            ? fs.readFileSync(path.join(rootDir, '.husky', 'pre-commit'), 'utf-8')
+          const prePushTxt = fs.existsSync(path.join(rootDir, '.husky', 'pre-push'))
+            ? fs.readFileSync(path.join(rootDir, '.husky', 'pre-push'), 'utf-8')
             : '';
+          if (!prePushTxt || !/(?:scripts\/verify-build\.js|npm\s+run\s+verify(?::build)?)/.test(prePushTxt)) {
+            docViolations.push(
+              '.husky/pre-push is missing or does not invoke full scripts/verify-build.js (required for ci.yml parity).'
+            );
+          }
           const astToolingPath = path.join(rootDir, 'docs', 'architecture', 'ast-topology-and-tooling.md');
           const astToolingTxt = fs.existsSync(astToolingPath)
             ? fs.readFileSync(astToolingPath, 'utf-8')
@@ -751,11 +781,6 @@ function validateSemanticDocsAndArchitectureParity(
 
           for (const ciRel of ciTrackedPaths) {
             const noTrailSlash = ciRel.replace(/\/$/, '');
-            if (!new RegExp(`(^|\\s)${noTrailSlash.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(preCommitTxt)) {
-              docViolations.push(
-                `ci.yml artifact "${ciRel}" is missing from .husky/pre-commit auto-staging.`
-              );
-            }
             if (ciRel.endsWith('.md') && (/^docs\/[^/]+\.md$/.test(ciRel) || /^(ROADMAP|CHANGELOG|SECURITY)\.md$/.test(ciRel))) {
               if (!astToolingTxt.includes(`\`${ciRel}\``)) {
                 docViolations.push(

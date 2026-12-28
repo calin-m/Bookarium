@@ -45,6 +45,7 @@ describe('bookshelf-outbox', () => {
       deletedFavoriteBookIds: {},
       lastFavoritesSyncAt: null,
       lastBookshelfSyncAt: null,
+      lastCurationSyncAt: null,
       cloudBookshelves: [],
       cloudBookshelfItems: [],
       activeBookshelfId: null,

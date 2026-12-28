@@ -1,8 +1,8 @@
 /**
  * @module src/lib/in-book-search
- * @scope Paginated full-book text search engine (`searchInBook`) supporting exact regex phrase matches and canonical typography/diacritic-insensitive fallback (`findAllCanonicalTextSpans`).
- * @invariant Short-circuit queries shorter than 2 trimmed characters to empty results, evaluate exact regex matches on each page before canonical fallback without zero-width infinite loops, and stop immediately once `maxResults` is reached while preserving `chapterPage` and `globalPage` coordinates.
- * @rationale Separating primary regex hits from normalized curly-quote/diacritic fallback prevents duplicate per-page results and keeps reader search responsive across multi-hundred-page volumes.
+ * @scope Paginated full-book text search engine (`searchInBook`) supporting exact regex phrase matches, `WeakMap`-cached per-page normalized indexes, and canonical typography/diacritic-insensitive fallback (`findAllCanonicalTextSpans`).
+ * @invariant Short-circuit queries shorter than 2 trimmed characters to empty results, cache per-chapter lowercased and lazy-normalized page strings in a `WeakMap<ChapterSection[], ...>` keyed by `chapters` reference so repeated keystrokes skip full-volume string normalization while GC frees closed books cleanly, evaluate exact regex matches on each page before canonical fallback without zero-width infinite loops, and stop immediately once `maxResults` is reached while preserving `chapterPage` and `globalPage` coordinates.
+ * @rationale Separating primary regex hits from normalized curly-quote/diacritic fallback and caching normalized page indexes prevents duplicate per-page results and keeps reader search responsive across multi-hundred-page volumes.
  * @adr ADR-017, ADR-019
  */
 
@@ -10,6 +10,42 @@ import type { ChapterSection } from '@/lib/gutenberg-parser';
 import { getCharsPerPage, paginateChapterContent } from '@/lib/gutenberg-parser';
 import { findAllCanonicalTextSpans } from '@/lib/reader-annotator';
 import { normalizeSearchText } from '@/lib/smart-search';
+
+interface CachedSearchPageEntry {
+  lower: string;
+  norm?: string;
+}
+
+const chapterPageIndexCache = new WeakMap<
+  ChapterSection[],
+  Map<number, CachedSearchPageEntry[][]>
+>();
+
+function getCachedChapterPageEntries(
+  chapters: ChapterSection[],
+  fontSizeKey: number,
+  cIdx: number,
+  pages: string[]
+): CachedSearchPageEntry[] {
+  let byFont = chapterPageIndexCache.get(chapters);
+  if (!byFont) {
+    byFont = new Map<number, CachedSearchPageEntry[][]>();
+    chapterPageIndexCache.set(chapters, byFont);
+  }
+  let chapterEntries = byFont.get(fontSizeKey);
+  if (!chapterEntries) {
+    chapterEntries = [];
+    byFont.set(fontSizeKey, chapterEntries);
+  }
+  let pageEntries = chapterEntries[cIdx];
+  if (!pageEntries || pageEntries.length !== pages.length) {
+    pageEntries = pages.map((pageText) => ({
+      lower: pageText ? pageText.toLowerCase() : '',
+    }));
+    chapterEntries[cIdx] = pageEntries;
+  }
+  return pageEntries;
+}
 
 export interface BookSearchMatch {
   id: string;
@@ -66,6 +102,7 @@ export function searchInBook(
 
   const escapedQuery = escapeRegExp(trimmed);
   const regex = new RegExp(escapedQuery, 'gi');
+  const lowerQuery = trimmed.toLowerCase();
 
   for (let cIdx = 0; cIdx < chapters.length; cIdx++) {
     const chapter = chapters[cIdx];
@@ -74,6 +111,7 @@ export function searchInBook(
     const pages = chapter.pages && chapter.pages.length > 0
       ? chapter.pages
       : paginateChapterContent(chapter.content, charsPerPage);
+    const cachedPageEntries = getCachedChapterPageEntries(chapters, charsPerPage, cIdx, pages);
 
     const startGlobalPage = chapter.startPageNumber || 1;
 
@@ -81,12 +119,14 @@ export function searchInBook(
       const pageText = pages[pIdx];
       if (!pageText) continue;
 
+      const pageEntry = cachedPageEntries[pIdx];
+      const hasDirectLowerHit = pageEntry.lower.includes(lowerQuery);
       let match: RegExpExecArray | null;
       regex.lastIndex = 0;
 
-      // 1. Direct Regex Search (Preserves exact phrase & casing)
+      // 1. Direct Regex Search (Preserves exact phrase & casing; gated by cached lowercased fast-reject)
       let foundOnPage = false;
-      while ((match = regex.exec(pageText)) !== null) {
+      while (hasDirectLowerHit && (match = regex.exec(pageText)) !== null) {
         foundOnPage = true;
         const matchIndex = match.index;
         const matchLength = match[0].length;
@@ -160,7 +200,10 @@ export function searchInBook(
           continue;
         }
 
-        const normPage = normalizeSearchText(pageText);
+        if (pageEntry.norm === undefined) {
+          pageEntry.norm = normalizeSearchText(pageText);
+        }
+        const normPage = pageEntry.norm;
         const normMatchIndex = normPage.indexOf(normalizedQuery);
 
         if (normMatchIndex !== -1) {

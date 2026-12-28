@@ -14,18 +14,30 @@ import { CollectionClearConfirmModal } from '@/components/presentation/Collectio
 import { RemoveOfflineBookModal } from '@/components/ui/RemoveOfflineBookModal';
 import { CATALOG_SEARCH_TYPEWRITER } from '@/config/views.config';
 
-const AdvancedFilterDrawer = dynamic(
-  () => import('@/components/presentation/AdvancedFilterDrawer').then((mod) => mod.AdvancedFilterDrawer),
-  { ssr: false }
-);
-const DownloadDrawer = dynamic(
-  () => import('@/components/presentation/DownloadDrawer').then((mod) => mod.DownloadDrawer),
-  { ssr: false }
-);
-const BookPreviewModal = dynamic(
-  () => import('@/components/presentation/BookPreviewModal').then((mod) => mod.BookPreviewModal),
-  { ssr: false }
-);
+const loadAdvancedFilterDrawer = () =>
+  import('@/components/presentation/AdvancedFilterDrawer').then((mod) => ({
+    default: mod.AdvancedFilterDrawer,
+  }));
+const loadDownloadDrawer = () =>
+  import('@/components/presentation/DownloadDrawer').then((mod) => ({
+    default: mod.DownloadDrawer,
+  }));
+const loadBookPreviewModal = () =>
+  import('@/components/presentation/BookPreviewModal').then((mod) => ({
+    default: mod.BookPreviewModal,
+  }));
+
+const AdvancedFilterDrawer = dynamic(loadAdvancedFilterDrawer, { ssr: false });
+const DownloadDrawer = dynamic(loadDownloadDrawer, { ssr: false });
+const BookPreviewModal = dynamic(loadBookPreviewModal, { ssr: false });
+
+export function preloadHomeOverlays(): Promise<unknown[]> {
+  return Promise.all([
+    loadAdvancedFilterDrawer(),
+    loadDownloadDrawer(),
+    loadBookPreviewModal(),
+  ]);
+}
 
 export interface HomeOverlaysProps {
   activeView: CatalogView;
@@ -103,7 +115,8 @@ export interface HomeOverlaysProps {
 
 /**
  * Orchestrates Home modal, drawer, floating-search, dock, and confirmation overlays
- * with lazy client bundle splitting (`next/dynamic`) for heavy modals.
+ * with lazy client bundle splitting (`next/dynamic`) and render-phase open-latches so
+ * closed overlays neither mount nor fetch chunks on cold page loads.
  */
 export const HomeOverlays: React.FC<HomeOverlaysProps> = ({
   activeView,
@@ -161,61 +174,91 @@ export const HomeOverlays: React.FC<HomeOverlaysProps> = ({
   onCloseRemoveOfflineModal,
   onConfirmRemoveOfflineBook,
 }) => {
+  const isPreviewOpen = Boolean(selectedPreviewBook);
+  const isDownloadOpen = Boolean(selectedDownloadBook);
+  const [hasOpenedPreview, setHasOpenedPreview] = React.useState(isPreviewOpen);
+  const [hasOpenedDownload, setHasOpenedDownload] = React.useState(isDownloadOpen);
+  const [hasOpenedFilter, setHasOpenedFilter] = React.useState(isFilterDrawerOpen);
+  const [hasOpenedCollectionFilter, setHasOpenedCollectionFilter] = React.useState(
+    isCollectionFilterDrawerOpen
+  );
+
+  if (isPreviewOpen && !hasOpenedPreview) {
+    setHasOpenedPreview(true);
+  }
+  if (isDownloadOpen && !hasOpenedDownload) {
+    setHasOpenedDownload(true);
+  }
+  if (isFilterDrawerOpen && !hasOpenedFilter) {
+    setHasOpenedFilter(true);
+  }
+  if (isCollectionFilterDrawerOpen && !hasOpenedCollectionFilter) {
+    setHasOpenedCollectionFilter(true);
+  }
+
   return (
     <>
       {/* Desktop 3D Open Book Preview Spread Modal (>= 1024px) & Mobile Sheet (< 1024px) */}
-      <div className="hidden lg:contents">
-        <BookPreviewModal
-          book={selectedPreviewBook}
-          originRect={previewOriginRect}
-          isOpen={Boolean(selectedPreviewBook)}
-          activeView={activeView}
-          isOffline={isPreviewOffline}
-          onWillClose={onWillClosePreview}
-          onClose={onClosePreview}
-          onReadBook={onReadPreviewBook}
-        />
-      </div>
+      {hasOpenedPreview && (
+        <div className="hidden lg:contents">
+          <BookPreviewModal
+            book={selectedPreviewBook}
+            originRect={previewOriginRect}
+            isOpen={isPreviewOpen}
+            activeView={activeView}
+            isOffline={isPreviewOffline}
+            onWillClose={onWillClosePreview}
+            onClose={onClosePreview}
+            onReadBook={onReadPreviewBook}
+          />
+        </div>
+      )}
 
-      <BookshelfMobileModal
-        className="lg:hidden"
-        selectedMobileBook={selectedPreviewBook}
-        onClose={onClosePreview}
-        activeView={activeView}
-        onBookClick={onReadPreviewBook}
-        onDownloadClick={onDownloadFromMobileSheet}
-        isOffline={isPreviewOffline}
-        isDownloadingOffline={isPreviewDownloading}
-        onToggleOffline={onTogglePreviewOffline}
-      />
+      {hasOpenedPreview && (
+        <BookshelfMobileModal
+          className="lg:hidden"
+          selectedMobileBook={selectedPreviewBook}
+          onClose={onClosePreview}
+          activeView={activeView}
+          onBookClick={onReadPreviewBook}
+          onDownloadClick={onDownloadFromMobileSheet}
+          isOffline={isPreviewOffline}
+          isDownloadingOffline={isPreviewDownloading}
+          onToggleOffline={onTogglePreviewOffline}
+        />
+      )}
 
       {/* Download Hub Drawer */}
-      <DownloadDrawer
-        book={selectedDownloadBook}
-        isOpen={Boolean(selectedDownloadBook)}
-        onClose={onCloseDownloadDrawer}
-      />
+      {hasOpenedDownload && (
+        <DownloadDrawer
+          book={selectedDownloadBook}
+          isOpen={isDownloadOpen}
+          onClose={onCloseDownloadDrawer}
+        />
+      )}
 
       {/* Advanced Filter Drawer */}
-      <AdvancedFilterDrawer
-        isOpen={isFilterDrawerOpen}
-        onClose={onCloseFilterDrawer}
-        selectedEra={era}
-        onEraChange={onEraChange}
-        selectedSort={sort}
-        onSortChange={onSortChange}
-        selectedTopic={topic}
-        onTopicChange={onTopicChange}
-        selectedBookshelf={bookshelf}
-        onBookshelfChange={onBookshelfChange}
-        selectedLanguage={language}
-        onLanguageChange={onLanguageChange}
-        selectedFormat={format}
-        onFormatChange={onFormatChange}
-        onApplyFilters={onApplyFilters}
-        onResetAll={onResetAllFilters}
-        activeFilterCount={catalogFilterCount}
-      />
+      {hasOpenedFilter && (
+        <AdvancedFilterDrawer
+          isOpen={isFilterDrawerOpen}
+          onClose={onCloseFilterDrawer}
+          selectedEra={era}
+          onEraChange={onEraChange}
+          selectedSort={sort}
+          onSortChange={onSortChange}
+          selectedTopic={topic}
+          onTopicChange={onTopicChange}
+          selectedBookshelf={bookshelf}
+          onBookshelfChange={onBookshelfChange}
+          selectedLanguage={language}
+          onLanguageChange={onLanguageChange}
+          selectedFormat={format}
+          onFormatChange={onFormatChange}
+          onApplyFilters={onApplyFilters}
+          onResetAll={onResetAllFilters}
+          activeFilterCount={catalogFilterCount}
+        />
+      )}
 
       {/* Floating Search for Catalog */}
       {activeView === 'catalog' && (
@@ -250,7 +293,7 @@ export const HomeOverlays: React.FC<HomeOverlaysProps> = ({
       )}
 
       {/* Mobile Filter & Sort Drawer for Bookshelf */}
-      {isCollectionViewActive && (
+      {isCollectionViewActive && hasOpenedCollectionFilter && (
         <CollectionFilterDrawer
           isOpen={isCollectionFilterDrawerOpen}
           onClose={onCloseCollectionFilterDrawer}

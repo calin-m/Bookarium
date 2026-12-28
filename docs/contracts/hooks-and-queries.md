@@ -4,7 +4,7 @@
 
 > **Auto-Generated Contract Slice**: Compiled by [`scripts/generate-contracts-docs.js`](../../scripts/generate-contracts-docs.js) (`npm run docs:contracts` / `npm run docs:sync`). TanStack Query hooks, Focus Reader controllers, offline/network hooks, and collection orchestration hooks.
 
-### Layer: React Hooks & Queries (38 Contracted)
+### Layer: React Hooks & Queries (59 Contracted)
 
 #### [`src/hooks/queries/useBookContent.ts`](../../src/hooks/queries/useBookContent.ts) *(Tier-3 Protected)*
 
@@ -86,37 +86,65 @@
 
 - **Intended Scope (`@scope`)**: Reader AST segmentation and pagination hook offloading `gutenberg.worker.ts` parsing off the main thread with two-stage memoized synchronous fallback.
 - **Behavioral Invariants (`@invariant`)**:
-  - Dispatch `{ id, contentText, fontSize }` payloads to `gutenberg.worker.ts`, discard stale out-of-order responses whose `id` mismatches the latest request, terminate workers cleanly on unmount, and fall back synchronously via two decoupled `useMemo` stages (`syncRawChapters` keyed on `[contentText, workerFailed]` feeding `calculateVolumePageSpread` keyed on `[syncRawChapters, fontSize]`) so font-size adjustments avoid re-segmenting raw book prose when Web Workers are unavailable.
+  - Dispatch `{ id, bookIdentity, contentText?, fontSize }` payloads to `gutenberg.worker.ts` (omitting `contentText` on subsequent `fontSize` ticks once the persistent worker confirms caching `bookIdentity`), retain stale same-book pagination with `isProcessing: true` while re-paginating so font-size sliders never flash empty sections, derive `rawChapters` locally from `chaptersWithPagination` to eliminate duplicate structured cloning, discard stale out-of-order responses whose `id` mismatches the latest request, terminate workers cleanly on unmount, and fall back synchronously via two decoupled `useMemo` stages (`syncRawChapters` keyed on `[contentText, workerFailed]` feeding `calculateVolumePageSpread` keyed on `[syncRawChapters, fontSize]`).
 - **Design Rationale (`@rationale`)**:
-  - Request-ID gating and two-stage synchronous memoization ensure rapid font-size ticks never apply stale pagination spreads or re-parse megabyte volumes unnecessarily in restricted/jsdom environments.
+  - Request-ID gating, `bookIdentity`-keyed worker caching, and stale same-book retention eliminate multi-MB cloning churn and blank-page flicker across rapid font-size adjustments while preserving safe synchronous degradation in restricted/jsdom environments.
 - **Governing Decisions (`@adr`)**: [ADR-014](../decisions/adr-001-035.md), [ADR-017](../decisions/adr-001-035.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/hooks/reader/useGutenbergParserWorker.test.ts`](../../src/hooks/reader/useGutenbergParserWorker.test.ts) (8 tests)
+- **Test Contract**: [`src/hooks/reader/useGutenbergParserWorker.test.ts`](../../src/hooks/reader/useGutenbergParserWorker.test.ts) (9 tests)
+
+#### [`src/hooks/reader/useHighlightAdjustSession.ts`](../../src/hooks/reader/useHighlightAdjustSession.ts)
+
+- **Intended Scope (`@scope`)**: Live interactive highlight boundary cropping session hook (draft word/row/sentence/paragraph stepping, DOM endpoint rect synchronization, and `attachWindowDragListeners` handle dragging) extracted from `ReaderSurface.tsx`.
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/ReaderSurface.tsx`](../../src/components/reader/ReaderSurface.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/reader/useHighlightAdjustSession.test.ts`](../../src/hooks/reader/useHighlightAdjustSession.test.ts) (2 tests)
+
+#### [`src/hooks/reader/useReaderAnnotationActions.ts`](../../src/hooks/reader/useReaderAnnotationActions.ts)
+
+- **Intended Scope (`@scope`)**: Encapsulated Focus Reader text-selection popover state (`selectionPopover` tracking `activeAnnotation`, `fellowAnnotation`, and `isFellowOnly`), Save-gated interactive highlight selection boundary editing (`adjustingAnnotation`, `startAdjustingSelection`, `cancelAdjustingSelection`, `commitAdjustedSelection`), and highlight/note CRUD handlers (`src/components/reader/BookReaderClient.tsx`).
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/reader/useReaderAnnotationActions.test.ts`](../../src/hooks/reader/useReaderAnnotationActions.test.ts) (2 tests)
 
 #### [`src/hooks/reader/useReaderBookIdentity.ts`](../../src/hooks/reader/useReaderBookIdentity.ts) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Focus Reader multi-pool book identity, author lifespan, position-metadata, and `content_format` resolver (`useReaderBookIdentity`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Resolve book titles, contributor lifespans, and `contentFormat` across live catalog queries (`includeRestrictedMetadata: true`), authoritative SSR `initialBook` (treated as complete without requiring non-null author lifespans), local shelf pools (`hasCompleteLocalShelfBook`), raw Gutenberg text headers, and IndexedDB `getOfflineBookRecord` fallback so offline/direct links never revert to placeholder `"Anonymous"` or `"Volume #<id>"` labels or refetch undated works unnecessarily.
+  - Resolve book titles, contributor lifespans, and `contentFormat` across live catalog queries (`includeRestrictedMetadata: true`), authoritative SSR `initialBook` (treated as complete without requiring non-null author lifespans), local shelf pools (`hasCompleteLocalShelfBook`), raw Gutenberg text headers, and IndexedDB `getOfflineBookRecord` fallback (including `activeOfflineRecord?.contentFormat` ahead of `'txt'` and `isOfflineFormatPending` while an offline format probe is unsettled) so offline/direct links never revert to placeholder `"Anonymous"` or `"Volume #<id>"` labels, refetch undated works unnecessarily, or misroute unshelved offline `.epub`/`.html.zip` archives to plain-text mode.
 - **Design Rationale (`@rationale`)**:
   - Centralizing identity healing across all reader data pools preserves Core Principle 2 contributor lifespan accuracy and prevents format-routing regressions.
 - **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-086](../decisions/adr-085-092.md), [ADR-087](../decisions/adr-085-092.md), [ADR-089](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/hooks/reader/useReaderBookIdentity.test.ts`](../../src/hooks/reader/useReaderBookIdentity.test.ts) (3 tests)
+- **Test Contract**: [`src/hooks/reader/useReaderBookIdentity.test.ts`](../../src/hooks/reader/useReaderBookIdentity.test.ts) (4 tests)
 
 #### [`src/hooks/reader/useReaderCloudSync.ts`](../../src/hooks/reader/useReaderCloudSync.ts) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Authenticated online Focus Reader cloud synchronization coordinator for `useAnnotationStore`, `useReaderStore`, `useFellowshipStore`, readable symposium marginalia (`hasReadableSymposiums`), and `fellowAnnotationsCount` self-healing identity enrichment.
+- **Intended Scope (`@scope`)**: Authenticated online Focus Reader cloud synchronization coordinator for `useAnnotationStore`, `useReaderStore`, `useFellowshipStore`, readable symposium marginalia (`hasReadableSymposiums`), visible-tab active Symposium polling (`ACTIVE_SYMPOSIUM_POLL_INTERVAL_MS`), and `fellowAnnotationsCount` self-healing identity enrichment.
 - **Behavioral Invariants (`@invariant`)**:
-  - Pass `{ minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS, skipFellowAnnotations: true }` on mount and drawer open so passive reads honor the 2-minute view-navigation cooldown and avoid scanning `user_annotations` for fellow notes unless `hasReadableSymposiums` holds, skipping all cloud calls when offline or unauthenticated.
+  - Pass `{ minSyncIntervalMs: PASSIVE_VIEW_SYNC_COOLDOWN_MS, skipFellowAnnotations: true }` on mount and drawer open so passive reads honor the 2-minute view-navigation cooldown and avoid scanning `user_annotations` for fellow notes unless `hasReadableSymposiums` holds, run visible-tab `ACTIVE_SYMPOSIUM_POLL_INTERVAL_MS` (`60_000 ms`) companion polling (with `visibilitychange` resume) strictly when authenticated, online, and viewing a book with an active/completed Symposium, and skip all cloud calls when offline or unauthenticated.
 - **Design Rationale (`@rationale`)**:
   - Isolating Focus Reader cloud orchestration into a dedicated hook prevents overlapping all-books and per-book marginalia queries inside `BookReaderClient.tsx`.
 - **Governing Decisions (`@adr`)**: [ADR-055](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/hooks/reader/useReaderCloudSync.test.ts`](../../src/hooks/reader/useReaderCloudSync.test.ts) (2 tests)
+- **Test Contract**: [`src/hooks/reader/useReaderCloudSync.test.ts`](../../src/hooks/reader/useReaderCloudSync.test.ts) (3 tests)
+
+#### [`src/hooks/reader/useReaderDrawers.ts`](../../src/hooks/reader/useReaderDrawers.ts)
+
+- **Intended Scope (`@scope`)**: Mutual exclusivity coordination for in-reader tool drawers and modals.
+- **AST Blast Radius**: 1 runtime, 1 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx), [`src/components/reader/ReaderOverlaysHost.tsx`](../../src/components/reader/ReaderOverlaysHost.tsx) *(type)*)
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/reader/useReaderDrawers.test.ts`](../../src/hooks/reader/useReaderDrawers.test.ts) (6 tests)
+
+#### [`src/hooks/reader/useReaderExitBookmark.ts`](../../src/hooks/reader/useReaderExitBookmark.ts)
+
+- **Intended Scope (`@scope`)**: Encapsulated reader exit interception, cross-device `resolveReflowedChapterPage` bookmark-ahead reflow resolution (`hasBookmarkAhead`) + `formatReaderDisplayContent` quote extraction, layered drawer-first & `Escape` key dismissal, Page-3+ engagement gating, and line-1 bookmark placement with explicit `bookMetadata` persistence (`src/components/reader/BookReaderClient.tsx`).
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/reader/useReaderExitBookmark.test.ts`](../../src/hooks/reader/useReaderExitBookmark.test.ts) (21 tests)
 
 #### [`src/hooks/reader/useReaderGestures.ts`](../../src/hooks/reader/useReaderGestures.ts) *(Tier-4 Protected)*
 
@@ -134,13 +162,20 @@
 
 - **Intended Scope (`@scope`)**: Focus Reader lifecycle telemetry hook coordinating book identity healing, canonical tab titles, reading status transitions, symposium progress sync, and immersion timing.
 - **Behavioral Invariants (`@invariant`)**:
-  - Self-heal sparse `readingPositions` unconditionally on metadata arrival (`enrichReadingPositions`), format client tab titles via `formatReaderDocumentTitle`, promote volumes to `'currently_reading'` only on genuine engagement (`>= page 3`, `chapter > 0`, bookmark, or saved position) and to `'finished'` on `isAtEnd`, flush pending debounced symposium progress via `flushPendingSymposiumProgress` on `pagehide` and unmount, and delegate immersion tracking to `useReadingTimer`.
+  - Self-heal sparse `readingPositions` unconditionally on metadata arrival (`enrichReadingPositions`), format client tab titles via `formatReaderDocumentTitle`, promote volumes to `'currently_reading'` only on genuine engagement (`>= page 3`, `chapter > 0`, bookmark, or saved position) and to `'finished'` on `isAtEnd`, persist dismissed Symposium companion milestone 25%-buckets (`25 | 50 | 75 | 100`) per session inside `useFellowshipStore.dismissedSymposiumMilestones` so dismissed notices stay quiet across remounts until the next bucket is crossed, flush pending debounced symposium progress via `flushPendingSymposiumProgress` on `pagehide` and unmount, and delegate immersion tracking to `useReadingTimer`.
 - **Design Rationale (`@rationale`)**:
   - Centralizing reader side-effects prevents phantom page-1 `'currently_reading'` pollution and ensures debounced symposium coordinates persist cleanly when leaving a volume.
 - **Governing Decisions (`@adr`)**: [ADR-027](../decisions/adr-001-035.md), [ADR-055](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/hooks/reader/useReaderHabitTelemetry.test.ts`](../../src/hooks/reader/useReaderHabitTelemetry.test.ts) (5 tests)
+- **Test Contract**: [`src/hooks/reader/useReaderHabitTelemetry.test.ts`](../../src/hooks/reader/useReaderHabitTelemetry.test.ts) (7 tests)
+
+#### [`src/hooks/reader/useReaderKeyboardShortcuts.ts`](../../src/hooks/reader/useReaderKeyboardShortcuts.ts)
+
+- **Intended Scope (`@scope`)**: Focus Reader keyboard shortcut coordinator handling `Ctrl/Cmd+F`/`/` in-book search toggles and `ArrowLeft`/`ArrowRight`/`PageUp`/`PageDown` pagination for `BookReaderClient.tsx` with modifier, `contentEditable`, active-overlay, and scroll-mode guards.
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/reader/useReaderKeyboardShortcuts.test.ts`](../../src/hooks/reader/useReaderKeyboardShortcuts.test.ts) (3 tests)
 
 #### [`src/hooks/reader/useReaderPageCurlController.ts`](../../src/hooks/reader/useReaderPageCurlController.ts) *(Tier-3 Protected)*
 
@@ -166,6 +201,13 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/reader/useReaderSession.test.ts`](../../src/hooks/reader/useReaderSession.test.ts) (23 tests)
 
+#### [`src/hooks/reader/useReaderSpeech.ts`](../../src/hooks/reader/useReaderSpeech.ts)
+
+- **Intended Scope (`@scope`)**: Browser-native Web Speech synthesis (`speechSynthesis`) synchronized with `BookReaderClient.tsx` (`formatReaderDisplayContent` / active `richPagination` prose alignment), keeping live sentence/callback/page-text refs commit-synchronized via `useLayoutEffect` (`prevTextRef` page/text-change reconciliation, defensive `prevTextRef.current = textRef.current` in `play()`, synchronous `isPausedRef`/`isPlayingRef` updates inside `resume()`, async `defaultRate` override guard, memoized return object, and `useLayoutEffect` viewport metrics registration in `ReaderSurface.tsx`) while pinning `activeUtteranceRef` against GC, sub-splitting `> 240`-char Victorian clauses along natural punctuation (`MAX_SPEECH_UTTERANCE_CHARS`), skipping `cancel()` on natural `onend` transitions, retrying once with `selectBestLocalFallbackVoice` on `network`/`synthesis-failed` errors, applying late-hydrated `preferredVoiceURI` until explicit user override, reconciling background stalls on `visibilitychange`, using `addEventListener('voiceschanged')` with fallback, deduplicating unchanged `populateVoices` updates, and exposing memoized `sentenceSpans`, `currentSentenceSpan`, and `currentSentenceOffsetRatio` for canonical highlight tracking with auto-page advance.
+- **AST Blast Radius**: 1 runtime, 2 type-only ([`src/hooks/reader/useReaderSpeechOrchestrator.ts`](../../src/hooks/reader/useReaderSpeechOrchestrator.ts), [`src/components/reader/ReaderOverlaysHost.tsx`](../../src/components/reader/ReaderOverlaysHost.tsx) *(type)*, [`src/components/reader/ReaderSpeechBar.tsx`](../../src/components/reader/ReaderSpeechBar.tsx) *(type)*)
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/reader/useReaderSpeech.test.ts`](../../src/hooks/reader/useReaderSpeech.test.ts) (32 tests)
+
 #### [`src/hooks/reader/useReaderSpeechOrchestrator.ts`](../../src/hooks/reader/useReaderSpeechOrchestrator.ts) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Focus Reader Read Aloud orchestration hook wrapping `useReaderSpeech`, open/close bar state, lazy viewport-metrics ref registration (`handleRegisterViewportMetricsGetter`), silk-bookmark-aware start sentence resolution (`resolveSpeechStartSentenceIndex`), remote `"Bookmark p. X"` jump-and-speak handoff (`pendingBookmarkSpeechRef`), and active highlight sentence derivation.
@@ -178,6 +220,13 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/reader/useReaderSpeechOrchestrator.test.ts`](../../src/hooks/reader/useReaderSpeechOrchestrator.test.ts) (3 tests)
 
+#### [`src/hooks/reader/useReaderSurfaceAnnotations.ts`](../../src/hooks/reader/useReaderSurfaceAnnotations.ts)
+
+- **Intended Scope (`@scope`)**: Monotonic Spoiler Shield filtering (`resolveSpoilerShieldBoundary` + `isFellowAnnotationVisibleUnderShield`) across active and adjacent curl sheets, one-shot `appliedUrlAnnotationIdRef` + `jumpToRef` URL annotation deep-linking dismissed cleanly on page turns (`dismissAnnotationTarget`), pinned bookmark reflow resolution, and unified jump handling for `BookReaderClient.tsx`.
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/reader/useReaderSurfaceAnnotations.test.ts`](../../src/hooks/reader/useReaderSurfaceAnnotations.test.ts) (3 tests)
+
 #### [`src/hooks/reader/useReaderTextSelection.ts`](../../src/hooks/reader/useReaderTextSelection.ts) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Focus Reader DOM highlight selection listener (`useReaderTextSelection`) capturing quote text and multi-line popover anchor bounds across mouse and touch gestures.
@@ -189,6 +238,13 @@
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/ReaderSurface.tsx`](../../src/components/reader/ReaderSurface.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/reader/useReaderTextSelection.test.ts`](../../src/hooks/reader/useReaderTextSelection.test.ts) (3 tests)
+
+#### [`src/hooks/reader/useRowBookmarkController.ts`](../../src/hooks/reader/useRowBookmarkController.ts)
+
+- **Intended Scope (`@scope`)**: Silk margin row-bookmark geometry, reflow-resilient phrase span syncing, `attachWindowDragListeners` drag tracking, viewport centering, and jump pulse animation controller extracted from `ReaderSurface.tsx`.
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/ReaderSurface.tsx`](../../src/components/reader/ReaderSurface.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/reader/useRowBookmarkController.test.ts`](../../src/hooks/reader/useRowBookmarkController.test.ts) (2 tests)
 
 #### [`src/hooks/reader/useSpeechSafeBandAutoscroll.ts`](../../src/hooks/reader/useSpeechSafeBandAutoscroll.ts) *(Tier-3 Protected)*
 
@@ -227,6 +283,13 @@
 - **Cross-Boundary Coupling**: Signals: emits `BroadcastChannel:bookarium-sessions-sync`; listens `BroadcastChannel:bookarium-sessions-sync`, `CustomEvent:bookarium:auth-token-refreshed`
 - **Test Contract**: [`src/hooks/useAccountSessionsManager.test.ts`](../../src/hooks/useAccountSessionsManager.test.ts) (3 tests)
 
+#### [`src/hooks/useAmbientDockScrollState.ts`](../../src/hooks/useAmbientDockScrollState.ts)
+
+- **Intended Scope (`@scope`)**: Shared scroll-idle dimming (`opacity-30`), top-threshold (`isAtTop`), and pointer wake (`onPointerEnter` / `onPointerLeave`) state machine for floating bottom capsule docks (`CatalogMobileBottomDock`, `CollectionBottomDock`, `CompendiumBottomDock`, `AccountBottomDock`).
+- **AST Blast Radius**: 4 runtime, 0 type-only ([`src/components/account/AccountBottomDock.tsx`](../../src/components/account/AccountBottomDock.tsx), [`src/components/compendium/CompendiumBottomDock.tsx`](../../src/components/compendium/CompendiumBottomDock.tsx), [`src/components/presentation/CatalogMobileBottomDock.tsx`](../../src/components/presentation/CatalogMobileBottomDock.tsx), [`src/components/presentation/CollectionBottomDock.tsx`](../../src/components/presentation/CollectionBottomDock.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/useAmbientDockScrollState.test.ts`](../../src/hooks/useAmbientDockScrollState.test.ts) (1 test)
+
 #### [`src/hooks/useAuthModalController.ts`](../../src/hooks/useAuthModalController.ts)
 
 - **Intended Scope (`@scope`)**: Headless authentication modal controller managing `useAuthStore` bindings, form & transient state resets, Turnstile widget token handling, email verification resend cooldowns, strong password generation, strength scoring, password/magic-link/recovery/OAuth submission flows, and `authContentKey` transitions.
@@ -264,6 +327,20 @@
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-extracted-passages-v1`
 - **Test Contract**: [`src/hooks/useBookPassageShuffle.test.ts`](../../src/hooks/useBookPassageShuffle.test.ts) (8 tests)
 
+#### [`src/hooks/useBookshelfCapacity.ts`](../../src/hooks/useBookshelfCapacity.ts)
+
+- **Intended Scope (`@scope`)**: Hydration-safe physical shelf spine capacity hook (`useSyncExternalStore`) dynamically coupling Bookshelf page size (2 shelves x capacity) and row limits across mobile (6), tablet (10), laptop (14), and desktop (18).
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/hooks/usePersonalCollectionsController.ts`](../../src/hooks/usePersonalCollectionsController.ts))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/useBookshelfCapacity.test.ts`](../../src/hooks/useBookshelfCapacity.test.ts) (6 tests)
+
+#### [`src/hooks/useCatalogFilters.ts`](../../src/hooks/useCatalogFilters.ts)
+
+- **Intended Scope (`@scope`)**: Hydration-safe catalog filter & pagination URL state binding (`parseFiltersFromUrl`), `pushState` virtual SPA Back history for view/page transitions (keeping `replaceState` for high-frequency search/filter edits), `!prevHasMounted && hasMounted` SSR-to-mobile page preservation, persisted cloud-synced `catalogViewMode`/`catalogPageSize` defaults (`usePreferencesStore`), default Recently Added (descending) sort, atomic filter staging (including `bookshelf` category/reading-list filters), pure `#ID` (`parseBookIdSearchQuery`) routing onto `queryParams.ids`, multi-era bounding calculation, and multi-filter query synchronization.
+- **AST Blast Radius**: 1 runtime, 3 type-only ([`src/components/presentation/HomeClient.tsx`](../../src/components/presentation/HomeClient.tsx), [`src/components/presentation/CatalogOfflineView.tsx`](../../src/components/presentation/CatalogOfflineView.tsx) *(type)*, [`src/components/presentation/HomeOverlays.tsx`](../../src/components/presentation/HomeOverlays.tsx) *(type)*, …)
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/useCatalogFilters.test.ts`](../../src/hooks/useCatalogFilters.test.ts) (31 tests)
+
 #### [`src/hooks/useCatalogWindowedPagination.ts`](../../src/hooks/useCatalogWindowedPagination.ts)
 
 - **Intended Scope (`@scope`)**: Windowed 24-batch sub-pagination, predictive next-page prefetching (`usePrefetchNextPage`), defensive partial-batch auto-clamping, smooth `#catalog-section` scrolling, and sort scroll-lock RAF restoration for `HomeClient`.
@@ -289,6 +366,13 @@
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium_auto_heal_attempted`
 - **Test Contract**: [`src/hooks/useCollectionAutoHeal.test.tsx`](../../src/hooks/useCollectionAutoHeal.test.tsx) (16 tests)
 
+#### [`src/hooks/useCooldownTimer.ts`](../../src/hooks/useCooldownTimer.ts)
+
+- **Intended Scope (`@scope`)**: Shared 1-second resend/action countdown timer hook (`secondsLeft`, `startCooldown`, `resetCooldown`) with automatic interval cleanup on completion or unmount (`AuthModal`, `useAccountSecurityActions`).
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/hooks/useAccountSecurityActions.ts`](../../src/hooks/useAccountSecurityActions.ts), [`src/hooks/useAuthModalController.ts`](../../src/hooks/useAuthModalController.ts))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/useCooldownTimer.test.ts`](../../src/hooks/useCooldownTimer.test.ts) (1 test)
+
 #### [`src/hooks/useCopyFeedback.ts`](../../src/hooks/useCopyFeedback.ts) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Timed clipboard copy-confirmation hook (`useCopyFeedback`) exposing `copiedKey`, `setCopiedKey`, `triggerCopied`, and `copyWithFeedback`.
@@ -313,6 +397,13 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useCoverPalette.test.ts`](../../src/hooks/useCoverPalette.test.ts) (3 tests)
 
+#### [`src/hooks/useCursorTooltip.ts`](../../src/hooks/useCursorTooltip.ts)
+
+- **Intended Scope (`@scope`)**: Adaptive cursor tooltip hook (`300ms` default delay, `0ms` action buttons, opt-in imperative zero-re-render DOM tracking via `applyCursorTooltipPosition`, viewport boundary clamping) powering `CursorTooltip`, `BookCard`, `BookshelfSpineHoverCard`, and `GlobalTitleTooltip`.
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/components/presentation/BookCard.tsx`](../../src/components/presentation/BookCard.tsx), [`src/components/presentation/bookshelf/BookshelfSpineHoverCard.tsx`](../../src/components/presentation/bookshelf/BookshelfSpineHoverCard.tsx), [`src/components/ui/CursorTooltip.tsx`](../../src/components/ui/CursorTooltip.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/useCursorTooltip.test.ts`](../../src/hooks/useCursorTooltip.test.ts) (5 tests)
+
 #### [`src/hooks/useDialogFocusTrap.ts`](../../src/hooks/useDialogFocusTrap.ts) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Accessible modal/drawer focus containment and keyboard dismissal hook (`useDialogFocusTrap`).
@@ -333,7 +424,7 @@
 - **Design Rationale (`@rationale`)**:
   - Guaranteeing identical SSR and initial client HTML prevents React hydration mismatch errors across persisted Zustand stores, localStorage caches, and responsive layout hooks.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-081](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 23 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx), …)
+- **AST Blast Radius**: 24 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useHasMounted.test.ts`](../../src/hooks/useHasMounted.test.ts) (1 test)
 
@@ -349,6 +440,20 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useHourlyClock.test.ts`](../../src/hooks/useHourlyClock.test.ts) (2 tests)
 
+#### [`src/hooks/useMobileViewSwipe.ts`](../../src/hooks/useMobileViewSwipe.ts)
+
+- **Intended Scope (`@scope`)**: Tactile touch gesture navigation hook enabling horizontal view swiping across primary views strictly on mobile and tactile tablets (`isSwipeEnabled = (isMobile || isTouchDevice) && !isAnyModalActive`; disabled on `> 1366px` non-tactile desktop PCs), with `isSwipeSuppressedTarget` permitting horizontal swipes over native `<select>` and unfocused `<input>`/`<textarea>` controls while protecting actively focused text inputs.
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx), [`src/components/presentation/HomeClient.tsx`](../../src/components/presentation/HomeClient.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/useMobileViewSwipe.test.ts`](../../src/hooks/useMobileViewSwipe.test.ts) (17 tests)
+
+#### [`src/hooks/useMobileViewportCardFocus.ts`](../../src/hooks/useMobileViewportCardFocus.ts)
+
+- **Intended Scope (`@scope`)**: Shared single-column (`< 1024px`) viewport scroll focus band (`focusBandRatio` + `32px` top/bottom edge overrides), outside-tap dismissal, and scalar `reevaluateKey` hook with clean ref syncing for `BookmarkCard` and `NotebookQuoteCard`.
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/components/presentation/BookmarksView.tsx`](../../src/components/presentation/BookmarksView.tsx), [`src/components/presentation/NotebookView.tsx`](../../src/components/presentation/NotebookView.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/useMobileViewportCardFocus.test.ts`](../../src/hooks/useMobileViewportCardFocus.test.ts) (1 test)
+
 #### [`src/hooks/useNetworkStatus.ts`](../../src/hooks/useNetworkStatus.ts) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Hydration-safe shared React connectivity hook (`useNetworkStatus`) tracking browser `online` and `offline` events through one module-level listener `Set`.
@@ -361,6 +466,13 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useNetworkStatus.test.ts`](../../src/hooks/useNetworkStatus.test.ts) (5 tests)
 
+#### [`src/hooks/useNotebookMetadataResolver.ts`](../../src/hooks/useNotebookMetadataResolver.ts)
+
+- **Intended Scope (`@scope`)**: Multi-source volume metadata resolver (`resolveBookDetails`, `primeReaderForBook`, `isBookOffline`, `isOffline`, internal `missingMetadataBookIds`) healing missing titles, authors, and languages across Personal and Fellow Marginalia.
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/hooks/useNotebookViewController.ts`](../../src/hooks/useNotebookViewController.ts))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/useNotebookMetadataResolver.test.ts`](../../src/hooks/useNotebookMetadataResolver.test.ts) (3 tests)
+
 #### [`src/hooks/useNotebookViewController.ts`](../../src/hooks/useNotebookViewController.ts)
 
 - **Intended Scope (`@scope`)**: Headless Literary Notebook controller managing annotation/fellow cloud sync, search/color/source/group/sort/pagination/modal state, render-phase `filterKey` page-1 reset, memoized pairing/filtering/grouping/sorting/pagination pipelines, and highlight/reflection CRUD and reader deep-link handlers.
@@ -371,7 +483,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-017](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/presentation/NotebookView.tsx`](../../src/components/presentation/NotebookView.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/hooks/useNotebookViewController.test.ts`](../../src/hooks/useNotebookViewController.test.ts) (2 tests)
+- **Test Contract**: [`src/hooks/useNotebookViewController.test.ts`](../../src/hooks/useNotebookViewController.test.ts) (3 tests)
 
 #### [`src/hooks/useOfflineBooks.ts`](../../src/hooks/useOfflineBooks.ts) *(Tier-3 Protected)*
 
@@ -431,9 +543,16 @@
 - **Design Rationale (`@rationale`)**:
   - Keeping SSR and client snapshots referentially stable satisfies `useSyncExternalStore` without hydration loops, while consolidating reduced-motion subscriptions eliminates duplicate `MediaQueryList` listeners across presentation and reader surfaces.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 9 runtime, 1 type-only ([`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/presentation/HeroFeaturedBook3D.tsx`](../../src/components/presentation/HeroFeaturedBook3D.tsx), [`src/components/presentation/HeroSearch.tsx`](../../src/components/presentation/HeroSearch.tsx), [`src/components/reader/ReaderOverlaysHost.tsx`](../../src/components/reader/ReaderOverlaysHost.tsx) *(type)*, …)
+- **AST Blast Radius**: 11 runtime, 1 type-only ([`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/presentation/HeroFeaturedBook3D.tsx`](../../src/components/presentation/HeroFeaturedBook3D.tsx), [`src/components/presentation/HeroSearch.tsx`](../../src/components/presentation/HeroSearch.tsx), [`src/components/reader/ReaderOverlaysHost.tsx`](../../src/components/reader/ReaderOverlaysHost.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/usePerformanceTier.test.ts`](../../src/hooks/usePerformanceTier.test.ts) (4 tests)
+
+#### [`src/hooks/usePersonalCollectionsController.ts`](../../src/hooks/usePersonalCollectionsController.ts)
+
+- **Intended Scope (`@scope`)**: Centralized unified Bookshelf controller (`FAVORITES_SHELF_ID` virtual shelf, conditional `DOWNLOADED_SHELF_ID`, `!is_default` drawer shelf deduplication, derived `categoryOptions`/`selectedCategory` subject/bookshelf chips, dynamic Shelf (`shelfCapacity * 2`) vs. Book Cards (`12`/`24`) pagination, unified sort options w/ `Popularity` & `Progress` `0%` Date Added fallback, lifted `DOWNLOADED_SHELF_ID` auto-fallback, non-regressive placeholder-title deduplication across `uniqueKnownFavoriteBooks`, contextual empty states, active-shelf Clear confirmation incl. `Clear Favorites`, and unified `activeCollectionView` bindings for `HomeClient.tsx`).
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/presentation/HomeClient.tsx`](../../src/components/presentation/HomeClient.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/usePersonalCollectionsController.test.ts`](../../src/hooks/usePersonalCollectionsController.test.ts) (7 tests)
 
 #### [`src/hooks/usePublicProfileFellowshipActions.ts`](../../src/hooks/usePublicProfileFellowshipActions.ts)
 
@@ -470,3 +589,31 @@
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/hooks/reader/useReaderHabitTelemetry.ts`](../../src/hooks/reader/useReaderHabitTelemetry.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useReadingTimer.test.ts`](../../src/hooks/useReadingTimer.test.ts) (11 tests)
+
+#### [`src/hooks/useScrollDirection.ts`](../../src/hooks/useScrollDirection.ts)
+
+- **Intended Scope (`@scope`)**: Stepped directional scroll detection with hero dock tracking (`isDocked`), 3-state navigation visibility (`isHeaderVisible`, `isToolbarVisible`), and user auto-hide preference persistence.
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx), [`src/components/presentation/HomeClient.tsx`](../../src/components/presentation/HomeClient.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/useScrollDirection.test.ts`](../../src/hooks/useScrollDirection.test.ts) (11 tests)
+
+#### [`src/hooks/useTouchDevice.ts`](../../src/hooks/useTouchDevice.ts)
+
+- **Intended Scope (`@scope`)**: SSR-safe tactile capability and viewport boundary detection (`(pointer: coarse)` or `maxTouchPoints > 0` within `<= 1366px`) gating horizontal view swiping on tablets and mobile while excluding `> 1366px` desktop viewports.
+- **AST Blast Radius**: 5 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx), [`src/components/presentation/BookshelfRack.tsx`](../../src/components/presentation/BookshelfRack.tsx), [`src/components/presentation/HeroFeaturedBook3D.tsx`](../../src/components/presentation/HeroFeaturedBook3D.tsx), …)
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/useTouchDevice.test.ts`](../../src/hooks/useTouchDevice.test.ts) (8 tests)
+
+#### [`src/hooks/useViewSwipeTransition.ts`](../../src/hooks/useViewSwipeTransition.ts)
+
+- **Intended Scope (`@scope`)**: Shared horizontal `?dir=` query parameter reader, `history.replaceState` URL stripper, and bounded CSS slide-class animator (`animate-view-slide-left` / `animate-view-slide-right`) unifying view-swipe transitions across `HomeClient.tsx`, `CompendiumClient.tsx`, and `src/app/(app)/account/page.tsx`.
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx), [`src/components/presentation/HomeClient.tsx`](../../src/components/presentation/HomeClient.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/useViewSwipeTransition.test.ts`](../../src/hooks/useViewSwipeTransition.test.ts) (2 tests)
+
+#### [`src/hooks/useVisualViewportKeyboard.ts`](../../src/hooks/useVisualViewportKeyboard.ts)
+
+- **Intended Scope (`@scope`)**: Mobile software virtual keyboard elevation hook leveraging the Visual Viewport API (`window.visualViewport`) to dynamically elevate floating inputs above tactile on-screen keyboards.
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/components/presentation/CollectionFloatingSearch.tsx`](../../src/components/presentation/CollectionFloatingSearch.tsx), [`src/components/reader/TextHighlightPopover.tsx`](../../src/components/reader/TextHighlightPopover.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/hooks/useVisualViewportKeyboard.test.ts`](../../src/hooks/useVisualViewportKeyboard.test.ts) (3 tests)

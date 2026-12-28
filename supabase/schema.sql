@@ -708,6 +708,7 @@ BEGIN
   END IF;
 
   -- 1. Explicitly purge all shared and personal relational rows across all 12 user tables
+  PERFORM set_config('bookarium.account_erasure', '1', true);
   DELETE FROM public.invite_rate_limit_events WHERE requester_id = target_uid;
   DELETE FROM public.symposium_sessions WHERE host_id = target_uid OR fellow_id = target_uid;
   DELETE FROM public.reader_circles WHERE requester_id = target_uid OR recipient_id = target_uid;
@@ -1039,10 +1040,27 @@ ALTER TABLE public.books SET (
   autovacuum_analyze_scale_factor = 0.02
 );
 
+-- Provision extensions.unaccent idempotently for accent-insensitive full-text search
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA extensions;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_extension e
+    JOIN pg_catalog.pg_namespace n ON n.oid = e.extnamespace
+    WHERE e.extname = 'unaccent' AND n.nspname <> 'extensions'
+  ) THEN
+    ALTER EXTENSION unaccent SET SCHEMA extensions;
+  END IF;
+END $$;
+
 -- Trigger to automatically populate and maintain search_vector on insert/update
 -- Guards UPDATE with IS DISTINCT FROM so download_count-only upserts never recompute
 -- to_tsvector() or dirty the idx_books_search_vector GIN index.
--- Preserves exact phrase positions on title while stripping unneeded positions from authors, subjects & bookshelves.
+-- Uses 2-arg extensions.unaccent('extensions.unaccent'::regdictionary, ...) for SET search_path = '' safety.
+-- Preserves exact phrase positions on title (weight A) while stripping unneeded positions from
+-- authors & translators (weight B) and subjects & bookshelves (weight C).
 CREATE OR REPLACE FUNCTION public.books_search_vector_trigger()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -1050,11 +1068,13 @@ SET search_path = ''
 AS $$
 DECLARE
   v_author_names TEXT;
+  v_translator_names TEXT;
 BEGIN
   IF TG_OP = 'INSERT'
      OR NEW.search_vector IS NULL
      OR NEW.title IS DISTINCT FROM OLD.title
      OR NEW.authors IS DISTINCT FROM OLD.authors
+     OR NEW.translators IS DISTINCT FROM OLD.translators
      OR NEW.subjects IS DISTINCT FROM OLD.subjects
      OR NEW.bookshelves IS DISTINCT FROM OLD.bookshelves
   THEN
@@ -1062,17 +1082,40 @@ BEGIN
       INTO v_author_names
       FROM pg_catalog.jsonb_array_elements(COALESCE(NEW.authors, '[]'::jsonb)) AS elem;
 
+    SELECT pg_catalog.string_agg(COALESCE(elem->>'name', ''), ' ')
+      INTO v_translator_names
+      FROM pg_catalog.jsonb_array_elements(COALESCE(NEW.translators, '[]'::jsonb)) AS elem;
+
     NEW.search_vector :=
-      pg_catalog.to_tsvector(
-        'pg_catalog.english'::pg_catalog.regconfig,
-        COALESCE(NEW.title, '')
-      ) || pg_catalog.strip(
+      pg_catalog.setweight(
         pg_catalog.to_tsvector(
           'pg_catalog.english'::pg_catalog.regconfig,
-          COALESCE(v_author_names, '') || ' ' ||
-          COALESCE(pg_catalog.array_to_string(NEW.subjects, ' '), '') || ' ' ||
-          COALESCE(pg_catalog.array_to_string(NEW.bookshelves, ' '), '')
-        )
+          extensions.unaccent('extensions.unaccent'::pg_catalog.regdictionary, COALESCE(NEW.title, ''))
+        ),
+        'A'
+      ) || pg_catalog.setweight(
+        pg_catalog.strip(
+          pg_catalog.to_tsvector(
+            'pg_catalog.english'::pg_catalog.regconfig,
+            extensions.unaccent(
+              'extensions.unaccent'::pg_catalog.regdictionary,
+              COALESCE(v_author_names, '') || ' ' || COALESCE(v_translator_names, '')
+            )
+          )
+        ),
+        'B'
+      ) || pg_catalog.setweight(
+        pg_catalog.strip(
+          pg_catalog.to_tsvector(
+            'pg_catalog.english'::pg_catalog.regconfig,
+            extensions.unaccent(
+              'extensions.unaccent'::pg_catalog.regdictionary,
+              COALESCE(pg_catalog.array_to_string(NEW.subjects, ' '), '') || ' ' ||
+              COALESCE(pg_catalog.array_to_string(NEW.bookshelves, ' '), '')
+            )
+          )
+        ),
+        'C'
       );
   END IF;
   RETURN NEW;
@@ -1086,8 +1129,26 @@ REVOKE EXECUTE ON FUNCTION public.books_search_vector_trigger() FROM authenticat
 
 DROP TRIGGER IF EXISTS trigger_books_search_vector ON public.books;
 CREATE TRIGGER trigger_books_search_vector
-  BEFORE INSERT OR UPDATE OF title, authors, subjects, bookshelves ON public.books
+  BEFORE INSERT OR UPDATE OF title, authors, translators, subjects, bookshelves ON public.books
   FOR EACH ROW EXECUTE FUNCTION public.books_search_vector_trigger();
+
+-- One-time idempotent backfill: recompute search_vector for any legacy unweighted rows
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM public.books
+    WHERE search_vector IS NULL
+       OR (btrim(title) <> '' AND position('A' in search_vector::text) = 0)
+    LIMIT 1
+  ) THEN
+    UPDATE public.books
+    SET title = title,
+        search_vector = NULL
+    WHERE search_vector IS NULL
+       OR (btrim(title) <> '' AND position('A' in search_vector::text) = 0);
+  END IF;
+END $$;
 
 -- Full-text search and query performance indexes
 -- Note: idx_books_subjects (0005_unused_index) is dropped because topic/subject searches query search_vector via idx_books_search_vector
@@ -1205,17 +1266,24 @@ DECLARE
   v_has_formats BOOLEAN := COALESCE(cardinality(v_formats), 0) > 0;
   v_include_total BOOLEAN := COALESCE(p_include_total, false);
   v_estimated_shelf_rows BIGINT := 0;
+  v_max_shelf_rows BIGINT := 0;
+  v_sum_shelf_rows BIGINT := 0;
+  v_sample_union BIGINT := 0;
+  v_sample_sum BIGINT := 0;
+  v_sample_filtered BIGINT := 0;
   v_use_btree_fast_path BOOLEAN := false;
 BEGIN
   IF v_has_bookshelves THEN
-    SELECT COALESCE(SUM(ct.book_count), 0)::BIGINT
-    INTO v_estimated_shelf_rows
+    SELECT
+      COALESCE(MAX(CASE WHEN ct.us_book_count > 0 OR ct.book_count = 0 THEN ct.us_book_count ELSE ct.book_count END), 0)::BIGINT,
+      COALESCE(SUM(CASE WHEN ct.us_book_count > 0 OR ct.book_count = 0 THEN ct.us_book_count ELSE ct.book_count END), 0)::BIGINT
+    INTO v_max_shelf_rows, v_sum_shelf_rows
     FROM public.catalog_taxonomies ct
     WHERE ct.kind IN ('category', 'reading_list')
       AND ct.raw_value = ANY(v_bookshelves);
 
     v_use_btree_fast_path :=
-      v_estimated_shelf_rows >= 3000
+      v_max_shelf_rows >= 3000
       AND v_offset < 500
       AND (NOT v_has_languages OR 'en' = ANY(v_languages))
       AND p_min_death_year IS NULL
@@ -1223,6 +1291,51 @@ BEGIN
       AND NOT v_has_formats;
 
     IF v_use_btree_fast_path THEN
+      IF NOT v_include_total THEN
+        v_estimated_shelf_rows := 0;
+      ELSIF COALESCE(cardinality(v_bookshelves), 0) = 1
+        AND NOT v_has_languages
+        AND p_max_death_year IS NULL
+      THEN
+        v_estimated_shelf_rows := v_max_shelf_rows;
+      ELSE
+        -- Bounded 600-row sample over idx_books_readable_download_count avoids SQLSTATE 57014
+        -- while calibrating multi-shelf union overlap and jurisdictional/language retention.
+        SELECT
+          COUNT(*) FILTER (WHERE s.bookshelves && v_bookshelves),
+          COALESCE(SUM((SELECT COUNT(*) FROM pg_catalog.unnest(v_bookshelves) AS req WHERE req = ANY(s.bookshelves))), 0),
+          COUNT(*) FILTER (
+            WHERE s.bookshelves && v_bookshelves
+              AND (NOT v_has_languages OR s.languages && v_languages)
+              AND (p_max_death_year IS NULL OR s.max_author_death_year <= p_max_death_year)
+          )
+        INTO v_sample_union, v_sample_sum, v_sample_filtered
+        FROM (
+          SELECT b.bookshelves, b.languages, b.max_author_death_year
+          FROM public.books b
+          WHERE b.copyright = false
+            AND b.content_format <> 'none'
+          ORDER BY b.download_count DESC
+          LIMIT 600
+        ) s;
+
+        IF v_sample_union > 0 THEN
+          v_estimated_shelf_rows := GREATEST(
+            0,
+            ROUND(
+              LEAST(
+                v_sum_shelf_rows::NUMERIC,
+                GREATEST(
+                  v_max_shelf_rows::NUMERIC,
+                  v_sum_shelf_rows::NUMERIC * (v_sample_union::NUMERIC / GREATEST(v_sample_sum, 1)::NUMERIC)
+                )
+              ) * (v_sample_filtered::NUMERIC / v_sample_union::NUMERIC)
+            )::BIGINT
+          );
+        ELSE
+          v_estimated_shelf_rows := v_max_shelf_rows;
+        END IF;
+      END IF;
       IF v_sort = 'popular' THEN
         RETURN QUERY
         SELECT
@@ -1786,9 +1899,12 @@ DECLARE
   v_clean TEXT := lower(btrim(COALESCE(target_username, '')));
   v_recent_attempts BIGINT := 0;
   v_target_attempts BIGINT := 0;
+  v_declined_recently BIGINT := 0;
+  v_rate_key TEXT;
   v_target_id UUID;
   v_target_username TEXT;
   v_target_display_name TEXT;
+  v_target_is_public BOOLEAN := false;
   v_existing_id UUID;
   v_existing_status TEXT;
   v_inserted_id UUID;
@@ -1804,36 +1920,48 @@ BEGIN
 
   PERFORM pg_advisory_xact_lock(hashtext('invite_scholar:' || v_caller::TEXT));
 
-  -- Opportunistic 24h TTL cleanup keeps invite_rate_limit_events strictly bounded per user
+  -- Opportunistic 7-day TTL cleanup keeps invite_rate_limit_events bounded while preserving 24h decline cooldowns
   DELETE FROM public.invite_rate_limit_events
   WHERE requester_id = v_caller
-    AND created_at < NOW() - INTERVAL '24 hours';
+    AND created_at < NOW() - INTERVAL '7 days';
 
-  SELECT p.id, p.username, p.display_name
-    INTO v_target_id, v_target_username, v_target_display_name
+  SELECT p.id, p.username, p.display_name, COALESCE(p.is_public, false)
+    INTO v_target_id, v_target_username, v_target_display_name, v_target_is_public
   FROM public.profiles p
   WHERE lower(trim(p.username)) = v_clean
   LIMIT 1;
 
+  v_rate_key := CASE WHEN v_target_id IS NOT NULL THEN 'uid:' || v_target_id::TEXT ELSE v_clean END;
+
   -- Unify per-target rate-limit key with enforce_invite_rate_limit() ('uid:' || target_id) when resolved
   SELECT
-    COUNT(*),
     COUNT(*) FILTER (
-      WHERE target_username_norm = CASE WHEN v_target_id IS NOT NULL THEN 'uid:' || v_target_id::TEXT ELSE v_clean END
+      WHERE created_at >= NOW() - INTERVAL '15 minutes'
+        AND target_username_norm NOT LIKE 'decline:%'
+        AND target_username_norm NOT LIKE 'sym:%'
+    ),
+    COUNT(*) FILTER (
+      WHERE created_at >= NOW() - INTERVAL '15 minutes'
+        AND target_username_norm = v_rate_key
+    ),
+    COUNT(*) FILTER (
+      WHERE v_target_id IS NOT NULL
+        AND created_at >= NOW() - INTERVAL '24 hours'
+        AND target_username_norm = 'decline:uid:' || v_target_id::TEXT
     )
-    INTO v_recent_attempts, v_target_attempts
+    INTO v_recent_attempts, v_target_attempts, v_declined_recently
   FROM public.invite_rate_limit_events
   WHERE requester_id = v_caller
-    AND created_at >= NOW() - INTERVAL '15 minutes';
+    AND created_at >= NOW() - INTERVAL '24 hours';
 
   IF v_recent_attempts >= 10 OR v_target_attempts >= 3 THEN
     RETURN QUERY SELECT 'rate_limited'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
     RETURN;
   END IF;
 
-  -- Record every valid-format attempt (including 'not_found') so DELETE on reader_circles cannot reset throttle
+  -- Record every valid-format attempt (including 'not_found' and private profiles) so DELETE on reader_circles cannot reset throttle
   INSERT INTO public.invite_rate_limit_events (requester_id, target_username_norm)
-  VALUES (v_caller, CASE WHEN v_target_id IS NOT NULL THEN 'uid:' || v_target_id::TEXT ELSE v_clean END);
+  VALUES (v_caller, v_rate_key);
 
   IF v_target_id IS NULL THEN
     RETURN QUERY SELECT 'not_found'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
@@ -1863,6 +1991,17 @@ BEGIN
     RETURN;
   END IF;
 
+  -- Close private-profile invite bypass and enumeration oracle: unconnected private handles behave identically to 'not_found'
+  IF NOT v_target_is_public THEN
+    RETURN QUERY SELECT 'not_found'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
+    RETURN;
+  END IF;
+
+  IF v_declined_recently > 0 THEN
+    RETURN QUERY SELECT 'rate_limited'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
+    RETURN;
+  END IF;
+
   PERFORM set_config('bookarium.invite_rpc_checked', '1', true);
 
   INSERT INTO public.reader_circles (requester_id, recipient_id, status)
@@ -1884,7 +2023,7 @@ REVOKE EXECUTE ON FUNCTION public.invite_scholar_by_username(TEXT) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.invite_scholar_by_username(TEXT) FROM anon;
 GRANT EXECUTE ON FUNCTION public.invite_scholar_by_username(TEXT) TO authenticated;
 
--- Append-Only Direct INSERT Rate-Limit Trigger on reader_circles (guards direct PostgREST inserts & inviteFellowByProfile)
+-- Append-Only Direct INSERT Rate-Limit & 24h Post-Decline Cooldown Trigger on reader_circles and symposium_sessions
 CREATE OR REPLACE FUNCTION public.enforce_invite_rate_limit()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -1894,35 +2033,96 @@ AS $$
 DECLARE
   v_recent_attempts BIGINT := 0;
   v_target_attempts BIGINT := 0;
-  v_target_key TEXT := 'uid:' || NEW.recipient_id::TEXT;
+  v_declined_recently BIGINT := 0;
+  v_owner_id UUID;
+  v_target_key TEXT;
+  v_decline_key TEXT;
 BEGIN
-  IF pg_trigger_depth() > 1
-     OR auth.uid() IS NULL
-     OR current_setting('bookarium.invite_rpc_checked', true) = '1' THEN
-    RETURN NEW;
+  IF TG_TABLE_NAME = 'reader_circles' THEN
+    IF pg_trigger_depth() > 1
+       OR auth.uid() IS NULL
+       OR current_setting('bookarium.invite_rpc_checked', true) = '1' THEN
+      RETURN NEW;
+    END IF;
+
+    v_owner_id := NEW.requester_id;
+    v_target_key := 'uid:' || NEW.recipient_id::TEXT;
+    v_decline_key := 'decline:uid:' || NEW.recipient_id::TEXT;
+
+    PERFORM pg_advisory_xact_lock(hashtext('invite_scholar:' || v_owner_id::TEXT));
+
+    DELETE FROM public.invite_rate_limit_events
+    WHERE requester_id = v_owner_id
+      AND created_at < NOW() - INTERVAL '7 days';
+
+    SELECT
+      COUNT(*) FILTER (
+        WHERE created_at >= NOW() - INTERVAL '15 minutes'
+          AND target_username_norm NOT LIKE 'decline:%'
+          AND target_username_norm NOT LIKE 'sym:%'
+      ),
+      COUNT(*) FILTER (
+        WHERE created_at >= NOW() - INTERVAL '15 minutes'
+          AND target_username_norm = v_target_key
+      ),
+      COUNT(*) FILTER (
+        WHERE created_at >= NOW() - INTERVAL '24 hours'
+          AND target_username_norm = v_decline_key
+      )
+      INTO v_recent_attempts, v_target_attempts, v_declined_recently
+    FROM public.invite_rate_limit_events
+    WHERE requester_id = v_owner_id
+      AND created_at >= NOW() - INTERVAL '24 hours';
+
+    IF v_recent_attempts >= 10 OR v_target_attempts >= 3 OR v_declined_recently > 0 THEN
+      RAISE EXCEPTION 'Too many Reader Circle invitations sent recently. Please wait before inviting this scholar again.'
+        USING ERRCODE = 'P0001';
+    END IF;
+
+    INSERT INTO public.invite_rate_limit_events (requester_id, target_username_norm)
+    VALUES (v_owner_id, v_target_key);
+
+  ELSIF TG_TABLE_NAME = 'symposium_sessions' THEN
+    IF pg_trigger_depth() > 1 OR auth.uid() IS NULL THEN
+      RETURN NEW;
+    END IF;
+
+    v_owner_id := NEW.host_id;
+    v_target_key := 'sym:' || NEW.book_id::TEXT || ':' || NEW.fellow_id::TEXT;
+    v_decline_key := 'decline:sym:' || NEW.book_id::TEXT || ':' || NEW.fellow_id::TEXT;
+
+    PERFORM pg_advisory_xact_lock(hashtext('invite_symposium:' || v_owner_id::TEXT));
+
+    DELETE FROM public.invite_rate_limit_events
+    WHERE requester_id = v_owner_id
+      AND created_at < NOW() - INTERVAL '7 days';
+
+    SELECT
+      COUNT(*) FILTER (
+        WHERE created_at >= NOW() - INTERVAL '15 minutes'
+          AND target_username_norm LIKE 'sym:%'
+      ),
+      COUNT(*) FILTER (
+        WHERE created_at >= NOW() - INTERVAL '15 minutes'
+          AND target_username_norm = v_target_key
+      ),
+      COUNT(*) FILTER (
+        WHERE created_at >= NOW() - INTERVAL '24 hours'
+          AND target_username_norm = v_decline_key
+      )
+      INTO v_recent_attempts, v_target_attempts, v_declined_recently
+    FROM public.invite_rate_limit_events
+    WHERE requester_id = v_owner_id
+      AND created_at >= NOW() - INTERVAL '24 hours';
+
+    IF v_recent_attempts >= 10 OR v_target_attempts >= 3 OR v_declined_recently > 0 THEN
+      RAISE EXCEPTION 'Too many Symposium invitations sent recently. Please wait before inviting this scholar again.'
+        USING ERRCODE = 'P0001';
+    END IF;
+
+    INSERT INTO public.invite_rate_limit_events (requester_id, target_username_norm)
+    VALUES (v_owner_id, v_target_key);
   END IF;
-
-  PERFORM pg_advisory_xact_lock(hashtext('invite_scholar:' || NEW.requester_id::TEXT));
-
-  DELETE FROM public.invite_rate_limit_events
-  WHERE requester_id = NEW.requester_id
-    AND created_at < NOW() - INTERVAL '24 hours';
-
-  SELECT
-    COUNT(*),
-    COUNT(*) FILTER (WHERE target_username_norm = v_target_key)
-    INTO v_recent_attempts, v_target_attempts
-  FROM public.invite_rate_limit_events
-  WHERE requester_id = NEW.requester_id
-    AND created_at >= NOW() - INTERVAL '15 minutes';
-
-  IF v_recent_attempts >= 10 OR v_target_attempts >= 3 THEN
-    RAISE EXCEPTION 'Too many Reader Circle invitations sent recently. Please wait a few minutes and try again.'
-      USING ERRCODE = 'P0001';
-  END IF;
-
-  INSERT INTO public.invite_rate_limit_events (requester_id, target_username_norm)
-  VALUES (NEW.requester_id, v_target_key);
 
   RETURN NEW;
 END;
@@ -1935,6 +2135,12 @@ REVOKE EXECUTE ON FUNCTION public.enforce_invite_rate_limit() FROM authenticated
 DROP TRIGGER IF EXISTS trg_reader_circles_invite_rate_limit ON public.reader_circles;
 CREATE TRIGGER trg_reader_circles_invite_rate_limit
   BEFORE INSERT ON public.reader_circles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_invite_rate_limit();
+
+DROP TRIGGER IF EXISTS trg_symposium_sessions_invite_rate_limit ON public.symposium_sessions;
+CREATE TRIGGER trg_symposium_sessions_invite_rate_limit
+  BEFORE INSERT ON public.symposium_sessions
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_invite_rate_limit();
 
@@ -2023,6 +2229,11 @@ BEGIN
     ELSE
       RAISE EXCEPTION 'Unauthorized symposium update.';
     END IF;
+
+    -- Server-side dual-100% auto-completion prevents stale companion caches from leaving sessions in 'active'
+    IF OLD.status = 'active' AND NEW.host_progress >= 100 AND NEW.fellow_progress >= 100 THEN
+      NEW.status := 'completed';
+    END IF;
   END IF;
 
   RETURN NEW;
@@ -2045,7 +2256,9 @@ CREATE TRIGGER trg_symposium_sessions_update_guard
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_fellowship_update_guard();
 
--- Atomic Server-Side Symposium Cascade: Revoke shared marginalia whenever a Reader Circle link is removed
+-- Atomic Server-Side Symposium Cascade & 24h Post-Decline Cooldown Recorder:
+-- Revokes shared marginalia whenever a Reader Circle link is removed and records 24h decline markers
+-- on recipient/fellow pending rejections (skipped during delete_current_user() account erasure).
 CREATE OR REPLACE FUNCTION public.cascade_delete_symposium_on_circle_removal()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -2053,9 +2266,26 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  DELETE FROM public.symposium_sessions
-  WHERE (host_id = OLD.requester_id AND fellow_id = OLD.recipient_id)
-     OR (host_id = OLD.recipient_id AND fellow_id = OLD.requester_id);
+  IF TG_TABLE_NAME = 'reader_circles' THEN
+    DELETE FROM public.symposium_sessions
+    WHERE (host_id = OLD.requester_id AND fellow_id = OLD.recipient_id)
+       OR (host_id = OLD.recipient_id AND fellow_id = OLD.requester_id);
+
+    IF COALESCE(current_setting('bookarium.account_erasure', true), '') <> '1'
+       AND OLD.status = 'pending'
+       AND auth.uid() = OLD.recipient_id THEN
+      INSERT INTO public.invite_rate_limit_events (requester_id, target_username_norm)
+      VALUES (OLD.requester_id, 'decline:uid:' || OLD.recipient_id::TEXT);
+    END IF;
+  ELSIF TG_TABLE_NAME = 'symposium_sessions' THEN
+    IF pg_trigger_depth() = 1
+       AND COALESCE(current_setting('bookarium.account_erasure', true), '') <> '1'
+       AND OLD.status = 'pending'
+       AND auth.uid() = OLD.fellow_id THEN
+      INSERT INTO public.invite_rate_limit_events (requester_id, target_username_norm)
+      VALUES (OLD.host_id, 'decline:sym:' || OLD.book_id::TEXT || ':' || OLD.fellow_id::TEXT);
+    END IF;
+  END IF;
 
   RETURN OLD;
 END;
@@ -2068,6 +2298,12 @@ REVOKE EXECUTE ON FUNCTION public.cascade_delete_symposium_on_circle_removal() F
 DROP TRIGGER IF EXISTS trg_reader_circles_cascade_symposiums ON public.reader_circles;
 CREATE TRIGGER trg_reader_circles_cascade_symposiums
   AFTER DELETE ON public.reader_circles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.cascade_delete_symposium_on_circle_removal();
+
+DROP TRIGGER IF EXISTS trg_symposium_sessions_decline_cooldown ON public.symposium_sessions;
+CREATE TRIGGER trg_symposium_sessions_decline_cooldown
+  AFTER DELETE ON public.symposium_sessions
   FOR EACH ROW
   EXECUTE FUNCTION public.cascade_delete_symposium_on_circle_removal();
 
@@ -2567,151 +2803,7 @@ REVOKE EXECUTE ON FUNCTION public.revoke_user_session(UUID) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.revoke_user_session(UUID) FROM anon;
 GRANT EXECUTE ON FUNCTION public.revoke_user_session(UUID) TO authenticated;
 
--- Idempotent Public Books Formats Retirement & Legacy User Cover Cleanup (ADR-087):
--- Run in production strictly AFTER deploying code that omits formats from CATALOG_METADATA_COLUMNS & ingestion.
-ALTER TABLE public.books DROP COLUMN IF EXISTS formats;
-
--- Idempotent Phase-2 Storage & Schema Hygiene Retirement (ADR-087):
--- 1. Backfill any legacy profiles rows that still store preferred_theme/font_size without structured preferences JSONB, then drop both legacy columns.
-DO $$
-DECLARE
-  has_pref_theme BOOLEAN;
-  has_font_size BOOLEAN;
-BEGIN
-  SELECT EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name = 'preferred_theme'
-  ) INTO has_pref_theme;
-  SELECT EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name = 'font_size'
-  ) INTO has_font_size;
-
-  IF has_pref_theme AND has_font_size THEN
-    EXECUTE $backfill$
-      UPDATE public.profiles
-      SET preferences = jsonb_build_object(
-        'active', jsonb_strip_nulls(jsonb_build_object(
-          'theme', CASE WHEN preferred_theme IN ('light', 'sepia', 'dark', 'midnight') THEN preferred_theme ELSE NULL END,
-          'fontSize', CASE WHEN font_size IS NOT NULL AND font_size BETWEEN 12 AND 36 THEN font_size ELSE NULL END
-        )),
-        'customDefaults', NULL,
-        'updatedAt', to_char(COALESCE(updated_at, NOW()) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-      )
-      WHERE (preferences IS NULL OR preferences = '{}'::jsonb)
-        AND (
-          (preferred_theme IS NOT NULL AND preferred_theme IN ('light', 'sepia', 'dark', 'midnight'))
-          OR (font_size IS NOT NULL AND font_size BETWEEN 12 AND 36)
-        )
-    $backfill$;
-  END IF;
-END $$;
-
-ALTER TABLE public.profiles
-  DROP COLUMN IF EXISTS preferred_theme,
-  DROP COLUMN IF EXISTS font_size;
-
--- 2. Retire unused books.content (served strictly via private Cloudflare R2 & IndexedDB) and constant books.media_type ('Text')
-ALTER TABLE public.books
-  DROP COLUMN IF EXISTS content,
-  DROP COLUMN IF EXISTS media_type;
-
--- 3. Retire unread constant metadata columns from public.book_translations
-ALTER TABLE public.book_translations
-  DROP COLUMN IF EXISTS confidence_score,
-  DROP COLUMN IF EXISTS source,
-  DROP COLUMN IF EXISTS created_at;
-
--- 4. Retire duplicated scholar identity columns from fellowship tables (hydrated live from public.profiles, ADR-087 Item 7)
-ALTER TABLE public.reader_circles
-  DROP COLUMN IF EXISTS requester_username,
-  DROP COLUMN IF EXISTS requester_display_name,
-  DROP COLUMN IF EXISTS recipient_username,
-  DROP COLUMN IF EXISTS recipient_display_name;
-
-ALTER TABLE public.symposium_sessions
-  DROP COLUMN IF EXISTS host_username,
-  DROP COLUMN IF EXISTS host_display_name,
-  DROP COLUMN IF EXISTS fellow_username,
-  DROP COLUMN IF EXISTS fellow_display_name;
-
--- 5. Retire duplicated book metadata snapshot columns across user tables (hydrated live from public.books, ADR-087 Item 8)
-ALTER TABLE public.bookshelf_items
-  DROP COLUMN IF EXISTS book_title,
-  DROP COLUMN IF EXISTS book_authors,
-  DROP COLUMN IF EXISTS cover_url;
-
-ALTER TABLE public.user_favorites
-  DROP COLUMN IF EXISTS book_title,
-  DROP COLUMN IF EXISTS book_authors,
-  DROP COLUMN IF EXISTS cover_url;
-
-ALTER TABLE public.reading_progress
-  DROP COLUMN IF EXISTS book_title,
-  DROP COLUMN IF EXISTS book_authors,
-  DROP COLUMN IF EXISTS cover_url;
-
--- 6. Promote natural composite primary keys & drop redundant surrogate id UUID columns + duplicate UNIQUE constraints (ADR-087 Item 8)
-DO $$
-DECLARE
-  v_con RECORD;
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'bookshelf_items' AND column_name = 'id'
-  ) THEN
-    FOR v_con IN
-      SELECT conname FROM pg_constraint
-      WHERE conrelid = 'public.bookshelf_items'::regclass AND contype IN ('p', 'u')
-    LOOP
-      EXECUTE format('ALTER TABLE public.bookshelf_items DROP CONSTRAINT IF EXISTS %I', v_con.conname);
-    END LOOP;
-    ALTER TABLE public.bookshelf_items DROP COLUMN IF EXISTS id;
-    ALTER TABLE public.bookshelf_items ADD PRIMARY KEY (bookshelf_id, book_id);
-  END IF;
-
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'reading_progress' AND column_name = 'id'
-  ) THEN
-    FOR v_con IN
-      SELECT conname FROM pg_constraint
-      WHERE conrelid = 'public.reading_progress'::regclass AND contype IN ('p', 'u')
-    LOOP
-      EXECUTE format('ALTER TABLE public.reading_progress DROP CONSTRAINT IF EXISTS %I', v_con.conname);
-    END LOOP;
-    ALTER TABLE public.reading_progress DROP COLUMN IF EXISTS id;
-    ALTER TABLE public.reading_progress ADD PRIMARY KEY (user_id, book_id);
-  END IF;
-
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'user_book_curation' AND column_name = 'id'
-  ) THEN
-    FOR v_con IN
-      SELECT conname FROM pg_constraint
-      WHERE conrelid = 'public.user_book_curation'::regclass AND contype IN ('p', 'u')
-    LOOP
-      EXECUTE format('ALTER TABLE public.user_book_curation DROP CONSTRAINT IF EXISTS %I', v_con.conname);
-    END LOOP;
-    ALTER TABLE public.user_book_curation DROP COLUMN IF EXISTS id;
-    ALTER TABLE public.user_book_curation ADD PRIMARY KEY (user_id, book_id);
-  END IF;
-
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'user_reading_habits' AND column_name = 'id'
-  ) THEN
-    FOR v_con IN
-      SELECT conname FROM pg_constraint
-      WHERE conrelid = 'public.user_reading_habits'::regclass AND contype IN ('p', 'u')
-    LOOP
-      EXECUTE format('ALTER TABLE public.user_reading_habits DROP CONSTRAINT IF EXISTS %I', v_con.conname);
-    END LOOP;
-    ALTER TABLE public.user_reading_habits DROP COLUMN IF EXISTS id;
-    ALTER TABLE public.user_reading_habits ADD PRIMARY KEY (user_id);
-  END IF;
-END $$;
+-- Historical one-time ADR-087 Phase-2 contraction DDL archived in supabase/archive/adr-087-phase2-contraction.sql.
 
 
 

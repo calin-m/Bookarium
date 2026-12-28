@@ -1,8 +1,8 @@
 /**
  * @module src/stores/useFellowshipStore
- * @scope Reader Circle 1-on-1 fellowship state, per-volume Literary Symposium dual-reading sessions, delegated CRUD mutations (`fellowship-mutations.ts`), and delegated offline/debounced symposium progress sync (`fellowship-cloud-sync.ts`).
- * @invariant Delegate cloud reconciliation (`executeFetchFellowshipData`), debounced progress uploads (`executeSyncSymposiumProgress`), write-only pre-sign-out flushes (`flushPendingSymposiumProgress` -> `executeFlushPendingSymposiumProgress`) cleanly to `src/lib/fellowship-cloud-sync.ts`, and Circle/Symposium CRUD mutations (`createFellowshipMutations`) cleanly to `src/lib/fellowship-mutations.ts`, incrementing `fellowshipStateEpoch` inside `clearFellowshipState()` so stale optimistic rollbacks never clobber post-teardown state.
- * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit and network error surfacing, return `{ error }` and apply surgical entity-scoped `fellowshipStateEpoch`-guarded functional rollbacks on DB write or transport failures, hydrate live scholar handles and `isPublic` visibility via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` (`AcceptedFellowSummary.isPublic`), keep `getPendingInviteCount` strictly incoming-only for notification dots, and derive consistent active/pending book companion labels via `resolveBookSymposiumState`.
+ * @scope Reader Circle 1-on-1 fellowship state, per-volume Literary Symposium dual-reading sessions, persisted milestone dismissals (`MAX_DISMISSED_SYMPOSIUM_MILESTONES`), delegated CRUD mutations (`fellowship-mutations.ts`), and delegated offline/debounced symposium progress sync (`fellowship-cloud-sync.ts`).
+ * @invariant Delegate cloud reconciliation (`executeFetchFellowshipData`), debounced progress uploads (`executeSyncSymposiumProgress`), write-only pre-sign-out flushes (`flushPendingSymposiumProgress` -> `executeFlushPendingSymposiumProgress`) cleanly to `src/lib/fellowship-cloud-sync.ts`, and Circle/Symposium CRUD mutations (`createFellowshipMutations`) cleanly to `src/lib/fellowship-mutations.ts`, incrementing `fellowshipStateEpoch` and clearing `dismissedSymposiumMilestones` inside `clearFellowshipState()` so stale optimistic rollbacks never clobber post-teardown state.
+ * @invariant Write strictly normalized relational participant IDs to `reader_circles` and `symposium_sessions` (zero duplicated username/display_name columns), validate all participant IDs via `isSafePostgrestFilterId()` before `.or()` filters, prefer `invite_scholar_by_username` / `get_public_profile_by_username` RPCs with trigger rate-limit and network error surfacing, return `{ error }` and apply surgical entity-scoped `fellowshipStateEpoch`-guarded functional rollbacks on DB write or transport failures, hydrate live scholar handles and `isPublic` visibility via `hydrateReaderCircleRow` / `hydrateSymposiumSessionRow` (`AcceptedFellowSummary.isPublic`), keep `getPendingInviteCount` strictly incoming-only for notification dots, persist monotonic 25%-bucket `dismissedSymposiumMilestones` FIFO-capped at `MAX_DISMISSED_SYMPOSIUM_MILESTONES` (`100`) inside `bookarium-fellowship-storage`, and derive consistent active/pending book companion labels via `resolveBookSymposiumState`.
  * @rationale Delegating coalesced RPC sync, debounced symposium uploads, and CRUD mutations keeps `useFellowshipStore.ts` lean and auditable around persisted state, selectors, and epoch ownership.
  * @adr ADR-055, ADR-069, ADR-080, ADR-086, ADR-087
  */
@@ -38,6 +38,8 @@ export {
   type PendingSymposiumProgressUpdate,
 } from '@/lib/fellowship-cloud-sync';
 
+export const MAX_DISMISSED_SYMPOSIUM_MILESTONES = 100;
+
 export interface AcceptedFellowSummary {
   circleId: string;
   fellowId: string;
@@ -50,6 +52,7 @@ export interface FellowshipState {
   circles: ReaderCircleRow[];
   symposiums: SymposiumSessionRow[];
   pendingSymposiumProgress: Record<string, PendingSymposiumProgressUpdate>;
+  dismissedSymposiumMilestones: Record<string, number>;
   isLoading: boolean;
   error: string | null;
 
@@ -89,6 +92,7 @@ export interface FellowshipState {
     options?: { immediate?: boolean }
   ) => Promise<void>;
   flushPendingSymposiumProgress: (explicitUserId?: string) => Promise<void>;
+  dismissSymposiumMilestone: (sessionId: string, milestonePct: number) => void;
 
   getAcceptedFellows: (currentUserId?: string) => AcceptedFellowSummary[];
   getPendingInviteCount: (currentUserId?: string) => number;
@@ -115,6 +119,7 @@ export const useFellowshipStore = create<FellowshipState>()(
       circles: [],
       symposiums: [],
       pendingSymposiumProgress: {},
+      dismissedSymposiumMilestones: {},
       isLoading: false,
       error: null,
 
@@ -132,6 +137,28 @@ export const useFellowshipStore = create<FellowshipState>()(
 
       syncSymposiumProgress: (bookId, chapterIndex, progressPct, options) =>
         executeSyncSymposiumProgress(bookId, chapterIndex, progressPct, options, get, set),
+
+      dismissSymposiumMilestone: (sessionId, milestonePct) => {
+        const cleanId = typeof sessionId === 'string' ? sessionId.trim() : '';
+        if (!cleanId || !Number.isFinite(milestonePct) || milestonePct <= 0) return;
+        const normalizedBucket = Math.min(
+          100,
+          Math.floor(milestonePct / 25) * 25 || Math.round(milestonePct)
+        );
+        set((s) => {
+          const prevBucket = s.dismissedSymposiumMilestones[cleanId] ?? 0;
+          const nextBucket = Math.max(prevBucket, normalizedBucket);
+          const nextMap: Record<string, number> = { ...s.dismissedSymposiumMilestones };
+          delete nextMap[cleanId];
+          nextMap[cleanId] = nextBucket;
+          const keys = Object.keys(nextMap);
+          while (keys.length > MAX_DISMISSED_SYMPOSIUM_MILESTONES) {
+            const oldestKey = keys.shift();
+            if (oldestKey) delete nextMap[oldestKey];
+          }
+          return { dismissedSymposiumMilestones: nextMap };
+        });
+      },
 
       getAcceptedFellows: (explicitUserId) => {
         const userId = explicitUserId || useAuthStore.getState().user?.id;
@@ -180,7 +207,14 @@ export const useFellowshipStore = create<FellowshipState>()(
       clearFellowshipState: () => {
         fellowshipStateEpoch += 1;
         resetFellowshipSyncState();
-        set({ circles: [], symposiums: [], pendingSymposiumProgress: {}, isLoading: false, error: null });
+        set({
+          circles: [],
+          symposiums: [],
+          pendingSymposiumProgress: {},
+          dismissedSymposiumMilestones: {},
+          isLoading: false,
+          error: null,
+        });
       },
     }),
     {
@@ -190,6 +224,7 @@ export const useFellowshipStore = create<FellowshipState>()(
         circles: state.circles,
         symposiums: state.symposiums,
         pendingSymposiumProgress: state.pendingSymposiumProgress,
+        dismissedSymposiumMilestones: state.dismissedSymposiumMilestones,
       }),
     }
   )
@@ -200,6 +235,7 @@ export function useHydratedFellowship() {
     useShallow((s) => ({
       circles: s.circles,
       symposiums: s.symposiums,
+      dismissedSymposiumMilestones: s.dismissedSymposiumMilestones,
       isLoading: s.isLoading,
       error: s.error,
       fetchFellowshipData: s.fetchFellowshipData,
@@ -213,6 +249,7 @@ export function useHydratedFellowship() {
       leaveSymposium: s.leaveSymposium,
       syncSymposiumProgress: s.syncSymposiumProgress,
       flushPendingSymposiumProgress: s.flushPendingSymposiumProgress,
+      dismissSymposiumMilestone: s.dismissSymposiumMilestone,
       getAcceptedFellows: s.getAcceptedFellows,
       getPendingInviteCount: s.getPendingInviteCount,
       getActiveSymposiumForBook: s.getActiveSymposiumForBook,
@@ -228,6 +265,22 @@ export function useHydratedFellowship() {
     ...store,
     ...hydratedData,
     isHydrated,
+  };
+}
+
+export function selectIncomingInviteCount(
+  userId: string | null | undefined
+): (state: Pick<FellowshipState, 'circles' | 'symposiums'>) => number {
+  return (state) => {
+    if (!userId) return 0;
+    let count = 0;
+    for (const c of state.circles) {
+      if (c.status === 'pending' && c.recipient_id === userId) count += 1;
+    }
+    for (const s of state.symposiums) {
+      if (s.status === 'pending' && s.fellow_id === userId) count += 1;
+    }
+    return count;
   };
 }
 

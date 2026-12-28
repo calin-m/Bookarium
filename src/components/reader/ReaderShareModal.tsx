@@ -45,6 +45,7 @@ export interface ReaderShareModalProps {
   titleLabel?: string;
   cardKindLabel?: string;
   layout?: 'drawer' | 'modal';
+  quote?: string;
 }
 
 export const ReaderShareModal: React.FC<ReaderShareModalProps> = ({
@@ -64,6 +65,7 @@ export const ReaderShareModal: React.FC<ReaderShareModalProps> = ({
   titleLabel = 'Share Reading Card',
   cardKindLabel = 'reading card',
   layout = 'drawer',
+  quote,
 }) => {
   const activeTheme = getReaderTheme(theme);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -118,9 +120,10 @@ export const ReaderShareModal: React.FC<ReaderShareModalProps> = ({
       currentSection: currentChapterIndex + 1,
       totalSections: Math.max(1, totalChapters),
       includeProgress: effectiveIncludeProgress,
+      ...(quote ? { quote } : {}),
       siteHost,
     }),
-    [bookId, title, author, cardTheme, progress, currentChapterIndex, totalChapters, effectiveIncludeProgress, siteHost]
+    [bookId, title, author, cardTheme, progress, currentChapterIndex, totalChapters, effectiveIncludeProgress, quote, siteHost]
   );
 
   const shareUrl = useMemo(

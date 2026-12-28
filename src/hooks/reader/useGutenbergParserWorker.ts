@@ -3,8 +3,8 @@
 /**
  * @module src/hooks/reader/useGutenbergParserWorker
  * @scope Reader AST segmentation and pagination hook offloading `gutenberg.worker.ts` parsing off the main thread with two-stage memoized synchronous fallback.
- * @invariant Dispatch `{ id, contentText, fontSize }` payloads to `gutenberg.worker.ts`, discard stale out-of-order responses whose `id` mismatches the latest request, terminate workers cleanly on unmount, and fall back synchronously via two decoupled `useMemo` stages (`syncRawChapters` keyed on `[contentText, workerFailed]` feeding `calculateVolumePageSpread` keyed on `[syncRawChapters, fontSize]`) so font-size adjustments avoid re-segmenting raw book prose when Web Workers are unavailable.
- * @rationale Request-ID gating and two-stage synchronous memoization ensure rapid font-size ticks never apply stale pagination spreads or re-parse megabyte volumes unnecessarily in restricted/jsdom environments.
+ * @invariant Dispatch `{ id, bookIdentity, contentText?, fontSize }` payloads to `gutenberg.worker.ts` (omitting `contentText` on subsequent `fontSize` ticks once the persistent worker confirms caching `bookIdentity`), retain stale same-book pagination with `isProcessing: true` while re-paginating so font-size sliders never flash empty sections, derive `rawChapters` locally from `chaptersWithPagination` to eliminate duplicate structured cloning, discard stale out-of-order responses whose `id` mismatches the latest request, terminate workers cleanly on unmount, and fall back synchronously via two decoupled `useMemo` stages (`syncRawChapters` keyed on `[contentText, workerFailed]` feeding `calculateVolumePageSpread` keyed on `[syncRawChapters, fontSize]`).
+ * @rationale Request-ID gating, `bookIdentity`-keyed worker caching, and stale same-book retention eliminate multi-MB cloning churn and blank-page flicker across rapid font-size adjustments while preserving safe synchronous degradation in restricted/jsdom environments.
  * @adr ADR-014, ADR-017, ADR-086
  */
 
@@ -35,6 +35,17 @@ export function createGutenbergWorker(): Worker | null {
   }
 }
 
+function deriveRawChaptersFromPaginated(chapters: ChapterSection[]): ChapterSection[] {
+  return chapters.map((ch) => ({
+    id: ch.id,
+    title: ch.title,
+    displayTitle: ch.displayTitle,
+    content: ch.content,
+    startPageNumber: ch.startPageNumber,
+    pageCount: ch.pageCount,
+  }));
+}
+
 /**
  * Offloads heavy chapter segmentation and pagination calculations to a background Web Worker.
  * Automatically and seamlessly degrades to synchronous execution during SSR or in test environments.
@@ -59,6 +70,7 @@ export function useGutenbergParserWorker(
   }, [bookIdentity, contentText, fontSize]);
 
   const [workerResult, setWorkerResult] = useState<{
+    bookIdentity: string;
     bookHash: string;
     rawChapters: ChapterSection[];
     chaptersWithPagination: ChapterSection[];
@@ -71,6 +83,7 @@ export function useGutenbergParserWorker(
   });
   const workerRef = useRef<Worker | null>(null);
   const prevBookIdentityRef = useRef<string>('');
+  const confirmedWorkerBookIdentityRef = useRef<string>('');
 
   // Lazy synchronous fallback for SSR, test environments, or when worker fails.
   // Memoize chapter parsing separately from pagination so fontSize ticks skip full re-segmentation.
@@ -103,6 +116,7 @@ export function useGutenbergParserWorker(
         workerRef.current.terminate();
         workerRef.current = null;
       }
+      confirmedWorkerBookIdentityRef.current = '';
       return;
     }
 
@@ -113,6 +127,7 @@ export function useGutenbergParserWorker(
     if (bookChanged && workerRef.current) {
       workerRef.current.terminate();
       workerRef.current = null;
+      confirmedWorkerBookIdentityRef.current = '';
     }
 
     let worker = workerRef.current;
@@ -125,12 +140,14 @@ export function useGutenbergParserWorker(
       }
       worker = workerFactory();
       if (!worker) {
+        confirmedWorkerBookIdentityRef.current = '';
         queueMicrotask(() => {
           setWorkerFailed((prev) => (prev ? prev : true));
         });
         return;
       }
       workerRef.current = worker;
+      confirmedWorkerBookIdentityRef.current = '';
     }
 
     let isSubscribed = true;
@@ -144,13 +161,22 @@ export function useGutenbergParserWorker(
       const data = event.data;
       if (data && data.id === requestId) {
         if (data.error) {
+          confirmedWorkerBookIdentityRef.current = '';
           setWorkerFailed(true);
           return;
         }
+        const chaptersWithPagination: ChapterSection[] = Array.isArray(data.chaptersWithPagination)
+          ? data.chaptersWithPagination
+          : [];
+        const rawChapters: ChapterSection[] = Array.isArray(data.rawChapters)
+          ? data.rawChapters
+          : deriveRawChaptersFromPaginated(chaptersWithPagination);
+        confirmedWorkerBookIdentityRef.current = bookIdentity;
         setWorkerResult({
+          bookIdentity,
           bookHash: currentContentHash,
-          rawChapters: data.rawChapters,
-          chaptersWithPagination: data.chaptersWithPagination,
+          rawChapters,
+          chaptersWithPagination,
           totalVolumePages: data.totalVolumePages,
         });
         setWorkerFailed(false);
@@ -159,18 +185,22 @@ export function useGutenbergParserWorker(
 
     worker.onerror = () => {
       if (isSubscribed) {
+        confirmedWorkerBookIdentityRef.current = '';
         setWorkerFailed(true);
       }
     };
 
     try {
+      const hasConfirmedCache = confirmedWorkerBookIdentityRef.current === bookIdentity;
       worker.postMessage({
         id: requestId,
-        contentText,
+        bookIdentity,
+        contentText: hasConfirmedCache ? undefined : contentText,
         fontSize,
       });
     } catch {
       if (isSubscribed) {
+        confirmedWorkerBookIdentityRef.current = '';
         queueMicrotask(() => {
           setWorkerFailed(true);
         });
@@ -189,10 +219,13 @@ export function useGutenbergParserWorker(
         workerRef.current.terminate();
         workerRef.current = null;
       }
+      confirmedWorkerBookIdentityRef.current = '';
     };
   }, []);
 
   const hasMatchingResult = workerResult && workerResult.bookHash === currentContentHash;
+  const hasSameBookResult =
+    !workerFailed && Boolean(workerResult && workerResult.bookIdentity === bookIdentity);
   const isProcessing = Boolean(contentText && !hasMatchingResult && !workerFailed);
 
   // Return worker result if it precisely matches the active book content hash
@@ -202,6 +235,16 @@ export function useGutenbergParserWorker(
       chaptersWithPagination: workerResult.chaptersWithPagination,
       totalVolumePages: workerResult.totalVolumePages,
       isProcessing: false,
+    };
+  }
+
+  // Retain previous pagination spread for the same book while re-paginating on font-size ticks
+  if (hasSameBookResult && workerResult) {
+    return {
+      rawChapters: workerResult.rawChapters,
+      chaptersWithPagination: workerResult.chaptersWithPagination,
+      totalVolumePages: workerResult.totalVolumePages,
+      isProcessing: true,
     };
   }
 

@@ -4,13 +4,21 @@ import vm from 'vm';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import React from 'react';
-import { ServiceWorkerRegister } from './ServiceWorkerRegister';
+import { ServiceWorkerRegister, resetWarmedRouteShellsForTests } from './ServiceWorkerRegister';
+
+const mockPathnameState = vi.hoisted(() => ({ value: '/' }));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => mockPathnameState.value,
+}));
 
 describe('ServiceWorkerRegister', () => {
   const originalNavigator = global.navigator;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPathnameState.value = '/';
+    resetWarmedRouteShellsForTests();
   });
 
   afterEach(() => {
@@ -126,6 +134,59 @@ describe('ServiceWorkerRegister', () => {
     unmount2();
   });
 
+  it('lazily warms visited /compendium, /account, and /read/<id> shells once per category per session', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const postMessageMock = vi.fn();
+    const registerMock = vi.fn().mockResolvedValue({
+      active: { postMessage: postMessageMock },
+    } as unknown as ServiceWorkerRegistration);
+
+    Object.defineProperty(global, 'navigator', {
+      value: {
+        ...originalNavigator,
+        onLine: true,
+        serviceWorker: {
+          register: registerMock,
+          controller: { postMessage: postMessageMock },
+        },
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    mockPathnameState.value = '/compendium';
+    const { rerender, unmount } = render(<ServiceWorkerRegister />);
+    await waitFor(() => {
+      expect(postMessageMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'CACHE_URLS',
+          pathname: '/compendium',
+          urls: expect.arrayContaining(['/compendium']),
+        })
+      );
+    });
+
+    mockPathnameState.value = '/read/1342';
+    rerender(<ServiceWorkerRegister />);
+    await waitFor(() => {
+      expect(postMessageMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'CACHE_URLS',
+          pathname: '/read/1342',
+          urls: expect.arrayContaining(['/read/1342']),
+        })
+      );
+    });
+
+    // Second reader book in the same session does not re-warm /read/
+    const callsBeforeSecondBook = postMessageMock.mock.calls.length;
+    mockPathnameState.value = '/read/84';
+    rerender(<ServiceWorkerRegister />);
+    expect(postMessageMock.mock.calls.length).toBe(callsBeforeSecondBook);
+
+    unmount();
+  });
+
   it('registers on window load event when document.readyState is loading', () => {
     vi.stubEnv('NODE_ENV', 'production');
     const registerMock = vi.fn().mockResolvedValue({} as ServiceWorkerRegistration);
@@ -237,6 +298,7 @@ describe('ServiceWorkerRegister', () => {
             put: vi.fn(async (req: string | Request, resp: Response) => {
               inner.set(normalizeCacheKey(req), resp.clone());
             }),
+            delete: vi.fn(async (req: string | Request) => inner.delete(normalizeCacheKey(req))),
           };
         }),
         match: vi.fn(async (req: string | Request, opts?: { ignoreSearch?: boolean }) => {

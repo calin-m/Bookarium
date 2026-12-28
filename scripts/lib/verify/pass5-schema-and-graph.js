@@ -223,6 +223,14 @@ function validateCoLocatedTestSuites(rootDir) {
       'Missing mandatory co-located test suite for "src/proxy.ts" (expected src/proxy.test.ts).'
     );
   }
+  if (
+    fs.existsSync(path.join(rootDir, 'src', 'instrumentation.ts')) &&
+    !fs.existsSync(path.join(rootDir, 'src', 'instrumentation.test.ts'))
+  ) {
+    docViolations.push(
+      'Missing mandatory co-located test suite for "src/instrumentation.ts" (expected src/instrumentation.test.ts).'
+    );
+  }
 
   // Enforce 1:1 co-located *.test.ts coverage dynamically across scripts/ while exempting standalone dev/doc/build runners
   // (Dev/doc/build runners such as verify-build.js & generate-*.js are executed directly in Pass 4/5 to avoid circular Vitest invocation)

@@ -93,12 +93,14 @@ describe('fellowship-mutations', () => {
       circles: [],
       symposiums: [],
       pendingSymposiumProgress: {},
+      dismissedSymposiumMilestones: {},
       isLoading: false,
       error: null,
       fetchFellowshipData: vi.fn(),
       syncWithCloud: vi.fn(),
       flushPendingSymposiumProgress: vi.fn(),
       syncSymposiumProgress: vi.fn(),
+      dismissSymposiumMilestone: vi.fn(),
       getAcceptedFellows: () => [],
       getPendingInviteCount: () => 0,
       getActiveSymposiumForBook: () => undefined,
@@ -333,5 +335,38 @@ describe('fellowship-mutations', () => {
     expect(state.circles).toHaveLength(1);
     expect(state.symposiums).toHaveLength(1);
     expect(state.pendingSymposiumProgress['sym-rb']).toBeDefined();
+  });
+
+  it('Batch D (F-09.2): normalizes P0001 rate-limit and 24h post-decline cooldown errors on createSymposiumInvite', async () => {
+    mockCreateClient.mockReturnValueOnce({
+      from: () => ({
+        insert: () => ({
+          select: () => ({
+            single: () =>
+              Promise.resolve({
+                data: null,
+                error: {
+                  code: 'P0001',
+                  message:
+                    'Too many Symposium invitations sent recently. Please wait before inviting this scholar again.',
+                },
+              }),
+          }),
+        }),
+      }),
+    });
+
+    const res = await state.createSymposiumInvite({
+      bookId: 1342,
+      bookTitle: 'Pride and Prejudice',
+      fellowId: '22222222-2222-4222-8222-222222222222',
+      fellowUsername: 'fellow_two',
+      fellowDisplayName: 'Fellow Two',
+    });
+
+    expect(res.error?.message).toBe(
+      'Too many Symposium invitations sent recently. Please wait before inviting this scholar again.'
+    );
+    expect(state.symposiums).toHaveLength(0);
   });
 });

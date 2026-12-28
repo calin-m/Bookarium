@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/catalog/snapshot-cache
  * @scope Gzipped catalog snapshot cache, SHA-256 sidecar verification, and Two-Tier quote-pool diff helpers extracted from `scripts/sync-gutenberg-catalog.js`: `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES`, `extractCacheableBookRecord`, `computeSha256Hex`, `parseSha256SidecarText`, `isSha256TimingSafeEqual`, `loadCatalogSnapshotCache`, `saveCatalogSnapshotCache`, `computeCatalogQuotePoolDiff`.
- * @invariant Leaf module with zero sibling imports; verifies `.sha256` sidecars via `crypto.timingSafeEqual`, enforces `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES` decompression bounds, and preserves `PRIORITY_HERO_BOOK_ID_SET` priority ordering during quote-pool diff emission.
+ * @invariant Leaf module with zero sibling imports; verifies `.sha256` sidecars via `crypto.timingSafeEqual`, enforces `MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES` (`256 MiB`) pre-write and decompression bounds, and preserves `PRIORITY_HERO_BOOK_ID_SET` priority ordering during quote-pool diff emission.
  * @rationale Keeps Lock #1 scalar literal declarations physically inside `scripts/sync-gutenberg-catalog.js` while isolating snapshot I/O and timing-safe digest logic for unit testing.
  * @adr ADR-074, ADR-080, ADR-083, ADR-084, ADR-085, ADR-087
  */
@@ -17,7 +17,7 @@ const DEFAULT_POPULAR_POOL = 500;
 const DEFAULT_RECENT_POOL = 64;
 const PROTECTED_HERO_BOOK_IDS = PRIORITY_HERO_BOOK_ID_SET;
 
-const MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES = 128 * 1024 * 1024;
+const MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES = 256 * 1024 * 1024;
 
 function extractCacheableBookRecord(book) {
   if (!book || !Number.isInteger(book.id) || book.id <= 0) return null;
@@ -199,6 +199,17 @@ function saveCatalogSnapshotCache(cacheFilePath, booksById, candidatePoolIds = [
     candidatePoolIds: poolArray,
     books: booksArray,
   });
+
+  const maxUncompressedBytes =
+    typeof options.maxUncompressedBytes === 'number' && options.maxUncompressedBytes > 0
+      ? options.maxUncompressedBytes
+      : MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES;
+  const uncompressedBytes = Buffer.byteLength(payload, 'utf8');
+  if (uncompressedBytes > maxUncompressedBytes) {
+    throw new RangeError(
+      `Catalog snapshot payload (${uncompressedBytes} bytes) exceeds MAX_CATALOG_SNAPSHOT_UNCOMPRESSED_BYTES (${maxUncompressedBytes} bytes).`
+    );
+  }
 
   const outBuffer = cacheFilePath.endsWith('.gz')
     ? zlib.gzipSync(Buffer.from(payload, 'utf8'))

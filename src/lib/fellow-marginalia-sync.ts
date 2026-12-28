@@ -1,7 +1,7 @@
 /**
  * @module src/lib/fellow-marginalia-sync
  * @scope Symposium fellow identity resolution, batched scholar profile lookup hydration, passive cooldown caches, and fellow marginalia query/prune executors for `useAnnotationStore`.
- * @invariant Never overwrite verified companion handles with placeholder usernames (`isPlaceholderUsername`) in `setOrUpdateFellowMapEntry`, propagate `fellowIsPublic` cleanly from `get_fellow_profiles` / hydrated circle & symposium rows, verify active cloud sessions (`verifyActiveCloudSession`) ahead of remote reads so expired cookies never wipe cached marginalia, preserve `bookMetaMap` titles/authors across both `executeFetchAllFellowAnnotations` and `executeFetchFellowAnnotationsForBook`, select explicit slim `user_annotations` columns (no `select('*')`), scope queries to active/completed symposium `(book_id, user_id)` pairs via `.in()` when `options.scope` is supplied (short-circuiting to `[]` with zero queries when empty) with bounded `.range()` pagination (`PAGE_SIZE = 1000`, cap `5000`), gate fellow cooldowns strictly on independent per-user and per-book fellow maps (`lastAllFellowSyncByUser`, `lastFellowBookSyncByKey`) rather than personal `lastUserSyncAt` so Wave-1 personal syncs (`skipFellowAnnotations: true`) never silently skip Wave-2 fellow refreshes, and coalesce full-feed and per-book fetches via `coalesceInFlight`.
+ * @invariant Never overwrite verified companion handles with placeholder usernames (`isPlaceholderUsername`) in `setOrUpdateFellowMapEntry`, propagate `fellowIsPublic` cleanly from `get_fellow_profiles` / hydrated circle & symposium rows, verify active cloud sessions (`verifyActiveCloudSession`) ahead of remote reads so expired cookies never wipe cached marginalia, preserve `bookMetaMap` titles/authors across both `executeFetchAllFellowAnnotations` and `executeFetchFellowAnnotationsForBook`, select explicit slim `user_annotations` columns (no `select('*')`), scope queries to active/completed symposium `(book_id, user_id)` pairs via `.in()` when `options.scope` is supplied (short-circuiting to `[]` with zero queries when empty) with bounded `.range()` pagination (`PAGE_SIZE = 1000`, cap `FELLOW_MARGINALIA_MAX_ROWS = 5000`, duck-typed secondary `.order('id', { ascending: true })` tie-breaker, and transient `isFellowMarginaliaTruncated` flagging), gate fellow cooldowns strictly on independent per-user and per-book fellow maps (`lastAllFellowSyncByUser`, `lastFellowBookSyncByKey`) rather than personal `lastUserSyncAt` so Wave-1 personal syncs (`skipFellowAnnotations: true`) never silently skip Wave-2 fellow refreshes, and coalesce full-feed and per-book fetches via `coalesceInFlight`.
  * @rationale Separating fellow marginalia feed/resolution logic from personal highlight mutations keeps `useAnnotationStore` and `annotation-cloud-sync` modular with zero static circularity between `@/lib/annotation-cloud-sync` and `@/lib/fellow-marginalia-sync`.
  * @adr ADR-019, ADR-055, ADR-068, ADR-080
  */
@@ -25,6 +25,7 @@ import type {
 export interface FellowMarginaliaSlice {
   annotations: Annotation[];
   fellowAnnotations: FellowAnnotation[];
+  isFellowMarginaliaTruncated?: boolean;
 }
 
 export type FellowMarginaliaGetState = () => FellowMarginaliaSlice;
@@ -443,7 +444,18 @@ export interface FellowMarginaliaFetchOptions {
 }
 
 const FELLOW_MARGINALIA_PAGE_SIZE = 1000;
-const FELLOW_MARGINALIA_MAX_ROWS = 5000;
+export const FELLOW_MARGINALIA_MAX_ROWS = 5000;
+
+function applySecondaryIdOrder(query: unknown): unknown {
+  const orderFn = (query as { order?: unknown })?.order;
+  return typeof orderFn === 'function'
+    ? (
+        query as {
+          order: (col: string, opts: { ascending: boolean }) => unknown;
+        }
+      ).order('id', { ascending: true })
+    : query;
+}
 
 /**
  * Extracts deduplicated active/completed symposium `bookIds` and partner `userIds`
@@ -501,8 +513,8 @@ export function executeFetchAllFellowAnnotations(
     (Array.isArray(scopeBookIds) && scopeBookIds.length === 0) ||
     (Array.isArray(scopePartnerIds) && scopePartnerIds.length === 0)
   ) {
-    if (get().fellowAnnotations.length > 0) {
-      set({ fellowAnnotations: [] });
+    if (get().fellowAnnotations.length > 0 || get().isFellowMarginaliaTruncated) {
+      set({ fellowAnnotations: [], isFellowMarginaliaTruncated: false });
     }
     lastAllFellowSyncByUser.set(currentUserId, Date.now());
     return Promise.resolve([]);
@@ -544,7 +556,7 @@ export function executeFetchAllFellowAnnotations(
           ) {
             query = query.in('user_id', scopePartnerIds);
           }
-          return query.order('created_at', { ascending: false });
+          return applySecondaryIdOrder(query.order('created_at', { ascending: false }));
         });
 
         if (error) throw error;
@@ -566,7 +578,10 @@ export function executeFetchAllFellowAnnotations(
         );
 
         lastAllFellowSyncByUser.set(currentUserId, Date.now());
-        set({ fellowAnnotations: mapped });
+        set({
+          fellowAnnotations: mapped,
+          isFellowMarginaliaTruncated: rows.length >= FELLOW_MARGINALIA_MAX_ROWS,
+        });
         return mapped;
       } catch {
         return get().fellowAnnotations;
@@ -625,7 +640,7 @@ export async function executeFetchFellowAnnotationsForBook(
           ) {
             query = query.in('user_id', scopePartnerIds);
           }
-          return query.order('created_at', { ascending: false });
+          return applySecondaryIdOrder(query.order('created_at', { ascending: false }));
         });
 
         if (error) throw error;

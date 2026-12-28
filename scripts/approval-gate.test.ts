@@ -6,7 +6,11 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
-const { validatePreCommitHookContent, verifyApprovalGate } = require('./approval-gate.js');
+const {
+  validatePreCommitHookContent,
+  validatePrePushHookContent,
+  verifyApprovalGate,
+} = require('./approval-gate.js');
 
 const tmpDirs: string[] = [];
 
@@ -46,6 +50,11 @@ function writeValidFixture(root: string): void {
   writeFixtureFile(
     root,
     '.husky/pre-commit',
+    'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\n'
+  );
+  writeFixtureFile(
+    root,
+    '.husky/pre-push',
     'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js\n'
   );
 }
@@ -69,6 +78,18 @@ describe('scripts/approval-gate', () => {
       expect(
         validatePreCommitHookContent(
           '#!/usr/bin/env sh\n# Pre-commit checks\nset -e\nnpm run gate:approve\nnpm run verify\n'
+        )
+      ).toEqual([]);
+
+      expect(
+        validatePreCommitHookContent(
+          'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\n'
+        )
+      ).toEqual([]);
+
+      expect(
+        validatePreCommitHookContent(
+          'set -e\nnpm run gate:approve\nnpm run security:audit\n'
         )
       ).toEqual([]);
 
@@ -147,6 +168,38 @@ describe('scripts/approval-gate', () => {
       expect(
         validatePreCommitHookContent('node scripts/verify-build.js').some((v: string) =>
           v.includes('both scripts/approval-gate.js and scripts/verify-build.js')
+        )
+      ).toBe(true);
+    });
+  });
+
+  describe('validatePrePushHookContent', () => {
+    it('accepts full verify-build hooks and rejects --security-only, --fast, and bypass operators', () => {
+      expect(
+        validatePrePushHookContent('set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js\n')
+      ).toEqual([]);
+      expect(
+        validatePrePushHookContent('node scripts/approval-gate.js && npm run verify:build\n')
+      ).toEqual([]);
+
+      expect(
+        validatePrePushHookContent(
+          'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\n'
+        ).some((v: string) => v.includes('--security-only'))
+      ).toBe(true);
+      expect(
+        validatePrePushHookContent(
+          'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --fast\n'
+        ).some((v: string) => v.includes('--fast'))
+      ).toBe(true);
+      expect(
+        validatePrePushHookContent('node scripts/approval-gate.js || true\n').some((v: string) =>
+          v.includes('||')
+        )
+      ).toBe(true);
+      expect(
+        validatePrePushHookContent('node scripts/approval-gate.js\nnode scripts/verify-build.js\n').some(
+          (v: string) => v.includes('set -e')
         )
       ).toBe(true);
     });
@@ -234,6 +287,22 @@ describe('scripts/approval-gate', () => {
       writeValidFixture(noHookDir);
       fs.rmSync(path.join(noHookDir, '.husky', 'pre-commit'));
       expectExit1(() => verifyApprovalGate(noHookDir), 'Missing mandatory .husky/pre-commit');
+
+      // Missing .husky/pre-push
+      const noPushHookDir = makeFixture();
+      writeValidFixture(noPushHookDir);
+      fs.rmSync(path.join(noPushHookDir, '.husky', 'pre-push'));
+      expectExit1(() => verifyApprovalGate(noPushHookDir), 'Missing mandatory .husky/pre-push');
+
+      // Weakened .husky/pre-push (--security-only forbidden)
+      const weakPushHookDir = makeFixture();
+      writeValidFixture(weakPushHookDir);
+      writeFixtureFile(
+        weakPushHookDir,
+        '.husky/pre-push',
+        'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\n'
+      );
+      expectExit1(() => verifyApprovalGate(weakPushHookDir), '--security-only');
 
       // Weakened .husky/pre-commit
       const weakHookDir = makeFixture();

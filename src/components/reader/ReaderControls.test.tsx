@@ -237,4 +237,17 @@ describe('ReaderControls', () => {
     const controlsRegion = screen.getByRole('region', { name: 'Reading Controls' });
     expect(controlsRegion).not.toHaveClass('overflow-y-auto');
   });
+
+  it('shows Fade on illustrated editions hint when isRichMode and pageTransition is 3d in paginated mode', () => {
+    render(
+      <ReaderControls
+        {...defaultProps}
+        readingMode="paginated"
+        isRichMode={true}
+        pageTransition="3d"
+        onPageTransitionChange={vi.fn()}
+      />
+    );
+    expect(screen.getByText('Fade on illustrated editions')).toBeInTheDocument();
+  });
 });

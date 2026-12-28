@@ -105,7 +105,7 @@ function resolveCountBadgeColor(
   isActive: boolean
 ): string {
   if (variant === 'amber') {
-    return 'bg-amber-600 text-white shrink-0';
+    return 'bg-amber-700 text-white shrink-0';
   }
   if (variant === 'highlight') {
     return 'bg-primary text-primary-foreground';

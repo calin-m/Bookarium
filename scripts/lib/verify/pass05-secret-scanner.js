@@ -92,6 +92,8 @@ const RUNTIME_PLATFORM_ENV_VARS = new Set([
   'VERCEL_PROJECT_PRODUCTION_URL',
   'NEXT_PUBLIC_VERCEL_URL',
   'NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL',
+  'GITHUB_ACTIONS',
+  'GITHUB_REF',
   'GITHUB_REPOSITORY',
   'GITHUB_STEP_SUMMARY',
   'GITHUB_OUTPUT',
@@ -118,6 +120,7 @@ const SERVER_ONLY_TARGETS = new Set([
   'src/app/api/books/content/asset-renders.ts',
   'src/app/api/books/content/cover-asset.ts',
   'src/proxy.ts',
+  'src/instrumentation.ts',
 ]);
 
 const FORBIDDEN_EXTERNAL_SERVER_PACKAGES = new Set([

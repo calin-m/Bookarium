@@ -1,4 +1,9 @@
 import { notFound } from 'next/navigation';
+
+/**
+ * @module src/app/(app)/read/[id]/page
+ * @scope Async Server Component validating bounded positive numeric book IDs via `parseStrictReaderBookId`, returning true HTTP `404` (`notFound()`) on invalid IDs or confirmed-missing Supabase records via layered `React.cache` `resolveReaderRequestBook`, resolving normalized `subjects`, `openingHook`, `primaryGenreHub` (`resolvePrimaryGenreHubForBook`), verified `primaryAuthorHub` & `collectionLinks`, `ssrTranslations` (filtered synchronously per `requestCountry` from sibling `bookarium-translation-index-v2` + `bookarium-reader-translation-books-v1` lookups alongside `bookarium-reader-book-v4`), and non-transition indexable `relatedBooks` (`fetchRelatedBooksForReader`), and hydrating interactive reading + collapsible SSR "About This Edition" links via `<BookReaderClient />`.
+ */
 import { BookReaderClient } from '@/components/reader/BookReaderClient';
 import { isBookPublicDomainInJurisdiction } from '@/lib/copyright-engine';
 import { resolvePrimaryGenreHubForBook, resolveVerifiedAuthorHub } from '@/lib/seo-hubs';

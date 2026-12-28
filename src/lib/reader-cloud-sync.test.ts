@@ -352,5 +352,77 @@ describe('reader-cloud-sync', () => {
     expect(synced).toBe(false);
     expect(state.dirtyPositionBookIds).toEqual([99]);
   });
+
+  it('Batch B (F-08.2): chains book_id ASC tie-breaker and skips local-only pruning when capped at 5000 rows', async () => {
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const authModule = await import('@/stores/useAuthStore');
+    const sessionSpy = vi.spyOn(authModule, 'hasVerifiedCloudSyncSession').mockResolvedValue(true);
+
+    const rows = Array.from({ length: 5000 }, (_, i) => ({
+      user_id: 'u-cap',
+      book_id: i + 1,
+      current_chapter_index: 1,
+      progress_percent: 25,
+      scroll_offset: 2,
+      last_read_at: '2026-10-05T00:00:00.000Z',
+    }));
+    const secondaryOrderSpy = vi.fn().mockReturnValue({
+      range: (from: number, to: number) =>
+        Promise.resolve({ data: rows.slice(from, to + 1), error: null }),
+    });
+    const firstOrderSpy = vi.fn().mockReturnValue({ order: secondaryOrderSpy });
+    const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        select: () => ({ eq: () => ({ order: firstOrderSpy }) }),
+      }),
+    } as never);
+
+    try {
+      const { executeReaderCloudSync, invalidateReaderSyncCooldown } = await import(
+        './reader-cloud-sync'
+      );
+      invalidateReaderSyncCooldown();
+      let state: {
+        readingPositions: Record<number, { chapterIndex: number; chapterPage: number; globalPage: number; lastReadAt: string }>;
+        readingProgress: Record<number, number>;
+        deletedPositionBookIds: number[];
+        dirtyPositionBookIds: number[];
+        lastReaderSyncAt: string | null;
+        syncReadingPositionToCloud: (bookId: number, position: never, userId: string) => Promise<boolean>;
+      } = {
+        readingPositions: {
+          99999: {
+            chapterIndex: 3,
+            chapterPage: 5,
+            globalPage: 40,
+            lastReadAt: '2026-09-01T00:00:00.000Z', // Older than lastReaderSyncAt
+          },
+        },
+        readingProgress: { 99999: 40 },
+        deletedPositionBookIds: [],
+        dirtyPositionBookIds: [],
+        lastReaderSyncAt: '2026-10-01T00:00:00.000Z',
+        syncReadingPositionToCloud: vi.fn().mockResolvedValue(true),
+      };
+
+      await executeReaderCloudSync(
+        'u-cap',
+        () => state as never,
+        (updater) => {
+          const patch = typeof updater === 'function' ? updater(state as never) : updater;
+          state = { ...state, ...patch };
+        }
+      );
+
+      expect(firstOrderSpy).toHaveBeenCalledWith('last_read_at', { ascending: false });
+      expect(secondaryOrderSpy).toHaveBeenCalledWith('book_id', { ascending: true });
+      // Book 99999 outside the 5,000-row cap window MUST be preserved!
+      expect(state.readingPositions[99999]).toBeDefined();
+      expect(state.readingProgress[99999]).toBe(40);
+    } finally {
+      clientSpy.mockRestore();
+      sessionSpy.mockRestore();
+    }
+  });
 });
 

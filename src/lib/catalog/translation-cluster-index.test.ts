@@ -17,21 +17,38 @@ vi.mock('@/lib/supabase/client', () => ({
 
 function makeIndexedClient(
   rows: Array<{ work_id: string; book_id: number; language: string; is_original: boolean }>,
-  options?: { error?: { message: string; name?: string; code?: string }; omitRange?: boolean }
+  options?: {
+    error?: { message: string; name?: string; code?: string };
+    omitRange?: boolean;
+    estimatedCount?: number | null;
+  }
 ): { client: SupabaseClient<Database>; calls: string[] } {
   const calls: string[] = [];
 
   const client = {
     from: () => ({
-      select: (cols: string) => {
+      select: (cols: string, selectOpts?: { count?: string; head?: boolean }) => {
+        if (selectOpts?.head && selectOpts?.count === 'estimated') {
+          calls.push('head:estimated');
+          return Promise.resolve({
+            count: options?.estimatedCount ?? null,
+            error: null,
+          });
+        }
         if (cols.includes('work_id, book_id') && !options?.omitRange) {
-          return {
-            range: async (from: number, to: number) => {
-              calls.push(`range:${from}-${to}`);
-              if (options?.error) return { data: null, error: options.error };
-              return { data: rows.slice(from, to + 1), error: null };
-            },
+          const runRange = async (from: number, to: number) => {
+            calls.push(`range:${from}-${to}`);
+            if (options?.error) return { data: null, error: options.error };
+            return { data: rows.slice(from, to + 1), error: null };
           };
+          const builder = {
+            order: (orderCol: string) => {
+              calls.push(`order:${orderCol}`);
+              return builder;
+            },
+            range: runRange,
+          };
+          return builder;
         }
         return {
           eq: async (_col: string, value: number) => {
@@ -66,7 +83,7 @@ describe('translation-cluster-index', () => {
   });
 
   it('exports expected cache & timeout constants', () => {
-    expect(MAX_IN_MEMORY_TRANSLATION_ROWS).toBe(10_000);
+    expect(MAX_IN_MEMORY_TRANSLATION_ROWS).toBe(50_000);
     expect(TRANSLATIONS_QUERY_TIMEOUT_MS).toBe(4000);
   });
 
@@ -86,7 +103,7 @@ describe('translation-cluster-index', () => {
       { book_id: 2, language: 'fr', is_original: false },
     ]);
     expect(second).toHaveLength(2);
-    expect(calls).toEqual(['range:0-999']);
+    expect(calls).toEqual(['head:estimated', 'order:work_id', 'order:book_id', 'range:0-999']);
   });
 
   it('falls back to 2-step indexed queries when row count exceeds maxRows', async () => {
@@ -106,7 +123,26 @@ describe('translation-cluster-index', () => {
       { book_id: 10, language: 'en', is_original: true },
       { book_id: 20, language: 'de', is_original: false },
     ]);
-    expect(calls).toEqual(['range:0-2', 'eq:10', 'in:Q1']);
+    expect(calls).toEqual(['head:estimated', 'order:work_id', 'order:book_id', 'range:0-2', 'eq:10', 'in:Q1']);
+  });
+
+  it('short-circuits immediately via estimated head count when count exceeds maxRows', async () => {
+    const { client, calls } = makeIndexedClient(
+      [
+        { work_id: 'Q1', book_id: 10, language: 'en', is_original: true },
+        { work_id: 'Q1', book_id: 20, language: 'fr', is_original: false },
+      ],
+      { estimatedCount: 50_001 }
+    );
+
+    const editions = await resolveBookTranslationClusterEditions(client, 10, {
+      useGlobalCache: true,
+    });
+    expect(editions).toEqual([
+      { book_id: 10, language: 'en', is_original: true },
+      { book_id: 20, language: 'fr', is_original: false },
+    ]);
+    expect(calls).toEqual(['head:estimated', 'eq:10', 'in:Q1']);
   });
 
   it('falls back to indexed lookup when client mock lacks .range()', async () => {

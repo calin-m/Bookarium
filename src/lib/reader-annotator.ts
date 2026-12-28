@@ -1,7 +1,7 @@
 /**
  * @module
  * @scope Canonical text span matching (`findAllCanonicalTextSpans`), canonical speech-sentence matching & slice splitting (`resolveHighlightedSentenceSpan`, `splitSliceWithSpeechRange`), reflow page lookup (`resolveReflowedChapterPage`), Spoiler Shield visibility predicates (`resolveSpoilerShieldBoundary`, `isFellowAnnotationVisibleUnderShield`), dual-band self+fellow overlap interval slicing, and highlight reconciliation utilities (re-exporting pure word/sentence/paragraph boundary helpers from `src/lib/reader-selection-bounds.ts`).
- * @invariant Execute an `O(N)` exact `indexOf` fast path first before falling back to `buildCanonicalIndexMap` (`--` <-> `—`, `_italic_`, whitespace, curly <-> straight quote equivalence) so saved annotations, bookmarks, and spoken sentence spans remain resilient across typography updates.
+ * @invariant Execute an `O(N)` exact `indexOf` fast path first before falling back to `buildCanonicalIndexMap` (`--` <-> `—`, `_italic_`, whitespace, curly <-> straight quote equivalence, backed by `Int32Array` index buffers and a bounded `6`-entry FIFO cache for inputs `<= 2,000,000` chars) so saved annotations, bookmarks, and spoken sentence spans remain resilient across typography updates.
  * @invariant Slice overlapping personal and fellow marginalia into non-overlapping `AnnotationSpan` segments while filtering PII (`isFellowAnnotation`) cleanly, honoring `priorityAnnotationId` precedence during live crop previews, and delegating word-aligned selection clamping within `[MIN_ADJUSTED_SELECTION_LENGTH, MAX_ADJUSTED_SELECTION_LENGTH]` to `src/lib/reader-selection-bounds.ts`.
  * @rationale Character-index-mapped canonical search prevents annotation orphaning across reflow changes while delegating pure boundary snapping to a zero-import leaf module keeps interactive highlight resizing and Read Aloud spans deterministic, acyclic, and zero-DOM.
  * @adr ADR-018, ADR-019, ADR-055, ADR-080
@@ -63,9 +63,13 @@ export interface SharedQuoteSegments {
 
 interface CanonicalIndexMap {
   canonical: string;
-  normToRawStart: number[];
-  normToRawEnd: number[];
+  normToRawStart: Int32Array;
+  normToRawEnd: Int32Array;
 }
+
+const MAX_CANONICAL_MAP_CACHE_ENTRIES = 6;
+const MAX_CACHED_CANONICAL_INPUT_CHARS = 2_000_000;
+const canonicalIndexMapCache = new Map<string, CanonicalIndexMap>();
 
 function isAlphanumericChar(ch: string | undefined): boolean {
   return Boolean(ch && /[A-Za-z0-9]/.test(ch));
@@ -79,12 +83,21 @@ function isAlphanumericChar(ch: string | undefined): boolean {
  * 4. Normalizes curly quotes (`“`/`”` -> `"`, `‘`/`’` -> `'`).
  */
 function buildCanonicalIndexMap(input: string): CanonicalIndexMap {
+  const shouldCache = input.length > 0 && input.length <= MAX_CACHED_CANONICAL_INPUT_CHARS;
+  if (shouldCache) {
+    const cached = canonicalIndexMapCache.get(input);
+    if (cached) {
+      return cached;
+    }
+  }
+
   const chars: string[] = [];
-  const normToRawStart: number[] = [];
-  const normToRawEnd: number[] = [];
+  const len = input.length;
+  const startBuf = new Int32Array(len);
+  const endBuf = new Int32Array(len);
+  let outIdx = 0;
 
   let i = 0;
-  const len = input.length;
 
   while (i < len) {
     const ch = input[i];
@@ -96,8 +109,9 @@ function buildCanonicalIndexMap(input: string): CanonicalIndexMap {
         j++;
       }
       chars.push(' ');
-      normToRawStart.push(i);
-      normToRawEnd.push(j);
+      startBuf[outIdx] = i;
+      endBuf[outIdx] = j;
+      outIdx += 1;
       i = j;
       continue;
     }
@@ -105,8 +119,9 @@ function buildCanonicalIndexMap(input: string): CanonicalIndexMap {
     // 2. Dash equivalence: '--' (when not part of '---') and '—' / '–' -> '-'
     if (ch === '—' || ch === '–') {
       chars.push('-');
-      normToRawStart.push(i);
-      normToRawEnd.push(i + 1);
+      startBuf[outIdx] = i;
+      endBuf[outIdx] = i + 1;
+      outIdx += 1;
       i += 1;
       continue;
     }
@@ -117,8 +132,9 @@ function buildCanonicalIndexMap(input: string): CanonicalIndexMap {
       input[i + 2] !== '-'
     ) {
       chars.push('-');
-      normToRawStart.push(i);
-      normToRawEnd.push(i + 2);
+      startBuf[outIdx] = i;
+      endBuf[outIdx] = i + 2;
+      outIdx += 1;
       i += 2;
       continue;
     }
@@ -138,30 +154,45 @@ function buildCanonicalIndexMap(input: string): CanonicalIndexMap {
     // 4. Curly vs. straight quote normalization
     if (ch === '“' || ch === '”') {
       chars.push('"');
-      normToRawStart.push(i);
-      normToRawEnd.push(i + 1);
+      startBuf[outIdx] = i;
+      endBuf[outIdx] = i + 1;
+      outIdx += 1;
       i += 1;
       continue;
     }
     if (ch === '‘' || ch === '’') {
       chars.push("'");
-      normToRawStart.push(i);
-      normToRawEnd.push(i + 1);
+      startBuf[outIdx] = i;
+      endBuf[outIdx] = i + 1;
+      outIdx += 1;
       i += 1;
       continue;
     }
 
     chars.push(ch);
-    normToRawStart.push(i);
-    normToRawEnd.push(i + 1);
+    startBuf[outIdx] = i;
+    endBuf[outIdx] = i + 1;
+    outIdx += 1;
     i += 1;
   }
 
-  return {
+  const result: CanonicalIndexMap = {
     canonical: chars.join(''),
-    normToRawStart,
-    normToRawEnd,
+    normToRawStart: outIdx === len ? startBuf : startBuf.slice(0, outIdx),
+    normToRawEnd: outIdx === len ? endBuf : endBuf.slice(0, outIdx),
   };
+
+  if (shouldCache) {
+    if (canonicalIndexMapCache.size >= MAX_CANONICAL_MAP_CACHE_ENTRIES) {
+      const oldestKey = canonicalIndexMapCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        canonicalIndexMapCache.delete(oldestKey);
+      }
+    }
+    canonicalIndexMapCache.set(input, result);
+  }
+
+  return result;
 }
 
 /**

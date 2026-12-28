@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/reader/useHighlightAdjustSession
+ * @scope Live interactive highlight boundary cropping session hook (draft word/row/sentence/paragraph stepping, DOM endpoint rect synchronization, and `attachWindowDragListeners` handle dragging) extracted from `ReaderSurface.tsx`.
+ */
+
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { Annotation } from '@/stores/useAnnotationStore';
 import type { ReaderFontFamily, ReaderColumnWidth } from '@/stores/useReaderStore';

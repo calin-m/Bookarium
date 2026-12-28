@@ -68,5 +68,38 @@ describe('useCursorTooltip', () => {
     expect(result.current.mousePos).toBeNull();
     expect(result.current.hoveredAction).toBe('default');
   });
+
+  it('suppresses mousePos React state churn while hidden and updates DOM imperatively when imperativePositioning is enabled', () => {
+    const { result } = renderHook(() =>
+      useCursorTooltip({ delayMs: 300, imperativePositioning: true })
+    );
+    const fakeEl = document.createElement('div');
+    result.current.tooltipRef.current = fakeEl;
+
+    act(() => {
+      result.current.handleMouseEnter();
+      result.current.handleMouseMove({ clientX: 50, clientY: 60 } as MouseEvent);
+      result.current.handleMouseMove({ clientX: 120, clientY: 140 } as MouseEvent);
+    });
+
+    // No state updates during the hidden 300ms delay
+    expect(result.current.showTooltip).toBe(false);
+    expect(result.current.mousePos).toBeNull();
+
+    // Syncs latest coordinates once when tooltip becomes visible
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(result.current.showTooltip).toBe(true);
+    expect(result.current.mousePos).toEqual({ x: 120, y: 140 });
+
+    // Subsequent mouse moves mutate DOM styles directly without re-updating mousePos state
+    act(() => {
+      result.current.handleMouseMove({ clientX: 220, clientY: 240 } as MouseEvent);
+    });
+    expect(fakeEl.style.left).toBe('220px');
+    expect(fakeEl.style.top).toBe('240px');
+    expect(result.current.mousePos).toEqual({ x: 120, y: 140 });
+  });
 });
 

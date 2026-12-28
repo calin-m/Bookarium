@@ -7,6 +7,8 @@ import {
   getVoiceQualityScore,
   sortVoicesByQuality,
   resolveBestVoice,
+  selectBestLocalFallbackVoice,
+  MAX_SPEECH_UTTERANCE_CHARS,
   segmentTextIntoSentenceSpans,
   resolveSpeechStartSentenceIndex,
 } from './speech-utils';
@@ -243,6 +245,47 @@ describe('speech-utils', () => {
           viewportStartOffset: 0,
         })
       ).toBe(0);
+    });
+
+    it('sub-splits oversized Victorian sentences beyond MAX_SPEECH_UTTERANCE_CHARS while preserving exact raw bounds and ranks local voices offline', () => {
+      const clauseA =
+        'It was in the autumn of the year when the ancient bells across the valley rang slowly through the heavy mist';
+      const clauseB =
+        'yet every traveler paused beside the stone bridge to listen until the distant echo faded along the quiet river bank';
+      const clauseC =
+        'and only when the lantern flickered behind the inn window did anyone dare resume the long road home';
+      const longSentence = `${clauseA}; ${clauseB}, ${clauseC}.`;
+      expect(longSentence.length).toBeGreaterThan(MAX_SPEECH_UTTERANCE_CHARS);
+
+      const spans = segmentTextIntoSentenceSpans(longSentence);
+      expect(spans.length).toBeGreaterThanOrEqual(2);
+      for (const span of spans) {
+        expect(span.text.length).toBeLessThanOrEqual(MAX_SPEECH_UTTERANCE_CHARS);
+        expect(longSentence.slice(span.start, span.end).replace(/\s+/g, ' ').trim()).toBe(span.text);
+      }
+
+      const cloudVoice = {
+        name: 'Microsoft Jenny Natural (Online)',
+        lang: 'en-US',
+        localService: false,
+        voiceURI: 'cloud-jenny',
+      } as SpeechSynthesisVoice;
+      const localVoice = {
+        name: 'Microsoft David Desktop',
+        lang: 'en-US',
+        localService: true,
+        voiceURI: 'local-david',
+      } as SpeechSynthesisVoice;
+
+      expect(getVoiceQualityScore(localVoice, 'en', { isOffline: true })).toBeGreaterThan(
+        getVoiceQualityScore(cloudVoice, 'en', { isOffline: true })
+      );
+      expect(resolveBestVoice([cloudVoice, localVoice], 'cloud-jenny', 'en', { isOffline: true })?.voiceURI).toBe(
+        'local-david'
+      );
+      expect(selectBestLocalFallbackVoice([cloudVoice, localVoice], 'en', 'cloud-jenny')?.voiceURI).toBe(
+        'local-david'
+      );
     });
   });
 });

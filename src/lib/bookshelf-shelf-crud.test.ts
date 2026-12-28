@@ -343,4 +343,76 @@ describe('bookshelf-shelf-crud', () => {
       payload: { user_id: 'u1', book_id: 1342, bookshelf_id: 'shelf-2' },
     });
   });
+
+  it('Batch B (F-08.1): paginates >1000 rows in executeDeleteCloudBookshelf and chunks overlapping deletes & guest migrations by 500', async () => {
+    state.cloudBookshelves.push({
+      id: 'shelf-large',
+      user_id: 'u1',
+      name: 'Large Shelf',
+      is_default: false,
+      is_public: true,
+      created_at: '2026-01-02T00:00:00Z',
+      updated_at: '2026-01-02T00:00:00Z',
+    });
+    const allIds = Array.from({ length: 1050 }, (_, i) => i + 1);
+    const overlapInSpy = vi.fn().mockResolvedValue({ error: null });
+    const upsertSpy = vi.fn().mockResolvedValue({ error: null });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelves') {
+        return {
+          delete: () => ({ eq: () => ({ eq: vi.fn().mockResolvedValue({ error: null }) }) }),
+        };
+      }
+      return {
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              order: () => ({
+                range: (from: number, to: number) =>
+                  Promise.resolve({
+                    data: allIds.slice(from, to + 1).map((book_id) => ({ book_id })),
+                    error: null,
+                  }),
+              }),
+            }),
+          }),
+        }),
+        delete: () => ({
+          eq: () => ({
+            eq: () => ({ in: overlapInSpy }),
+          }),
+        }),
+        update: () => ({
+          eq: () => ({ eq: vi.fn().mockResolvedValue({ error: null }) }),
+        }),
+        upsert: upsertSpy,
+      };
+    });
+
+    expect(await executeDeleteCloudBookshelf('shelf-large', 'u1', get, set)).toBe(true);
+    expect(overlapInSpy).toHaveBeenCalledTimes(3); // 500 + 500 + 50
+    expect(overlapInSpy.mock.calls[0][1]).toHaveLength(500);
+    expect(overlapInSpy.mock.calls[1][1]).toHaveLength(500);
+    expect(overlapInSpy.mock.calls[2][1]).toHaveLength(50);
+
+    state.favoriteBooks = [];
+    state.savedBooks = Array.from({ length: 550 }, (_, i) => ({
+      id: i + 1,
+      title: `Book ${i + 1}`,
+      authors: [{ name: 'Author' }],
+      translators: [],
+      media_type: 'Text',
+      formats: {},
+      download_count: 10,
+      languages: ['en'],
+      subjects: [],
+      bookshelves: [],
+      copyright: false,
+    }));
+    await executeMigrateLocalBooksToCloud('u1', get, set);
+    expect(upsertSpy).toHaveBeenCalledTimes(2);
+    expect(upsertSpy.mock.calls[0][0]).toHaveLength(500);
+    expect(upsertSpy.mock.calls[1][0]).toHaveLength(50);
+  });
 });

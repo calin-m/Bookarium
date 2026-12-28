@@ -2,7 +2,7 @@
  * @module
  * @scope OAuth PKCE code exchange (`GET /auth/callback`) and Login-CSRF-protected email OTP verification callback route (`GET` -> `/auth/verify` interstitial + `POST /auth/callback`).
  * @invariant Enforce `authCallbackRateLimiter` (`429 no-store`) and bounded auth token lengths (`MAX_AUTH_TOKEN_LENGTH = 512`) ahead of Supabase Auth exchanges; validate origins via `resolveCanonicalAuthOrigin`, constrain `?next=` targets via `sanitizeRedirectPath`, strip recovery query routes on non-recovery flows (`stripRecoveryFromRedirectPath`), and allowlist strictly known `VALID_OTP_TYPES`.
- * @invariant Redirect bare `GET` `token_hash` links (`307 no-store`) to `ROUTES.AUTH_VERIFY` without mutating auth state so email scanners and cross-site `<img src>`/`<a>` probes cannot consume single-use OTPs; require same-origin `Origin`/`Sec-Fetch-Site` validation on `POST /auth/callback` ahead of `verifyOtp`; wrap every redirect with `applyAuthRedirectHeaders` (`Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy: same-origin`), propagate protocol-aware `secure: secureCookie` to `createClient()`, catch transient `createClient()`/`exchangeCodeForSession`/`verifyOtp` exceptions cleanly into `/?auth_error=verification_failed` redirects, map cross-device PKCE verifier failures cleanly, and stamp `AUTH_HINT` + conditional `CLIENT_IP_SYNC` cookies (omitting `CLIENT_IP_SYNC` on recovery and `/auth/confirm-deletion` flows).
+ * @invariant Redirect bare `GET` `token_hash` links (`307 no-store`) to `ROUTES.AUTH_VERIFY` without mutating auth state so email scanners and cross-site `<img src>`/`<a>` probes cannot consume single-use OTPs; require same-origin `Origin`/`Sec-Fetch-Site` validation on `POST /auth/callback` ahead of `verifyOtp` (treating privacy-forced `Origin: null` as absent only when `Sec-Fetch-Site === 'same-origin'` and matching forwarded reverse-proxy `x-forwarded-host`/`host` + `x-forwarded-proto` origins alongside `targetOrigin` and `requestOrigin`); wrap every redirect with `applyAuthRedirectHeaders` (`Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy: same-origin`), propagate protocol-aware `secure: secureCookie` to `createClient()`, catch transient `createClient()`/`exchangeCodeForSession`/`verifyOtp` exceptions cleanly into `/?auth_error=verification_failed` redirects, map cross-device PKCE verifier failures cleanly, and stamp `AUTH_HINT` + conditional `CLIENT_IP_SYNC` cookies (omitting `CLIENT_IP_SYNC` on recovery and `/auth/confirm-deletion` flows).
  * @rationale Prevents Login CSRF, email-scanner single-use token burning, open redirects, brute-force/DoS amplification against Supabase Auth, accidental recovery-mode entry via normal logins, and confusing error screens on secondary mobile mail clients.
  * @adr ADR-005, ADR-022, ADR-072, ADR-080
  */
@@ -116,15 +116,6 @@ function createAuthenticatedRedirectResponse(options: {
 }
 
 export async function GET(request: Request) {
-  const clientIp = getRateLimitClientKey(request);
-  const rateLimit = authCallbackRateLimiter.check(clientIp);
-  if (!rateLimit.success) {
-    return createRateLimitErrorResponse(
-      rateLimit,
-      'Too many authentication attempts. Please wait a moment and try again.'
-    );
-  }
-
   const { searchParams, origin } = new URL(request.url);
   const targetOrigin = resolveCanonicalAuthOrigin(origin);
   const secureCookie = isHttpsRequest(request);
@@ -139,6 +130,8 @@ export async function GET(request: Request) {
   const upstreamErrorCode = (searchParams.get('error_code') || '').toLowerCase();
   const next = sanitizeRedirectPath(searchParams.get('next'));
 
+  // Exempt stateless error & email-OTP interstitial 307 redirects from rate limiting so
+  // corporate email security scanners (SafeLinks/Proofpoint/Mimecast) cannot exhaust user quotas.
   if (upstreamError) {
     const isOtpError =
       upstreamErrorCode.startsWith('otp_') ||
@@ -167,6 +160,15 @@ export async function GET(request: Request) {
     );
     return applyAuthRedirectHeaders(
       NextResponse.redirect(new URL(verifyDestination, targetOrigin), 307)
+    );
+  }
+
+  const clientIp = getRateLimitClientKey(request);
+  const rateLimit = authCallbackRateLimiter.check(clientIp);
+  if (!rateLimit.success) {
+    return createRateLimitErrorResponse(
+      rateLimit,
+      'Too many authentication attempts. Please wait a moment and try again.'
     );
   }
 
@@ -226,11 +228,26 @@ function isSameOriginPostRequest(request: Request, targetOrigin: string, request
     return false;
   }
 
-  const originHeader = (request.headers.get('origin') || '').trim();
-  if (originHeader) {
+  const rawOriginHeader = (request.headers.get('origin') || '').trim();
+  const normalizedOrigin =
+    rawOriginHeader && rawOriginHeader.toLowerCase() !== 'null' ? rawOriginHeader : '';
+  if (normalizedOrigin) {
     try {
-      const parsedOrigin = new URL(originHeader).origin;
-      return parsedOrigin === targetOrigin || parsedOrigin === requestOrigin;
+      const parsedOrigin = new URL(normalizedOrigin).origin;
+      if (parsedOrigin === targetOrigin || parsedOrigin === requestOrigin) {
+        return true;
+      }
+      const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+      const hostHeader = forwardedHost || request.headers.get('host')?.trim();
+      if (hostHeader) {
+        const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+        const expectedProto =
+          forwardedProto === 'http' || forwardedProto === 'https'
+            ? forwardedProto
+            : new URL(request.url).protocol.replace(/:$/, '');
+        return parsedOrigin === `${expectedProto}://${hostHeader}`;
+      }
+      return false;
     } catch {
       return false;
     }

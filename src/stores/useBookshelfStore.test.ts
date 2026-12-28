@@ -1544,7 +1544,7 @@ describe('useBookshelfStore', () => {
                       book_title: book.title,
                       book_authors: ['Jane Austen'],
                       cover_url: null,
-                      created_at: new Date().toISOString(),
+                      created_at: '2026-01-01T00:00:00.000Z',
                     },
                   ],
                   error: null,
@@ -1591,11 +1591,20 @@ describe('useBookshelfStore', () => {
       expect(useBookshelfStore.getState().favoriteBookIds).toContain(book.id);
       expect(useBookshelfStore.getState().deletedFavoriteBookIds[book.id]).toBeUndefined();
 
-      // 6. Test clearFavoriteBooks records tombstones, resets IDs, and records sync time
-      await useBookshelfStore.getState().clearFavoriteBooks('user-1');
+      // 6. Test clearFavoriteBooks records tombstones offline and prunes confirmed tombstones online
+      await useBookshelfStore.getState().clearFavoriteBooks();
       expect(useBookshelfStore.getState().favoriteBookIds).toHaveLength(0);
       expect(useBookshelfStore.getState().deletedFavoriteBookIds[book.id]).toBeDefined();
       expect(useBookshelfStore.getState().lastFavoritesSyncAt).toBeDefined();
+
+      useBookshelfStore.setState({ favoriteBooks: [book], favoriteBookIds: [book.id], deletedFavoriteBookIds: {} });
+      mockFrom.mockImplementation(() => ({
+        delete: () => ({
+          eq: vi.fn().mockResolvedValue({ error: null }),
+        }),
+      }));
+      await useBookshelfStore.getState().clearFavoriteBooks('user-1');
+      expect(useBookshelfStore.getState().deletedFavoriteBookIds[book.id]).toBeUndefined();
 
       // 7. Test clearBookshelf resets all
       useBookshelfStore.getState().clearBookshelf();
@@ -2470,6 +2479,39 @@ describe('useBookshelfStore', () => {
       );
 
       useAuthStore.setState({ user: null });
+    });
+
+    it('Batch B (F-06): partialize excludes isSyncing, strips quotes while keeping subjects/bookshelves, and caps tombstones at 500', () => {
+      const bloatedBook = {
+        ...mockBooks[0],
+        subjects: ['Fiction'],
+        bookshelves: ['Classics'],
+        quotes: [{ text: 'Long quote '.repeat(200), chapterIndex: 0, chapterPage: 1 }],
+      } as unknown as typeof mockBooks[0];
+
+      const oversizedTombstones: Record<number, string> = {};
+      for (let i = 1; i <= 520; i++) {
+        oversizedTombstones[i] = new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString();
+      }
+
+      useBookshelfStore.setState({
+        savedBooks: [bloatedBook],
+        isSyncing: true,
+        deletedBookIds: oversizedTombstones,
+        deletedFavoriteBookIds: oversizedTombstones,
+      });
+
+      const persistApi = useBookshelfStore.persist;
+      const persistedState = persistApi.getOptions().partialize!(useBookshelfStore.getState()) as Record<string, unknown>;
+      expect('isSyncing' in persistedState).toBe(false);
+      const saved = persistedState.savedBooks as Array<Record<string, unknown>>;
+      expect(saved[0].quotes).toBeUndefined();
+      expect(saved[0].subjects).toEqual(['Fiction']);
+      expect(saved[0].bookshelves).toEqual(['Classics']);
+      expect(Object.keys(persistedState.deletedBookIds as Record<string, string>)).toHaveLength(500);
+      expect((persistedState.deletedBookIds as Record<string, string>)[1]).toBeUndefined();
+      expect((persistedState.deletedBookIds as Record<string, string>)[520]).toBeDefined();
+      expect(Object.keys(persistedState.deletedFavoriteBookIds as Record<string, string>)).toHaveLength(500);
     });
   });
 });

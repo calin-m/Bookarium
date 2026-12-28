@@ -86,6 +86,12 @@ function validateNextConfigSecurityHeadersAst(nextConfigCode) {
     '/popular/:path*',
     '/languages',
     '/languages/:path*',
+    '/privacy',
+    '/privacy/:path*',
+    '/terms',
+    '/terms/:path*',
+    '/copyright',
+    '/copyright/:path*',
   ]);
   let publicIsrCspStaticJoined = '';
   let hasPublicIsrUngatedUnsafeEval = false;

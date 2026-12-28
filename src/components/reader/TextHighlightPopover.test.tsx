@@ -628,5 +628,14 @@ describe('TextHighlightPopover', () => {
     rerender(<TextHighlightPopover {...defaultProps} isOpen={false} position={null} />);
     expect(screen.queryByTestId('text-highlight-popover')).not.toBeInTheDocument();
   });
+
+  it('renders highlight-share-quote-btn when onShareQuote is provided and invokes callback', () => {
+    const onShareQuote = vi.fn();
+    render(<TextHighlightPopover {...defaultProps} onShareQuote={onShareQuote} />);
+    const shareBtn = screen.getByTestId('highlight-share-quote-btn');
+    expect(shareBtn).toHaveAttribute('aria-label', 'Share quote card');
+    fireEvent.click(shareBtn);
+    expect(onShareQuote).toHaveBeenCalledTimes(1);
+  });
 });
 

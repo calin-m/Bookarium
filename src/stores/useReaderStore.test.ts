@@ -2436,5 +2436,36 @@ describe('useReaderStore', () => {
     expect(renderCount).toBeGreaterThan(rendersAfterMount);
     expect(result.current.fontSize).toBe(22);
   });
+
+  it('Batch B (F-06): partialize excludes isOpen/isMobileTrayOpen, strips currentBook.quotes, and caps deletedPositionBookIds at 500', () => {
+    useReaderStore.setState({
+      isOpen: true,
+      isMobileTrayOpen: true,
+      currentBook: {
+        id: 1342,
+        title: 'Pride and Prejudice',
+        authors: [{ name: 'Jane Austen' }],
+        formats: {},
+        download_count: 100,
+        languages: ['en'],
+        subjects: ['Fiction'],
+        bookshelves: ['Classics'],
+        copyright: false,
+        quotes: [{ text: 'Long passage', chapterIndex: 0, chapterPage: 1 }],
+      } as unknown as NonNullable<ReturnType<typeof useReaderStore.getState>['currentBook']>,
+      deletedPositionBookIds: Array.from({ length: 525 }, (_, i) => i + 1),
+    });
+
+    const partial = useReaderStore.persist
+      .getOptions()
+      .partialize!(useReaderStore.getState()) as Record<string, unknown>;
+    expect('isOpen' in partial).toBe(false);
+    expect('isMobileTrayOpen' in partial).toBe(false);
+    expect((partial.currentBook as Record<string, unknown>).quotes).toBeUndefined();
+    const tombs = partial.deletedPositionBookIds as number[];
+    expect(tombs).toHaveLength(500);
+    expect(tombs[0]).toBe(26);
+    expect(tombs[499]).toBe(525);
+  });
 });
 

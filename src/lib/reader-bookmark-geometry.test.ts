@@ -238,6 +238,8 @@ describe('reader-bookmark-geometry', () => {
       const sourceText = `${row1Text}${row2Text}`;
       const segments = collectContentTextSegments(root);
       const offsetMap = buildSourceToDomOffsetMap(sourceText, segments);
+      expect(offsetMap.sourceToDom).toBeInstanceOf(Int32Array);
+      expect(offsetMap.domToSource).toBeInstanceOf(Int32Array);
       expect(offsetMap.sourceToDom[0]).toBe(0);
       expect(offsetMap.sourceToDom[sourceText.length - 1]).toBe(sourceText.length - 1);
 

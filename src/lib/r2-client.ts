@@ -2,7 +2,7 @@
  * @module src/lib/r2-client
  * @scope Server-only Cloudflare R2 S3-compatible AWS SigV4 fetch, HEAD existence check, bounded archive stream (`books/<id>.epub`, `books/<id>.html.zip`), and gzip decompression client for private book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`).
  * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `isAllowedR2EndpointUrl()` and `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside a per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` guard inside `fetchR2BookArchiveStream` via `clearHeaderTimeout()`/`detachExternalSignal()`, and bound streamed cover payloads (`MAX_R2_COVER_BYTES` with `0xFF 0xD8 0xFF` JPEG magic-byte verification), gzip decompression output (`MAX_R2_BOOK_BYTES` via `gunzipBounded` pre-header validation before chunked `64 KiB` `ReadableStream` output in `fetchR2BookTextStream`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
- * @invariant Return explicit `'unconfigured'` status when `R2_*` credentials are absent so local unconfigured environments fail closed predictably (`404`/`503`) without unhandled configuration errors or Project Gutenberg fallbacks.
+ * @invariant Return explicit `'unconfigured'` status when `R2_*` credentials are absent so local unconfigured environments fail closed predictably (`404`/`503`) without unhandled configuration errors or Project Gutenberg fallbacks, and emit sanitized structured JSON error diagnostics (`reason`, `upstreamStatus`) without logging signed URLs or credentials.
  * @rationale Using built-in `node:crypto` AWS Signature V4 signing and bounded `node:zlib` `gunzip` keeps R2 reads completely dependency-free, fast on serverless Node runtimes, and resilient against decompression bombs or open redirects.
  * @adr ADR-016, ADR-082, ADR-084, ADR-089
  */
@@ -33,23 +33,53 @@ export interface R2ClientConfig {
   secretAccessKey: string;
 }
 
+export type R2ErrorReason =
+  | 'timeout'
+  | 'http_status'
+  | 'oversized'
+  | 'invalid_payload'
+  | 'redirect_blocked'
+  | 'network';
+
+export interface R2ErrorResult {
+  status: 'error';
+  reason?: R2ErrorReason;
+  upstreamStatus?: number;
+}
+
+function logR2UpstreamError(
+  objectKey: string,
+  reason: R2ErrorReason,
+  upstreamStatus?: number
+): void {
+  console.error(
+    JSON.stringify({
+      level: 'error',
+      event: 'r2.upstream_error',
+      key: objectKey,
+      reason,
+      ...(typeof upstreamStatus === 'number' ? { upstreamStatus } : {}),
+    })
+  );
+}
+
 export type R2CoverFetchResult =
   | { status: 'ok'; bytes: ArrayBuffer; contentType: string }
   | { status: 'not_found' }
   | { status: 'unconfigured' }
-  | { status: 'error' };
+  | R2ErrorResult;
 
 export type R2BookTextFetchResult =
   | { status: 'ok'; text: string }
   | { status: 'not_found' }
   | { status: 'unconfigured' }
-  | { status: 'error' };
+  | R2ErrorResult;
 
 export type R2BookTextStreamFetchResult =
   | { status: 'ok'; stream: ReadableStream<Uint8Array>; contentLength: null }
   | { status: 'not_found' }
   | { status: 'unconfigured' }
-  | { status: 'error' };
+  | R2ErrorResult;
 
 export interface R2BookTextStreamOptions {
   maxCacheChars?: number;
@@ -296,7 +326,7 @@ type SignedR2ExecuteResult =
     }
   | { status: 'not_found' }
   | { status: 'unconfigured' }
-  | { status: 'error' };
+  | R2ErrorResult;
 
 async function executeSignedR2Request(options: {
   method: 'GET' | 'HEAD';
@@ -329,7 +359,8 @@ async function executeSignedR2Request(options: {
   if (externalSignal) {
     if (externalSignal.aborted) {
       cleanup();
-      return { status: 'error' };
+      logR2UpstreamError(objectKey, 'timeout');
+      return { status: 'error', reason: 'timeout' };
     }
     externalSignal.addEventListener('abort', onExternalAbort, { once: true });
   }
@@ -341,7 +372,8 @@ async function executeSignedR2Request(options: {
         : signR2GetRequest(config, objectKey);
     if (!isAllowedR2EndpointUrl(url)) {
       cleanup();
-      return { status: 'error' };
+      logR2UpstreamError(objectKey, 'invalid_payload');
+      return { status: 'error', reason: 'invalid_payload' };
     }
     const response = await fetch(url, {
       method,
@@ -356,17 +388,26 @@ async function executeSignedR2Request(options: {
       return { status: 'not_found' };
     }
 
-    if ((response.status >= 300 && response.status < 400) || !response.ok) {
+    if (response.status >= 300 && response.status < 400) {
       cancelUnreadBody(response);
       cleanup();
-      return { status: 'error' };
+      logR2UpstreamError(objectKey, 'redirect_blocked', response.status);
+      return { status: 'error', reason: 'redirect_blocked', upstreamStatus: response.status };
+    }
+
+    if (!response.ok) {
+      cancelUnreadBody(response);
+      cleanup();
+      logR2UpstreamError(objectKey, 'http_status', response.status);
+      return { status: 'error', reason: 'http_status', upstreamStatus: response.status };
     }
 
     const contentType = (response.headers?.get('content-type') || '').trim();
     if (isHtmlPayload(contentType)) {
       cancelUnreadBody(response);
       cleanup();
-      return { status: 'error' };
+      logR2UpstreamError(objectKey, 'invalid_payload', response.status);
+      return { status: 'error', reason: 'invalid_payload', upstreamStatus: response.status };
     }
 
     return {
@@ -378,9 +419,14 @@ async function executeSignedR2Request(options: {
       detachExternalSignal,
       cleanup,
     };
-  } catch {
+  } catch (err) {
     cleanup();
-    return { status: 'error' };
+    const isTimeout =
+      controller.signal.aborted ||
+      (err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError'));
+    const reason: R2ErrorReason = isTimeout ? 'timeout' : 'network';
+    logR2UpstreamError(objectKey, reason);
+    return { status: 'error', reason };
   }
 }
 
@@ -392,7 +438,7 @@ async function fetchSignedR2Object(
   | { status: 'ok'; bytes: ArrayBuffer; contentType: string }
   | { status: 'not_found' }
   | { status: 'unconfigured' }
-  | { status: 'error' }
+  | R2ErrorResult
 > {
   const reqResult = await executeSignedR2Request({
     method: 'GET',
@@ -411,12 +457,21 @@ async function fetchSignedR2Object(
       reqResult.controller
     );
     if (!bytes) {
-      return { status: 'error' };
+      const reason: R2ErrorReason = reqResult.controller.signal.aborted
+        ? 'oversized'
+        : 'invalid_payload';
+      logR2UpstreamError(objectKey, reason);
+      return { status: 'error', reason };
     }
 
     return { status: 'ok', bytes, contentType: reqResult.contentType };
-  } catch {
-    return { status: 'error' };
+  } catch (err) {
+    const isTimeout =
+      reqResult.controller.signal.aborted ||
+      (err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError'));
+    const reason: R2ErrorReason = isTimeout ? 'timeout' : 'network';
+    logR2UpstreamError(objectKey, reason);
+    return { status: 'error', reason };
   } finally {
     reqResult.cleanup();
   }
@@ -461,12 +516,14 @@ export async function fetchR2CoverBytes(
 
   const snippet = new TextDecoder('utf-8').decode(new Uint8Array(result.bytes, 0, Math.min(256, result.bytes.byteLength)));
   if (isHtmlPayload(result.contentType, snippet)) {
-    return { status: 'error' };
+    logR2UpstreamError(`covers/${Math.trunc(bookId)}.jpg`, 'invalid_payload');
+    return { status: 'error', reason: 'invalid_payload' };
   }
 
   const view = new Uint8Array(result.bytes);
   if (view.byteLength < 3 || view[0] !== 0xff || view[1] !== 0xd8 || view[2] !== 0xff) {
-    return { status: 'error' };
+    logR2UpstreamError(`covers/${Math.trunc(bookId)}.jpg`, 'invalid_payload');
+    return { status: 'error', reason: 'invalid_payload' };
   }
 
   return result;
@@ -481,7 +538,7 @@ export type R2BookArchiveStreamResult =
     }
   | { status: 'not_found' }
   | { status: 'unconfigured' }
-  | { status: 'error' };
+  | R2ErrorResult;
 
 function isValidZipLeadingBytes(chunk: Uint8Array): boolean {
   return (
@@ -532,7 +589,11 @@ export async function fetchR2BookArchiveStream(
     if (!Number.isFinite(parsedLength) || parsedLength <= 0 || parsedLength > MAX_R2_ARCHIVE_BYTES) {
       cancelUnreadBody(reqResult.response);
       reqResult.cleanup();
-      return { status: 'error' };
+      logR2UpstreamError(objectKey, parsedLength > MAX_R2_ARCHIVE_BYTES ? 'oversized' : 'invalid_payload');
+      return {
+        status: 'error',
+        reason: parsedLength > MAX_R2_ARCHIVE_BYTES ? 'oversized' : 'invalid_payload',
+      };
     }
     contentLength = Math.trunc(parsedLength);
   }
@@ -593,7 +654,8 @@ export async function fetchR2BookArchiveStream(
         // Ignore reader cancel cleanup failures
       }
       reqResult.cleanup();
-      return { status: 'error' };
+      logR2UpstreamError(objectKey, 'invalid_payload');
+      return { status: 'error', reason: 'invalid_payload' };
     }
   } catch {
     reqResult.controller.abort();
@@ -732,11 +794,15 @@ export async function fetchR2BookText(
     const decompressed = await gunzipBounded(Buffer.from(result.bytes), MAX_R2_BOOK_BYTES);
     const text = new TextDecoder('utf-8').decode(decompressed);
     if (!text.trim() || isHtmlPayload('text/plain', text.slice(0, 512))) {
-      return { status: 'error' };
+      logR2UpstreamError(`books/${Math.trunc(bookId)}.txt.gz`, 'invalid_payload');
+      return { status: 'error', reason: 'invalid_payload' };
     }
     return { status: 'ok', text };
-  } catch {
-    return { status: 'error' };
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    const reason: R2ErrorReason = code === 'ERR_BUFFER_TOO_LARGE' ? 'oversized' : 'invalid_payload';
+    logR2UpstreamError(`books/${Math.trunc(bookId)}.txt.gz`, reason);
+    return { status: 'error', reason };
   }
 }
 
@@ -782,8 +848,11 @@ export async function fetchR2BookTextStream(
   let decompressed: Buffer;
   try {
     decompressed = await gunzipBounded(Buffer.from(result.bytes), MAX_R2_BOOK_BYTES);
-  } catch {
-    return { status: 'error' };
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    const reason: R2ErrorReason = code === 'ERR_BUFFER_TOO_LARGE' ? 'oversized' : 'invalid_payload';
+    logR2UpstreamError(`books/${Math.trunc(bookId)}.txt.gz`, reason);
+    return { status: 'error', reason };
   }
 
   if (decompressed.byteLength === 0) {

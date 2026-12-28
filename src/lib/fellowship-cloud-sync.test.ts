@@ -9,8 +9,11 @@ import {
   clearFellowProfileCache,
   resolveSelfScholarIdentity,
   executeFlushPendingSymposiumProgress,
+  executeFetchFellowshipData,
+  resetFellowshipSyncState,
   type FellowshipSyncSlice,
 } from './fellowship-cloud-sync';
+import { useAuthStore } from '@/stores/useAuthStore';
 import type { createClient } from '@/lib/supabase/client';
 import type { User } from '@supabase/supabase-js';
 import type { Profile } from '@/types/database.types';
@@ -348,6 +351,181 @@ describe('fellowship-cloud-sync', () => {
     await fetchScholarProfilesMap(fakeClient, ['u-fellow-a'], { bypassCache: true });
     expect(rpcSpy).toHaveBeenCalledTimes(3);
     clearFellowProfileCache();
+  });
+
+  it('Batch B (F-08.3): chunks get_fellow_profiles RPC calls at 200 UUIDs per batch and paginates reader_circles/symposium_sessions', async () => {
+    clearFellowProfileCache();
+    const ids = Array.from({ length: 450 }, (_, i) => `fellow-${i + 1}`);
+    const rpcSpy = vi.fn().mockImplementation((_fn: string, args: { target_user_ids: string[] }) =>
+      Promise.resolve({
+        data: args.target_user_ids.map((id) => ({
+          id,
+          username: `user_${id}`,
+          display_name: id,
+          is_public: true,
+        })),
+        error: null,
+      })
+    );
+    const fakeClient = { rpc: rpcSpy } as unknown as ReturnType<typeof createClient>;
+
+    const result = await fetchScholarProfilesMap(fakeClient, ids);
+    expect(rpcSpy).toHaveBeenCalledTimes(3);
+    expect(rpcSpy.mock.calls[0][1].target_user_ids).toHaveLength(200);
+    expect(rpcSpy.mock.calls[1][1].target_user_ids).toHaveLength(200);
+    expect(rpcSpy.mock.calls[2][1].target_user_ids).toHaveLength(50);
+    expect(result.size).toBe(450);
+
+    // Paginate reader_circles and symposium_sessions past 1,000 rows with id ASC tie-breaker
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const authModule = await import('@/stores/useAuthStore');
+    const sessionSpy = vi.spyOn(authModule, 'hasVerifiedCloudSyncSession').mockResolvedValue(true);
+    const secondaryOrders: string[] = [];
+    const circleRows = Array.from({ length: 1020 }, (_, i) => ({
+      id: `c-${i + 1}`,
+      requester_id: 'u-page',
+      recipient_id: `r-${i + 1}`,
+      status: 'accepted',
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    }));
+    const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+      from: (table: string) => ({
+        select: () => ({
+          or: () => ({
+            order: () => ({
+              order: (col: string) => {
+                secondaryOrders.push(col);
+                return {
+                  range: (from: number, to: number) =>
+                    Promise.resolve({
+                      data: table === 'reader_circles' ? circleRows.slice(from, to + 1) : [],
+                      error: null,
+                    }),
+                };
+              },
+            }),
+          }),
+        }),
+      }),
+    } as never);
+    const previousUser = useAuthStore.getState().user;
+    let sliceState: FellowshipSyncSlice = {
+      circles: [],
+      symposiums: [],
+      isLoading: false,
+      error: null,
+      pendingSymposiumProgress: {},
+      flushPendingSymposiumProgress: async () => {},
+    };
+    const get = () => sliceState;
+    const set = (
+      partial:
+        | Partial<FellowshipSyncSlice>
+        | ((s: FellowshipSyncSlice) => Partial<FellowshipSyncSlice>)
+    ) => {
+      const patch = typeof partial === 'function' ? partial(sliceState) : partial;
+      sliceState = { ...sliceState, ...patch };
+    };
+    try {
+      useAuthStore.setState({ user: { id: 'u-page' } as never });
+      resetFellowshipSyncState();
+      await executeFetchFellowshipData('u-page', undefined, get, set);
+      expect(secondaryOrders).toEqual(['id', 'id', 'id']);
+      expect(sliceState.circles).toHaveLength(1020);
+    } finally {
+      useAuthStore.setState({ user: previousUser });
+      clientSpy.mockRestore();
+      sessionSpy.mockRestore();
+      clearFellowProfileCache();
+    }
+  });
+
+  it('Batch D (F-09.3): merges server-promoted completed status and companion progress returned by update().select().maybeSingle()', async () => {
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const authModule = await import('@/stores/useAuthStore');
+    const sessionSpy = vi.spyOn(authModule, 'hasVerifiedCloudSyncSession').mockResolvedValue(true);
+    const maybeSingleSpy = vi.fn().mockResolvedValue({
+      data: {
+        status: 'completed',
+        host_chapter: 10,
+        host_progress: 100,
+        fellow_chapter: 10,
+        fellow_progress: 100,
+        updated_at: '2026-12-28T18:00:00Z',
+      },
+      error: null,
+    });
+    const selectSpy = vi.fn().mockReturnValue({ maybeSingle: maybeSingleSpy });
+    const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: () => ({
+        update: () => ({
+          eq: () => ({ select: selectSpy }),
+        }),
+      }),
+    } as never);
+
+    const previousUser = useAuthStore.getState().user;
+    let sliceState: FellowshipSyncSlice = {
+      circles: [],
+      symposiums: [
+        {
+          id: 'sym-auto-complete',
+          book_id: 1342,
+          book_title: 'Pride and Prejudice',
+          host_id: 'u-auto',
+          host_username: 'host',
+          host_display_name: 'Host',
+          fellow_id: 'u-fellow',
+          fellow_username: 'fellow',
+          fellow_display_name: 'Fellow',
+          status: 'active',
+          host_chapter: 9,
+          host_progress: 90,
+          fellow_chapter: 8,
+          fellow_progress: 80,
+          created_at: '2026-12-01T00:00:00Z',
+          updated_at: '2026-12-01T00:00:00Z',
+        },
+      ],
+      isLoading: false,
+      error: null,
+      pendingSymposiumProgress: {
+        'sym-auto-complete': {
+          chapterIndex: 10,
+          progressPct: 100,
+          status: 'active',
+          isHost: true,
+          updatedAt: '2026-12-28T17:59:59Z',
+        },
+      },
+      flushPendingSymposiumProgress: async () => {},
+    };
+    const get = () => sliceState;
+    const set = (
+      partial:
+        | Partial<FellowshipSyncSlice>
+        | ((s: FellowshipSyncSlice) => Partial<FellowshipSyncSlice>)
+    ) => {
+      const patch = typeof partial === 'function' ? partial(sliceState) : partial;
+      sliceState = { ...sliceState, ...patch };
+    };
+
+    try {
+      useAuthStore.setState({ user: { id: 'u-auto' } as never });
+      await executeFlushPendingSymposiumProgress('u-auto', get, set);
+      expect(selectSpy).toHaveBeenCalledWith(
+        'status, host_chapter, host_progress, fellow_chapter, fellow_progress, updated_at'
+      );
+      expect(sliceState.symposiums[0].status).toBe('completed');
+      expect(sliceState.symposiums[0].fellow_progress).toBe(100);
+      expect(sliceState.pendingSymposiumProgress['sym-auto-complete']).toBeUndefined();
+    } finally {
+      useAuthStore.setState({ user: previousUser });
+      clientSpy.mockRestore();
+      sessionSpy.mockRestore();
+    }
   });
 });
 

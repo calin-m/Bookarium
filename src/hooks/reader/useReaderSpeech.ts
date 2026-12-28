@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/reader/useReaderSpeech
+ * @scope Browser-native Web Speech synthesis (`speechSynthesis`) synchronized with `BookReaderClient.tsx` (`formatReaderDisplayContent` / active `richPagination` prose alignment), keeping live sentence/callback/page-text refs commit-synchronized via `useLayoutEffect` (`prevTextRef` page/text-change reconciliation, defensive `prevTextRef.current = textRef.current` in `play()`, synchronous `isPausedRef`/`isPlayingRef` updates inside `resume()`, async `defaultRate` override guard, memoized return object, and `useLayoutEffect` viewport metrics registration in `ReaderSurface.tsx`) while pinning `activeUtteranceRef` against GC, sub-splitting `> 240`-char Victorian clauses along natural punctuation (`MAX_SPEECH_UTTERANCE_CHARS`), skipping `cancel()` on natural `onend` transitions, retrying once with `selectBestLocalFallbackVoice` on `network`/`synthesis-failed` errors, applying late-hydrated `preferredVoiceURI` until explicit user override, reconciling background stalls on `visibilitychange`, using `addEventListener('voiceschanged')` with fallback, deduplicating unchanged `populateVoices` updates, and exposing memoized `sentenceSpans`, `currentSentenceSpan`, and `currentSentenceOffsetRatio` for canonical highlight tracking with auto-page advance.
+ */
+
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import {
   isNaturalVoice,
@@ -7,6 +12,7 @@ import {
   isVoiceLanguageCompatible,
   sortVoicesByQuality,
   resolveBestVoice,
+  selectBestLocalFallbackVoice,
   segmentTextIntoSentenceSpans,
   type SpeechSentenceSpan,
 } from '@/lib/speech-utils';
@@ -161,11 +167,16 @@ export function useReaderSpeech({
   const isPausedRef = useRef<boolean>(isPaused);
   const rateRef = useRef<number>(rate);
   const selectedVoiceRef = useRef<SpeechSynthesisVoice | null>(selectedVoice);
+  const hasUserSelectedVoiceRef = useRef<boolean>(false);
+  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const retriedSentenceIndexRef = useRef<number | null>(null);
   const onPageCompleteRef = useRef(onPageComplete);
   const onNextPageRef = useRef(onNextPage);
   const onPreviousPageRef = useRef(onPreviousPage);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const speakSentenceRef = useRef<(index: number) => void>(() => {});
+  const speakSentenceRef = useRef<
+    (index: number, options?: { cancelExisting?: boolean; overrideVoice?: SpeechSynthesisVoice | null }) => void
+  >(() => {});
 
   // Keep refs synchronized synchronously at commit phase so immediate play() calls right after
   // a chapter/page change never read stale sentencesRef values ahead of passive effects.
@@ -189,8 +200,15 @@ export function useReaderSpeech({
 
     setVoicePartitions((prev) => (areVoicePartitionsEqual(prev, partitions) ? prev : partitions));
 
-    // Pick user preferred voice if available, otherwise highest scoring voice for the current language
-    if (!selectedVoiceRef.current) {
+    // Apply initial or late-hydrated preferredVoiceURI until the user explicitly picks a voice
+    const shouldApplyPreferred =
+      Boolean(preferredVoiceURI) &&
+      !hasUserSelectedVoiceRef.current &&
+      partitions.best &&
+      (partitions.best.voiceURI === preferredVoiceURI || partitions.best.name === preferredVoiceURI) &&
+      selectedVoiceRef.current?.voiceURI !== partitions.best.voiceURI;
+
+    if (!selectedVoiceRef.current || shouldApplyPreferred) {
       selectedVoiceRef.current = partitions.best;
       setSelectedVoice(partitions.best);
     }
@@ -200,7 +218,13 @@ export function useReaderSpeech({
     if (!isSupported) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
-    window.speechSynthesis.onvoiceschanged = populateVoices;
+    const synth = window.speechSynthesis;
+    const supportsEventListener = typeof synth.addEventListener === 'function';
+    if (supportsEventListener) {
+      synth.addEventListener('voiceschanged', populateVoices);
+    } else {
+      synth.onvoiceschanged = populateVoices;
+    }
 
     // Asynchronously hydrate voices on mount and fallback polling for Chromium lazy voice loading
     const t0 = setTimeout(populateVoices, 0);
@@ -212,10 +236,38 @@ export function useReaderSpeech({
       clearTimeout(t1);
       clearTimeout(t2);
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.onvoiceschanged = null;
+        if (supportsEventListener && typeof window.speechSynthesis.removeEventListener === 'function') {
+          window.speechSynthesis.removeEventListener('voiceschanged', populateVoices);
+        } else {
+          window.speechSynthesis.onvoiceschanged = null;
+        }
       }
     };
   }, [isSupported, populateVoices]);
+
+  // Reconcile stalled background synthesis when returning to a visible tab/window
+  useEffect(() => {
+    if (!isSupported || typeof document === 'undefined') return;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!isPlayingRef.current || isPausedRef.current || timeoutRef.current !== null) return;
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      const synth = window.speechSynthesis;
+      if (
+        typeof synth.speaking === 'boolean' &&
+        !synth.speaking &&
+        !synth.pending
+      ) {
+        activeUtteranceRef.current = null;
+        isPlayingRef.current = false;
+        isPausedRef.current = true;
+        setIsPlaying(false);
+        setIsPaused(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [isSupported]);
 
   // Clean stop and silence
   const stop = useCallback(() => {
@@ -223,6 +275,8 @@ export function useReaderSpeech({
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
+    activeUtteranceRef.current = null;
+    retriedSentenceIndexRef.current = null;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -235,82 +289,135 @@ export function useReaderSpeech({
   }, []);
 
   // Internal speaking function for a single sentence
-  const speakSentence = useCallback((index: number) => {
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const allSentences = sentencesRef.current;
-
-    let targetIndex = index;
-    while (targetIndex < allSentences.length && !allSentences[targetIndex]?.trim()) {
-      targetIndex++;
-    }
-
-    if (targetIndex >= allSentences.length) {
-      // Completed all sentences in the active view
-      setIsPlaying(false);
-      setIsPaused(false);
-      setCurrentSentenceIndex(0);
-      if (onPageCompleteRef.current) {
-        onPageCompleteRef.current();
-      }
-      return;
-    }
-
-    // Synchronize the canonical sentence index before starting synthesis so frame 1 highlights and scrolls to the target sentence
-    currentIndexRef.current = targetIndex;
-    setCurrentSentenceIndex(targetIndex);
-
-    // Cancel any overlapping utterance
-    window.speechSynthesis.cancel();
-
-    const sentenceText = allSentences[targetIndex];
-    const utterance = new SpeechSynthesisUtterance(sentenceText);
-    utterance.rate = rateRef.current;
-    utterance.pitch = 1.0;
-
-    // JIT voice resolution: if selectedVoiceRef is missing, populate immediately before speaking
-    if (!selectedVoiceRef.current) {
-      populateVoices();
-    }
-
-    const voiceToUse = selectedVoiceRef.current;
-    if (voiceToUse) {
-      utterance.voice = voiceToUse;
-      utterance.lang = normalizeSpeechLang(voiceToUse.lang) || normalizeSpeechLang(language) || 'en-US';
-    } else {
-      utterance.lang = normalizeSpeechLang(language) || 'en-US';
-    }
-
-    utterance.onstart = () => {
-      setIsPlaying(true);
-      setIsPaused(false);
-      setCurrentSentenceIndex(targetIndex);
-    };
-
-    utterance.onend = () => {
-      if (!isPlayingRef.current || isPausedRef.current) return;
-
-      // Natural micro-pause between sentences
-      const delay = 40;
-      timeoutRef.current = setTimeout(() => {
+  const speakSentence = useCallback(
+    (
+      index: number,
+      options?: { cancelExisting?: boolean; overrideVoice?: SpeechSynthesisVoice | null }
+    ) => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
         timeoutRef.current = null;
+      }
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      const allSentences = sentencesRef.current;
+
+      let targetIndex = index;
+      while (targetIndex < allSentences.length && !allSentences[targetIndex]?.trim()) {
+        targetIndex++;
+      }
+
+      if (targetIndex >= allSentences.length) {
+        // Completed all sentences in the active view
+        activeUtteranceRef.current = null;
+        retriedSentenceIndexRef.current = null;
+        setIsPlaying(false);
+        setIsPaused(false);
+        setCurrentSentenceIndex(0);
+        if (onPageCompleteRef.current) {
+          onPageCompleteRef.current();
+        }
+        return;
+      }
+
+      // Synchronize the canonical sentence index before starting synthesis so frame 1 highlights and scrolls to the target sentence
+      currentIndexRef.current = targetIndex;
+      setCurrentSentenceIndex(targetIndex);
+
+      const synth = window.speechSynthesis;
+      const cancelExisting = options?.cancelExisting ?? true;
+      const hasActiveOrPendingUtterance = Boolean(synth.speaking || synth.pending);
+      if (cancelExisting || hasActiveOrPendingUtterance) {
+        synth.cancel();
+      }
+
+      if (options?.overrideVoice === undefined) {
+        retriedSentenceIndexRef.current = null;
+      }
+
+      const sentenceText = allSentences[targetIndex];
+      const utterance = new SpeechSynthesisUtterance(sentenceText);
+      utterance.rate = rateRef.current;
+      utterance.pitch = 1.0;
+
+      // JIT voice resolution: if selectedVoiceRef is missing, populate immediately before speaking
+      if (!selectedVoiceRef.current && options?.overrideVoice === undefined) {
+        populateVoices();
+      }
+
+      const voiceToUse =
+        options?.overrideVoice !== undefined ? options.overrideVoice : selectedVoiceRef.current;
+      if (voiceToUse) {
+        utterance.voice = voiceToUse;
+        utterance.lang =
+          normalizeSpeechLang(voiceToUse.lang) || normalizeSpeechLang(language) || 'en-US';
+      } else {
+        utterance.lang = normalizeSpeechLang(language) || 'en-US';
+      }
+
+      utterance.onstart = () => {
+        setIsPlaying(true);
+        setIsPaused(false);
+        setCurrentSentenceIndex(targetIndex);
+      };
+
+      utterance.onend = () => {
+        if (activeUtteranceRef.current === utterance) {
+          activeUtteranceRef.current = null;
+        }
         if (!isPlayingRef.current || isPausedRef.current) return;
-        speakSentenceRef.current(targetIndex + 1);
-      }, delay);
-    };
 
-    utterance.onerror = (e) => {
-      // Ignore user-initiated cancellation or interruption
-      if (e.error === 'canceled' || e.error === 'interrupted') return;
-      setIsPlaying(false);
-      setIsPaused(false);
-    };
+        // Natural micro-pause between sentences without calling cancel() on Chromium/iOS WebKit
+        const delay = 40;
+        timeoutRef.current = setTimeout(() => {
+          timeoutRef.current = null;
+          if (!isPlayingRef.current || isPausedRef.current) return;
+          speakSentenceRef.current(targetIndex + 1, { cancelExisting: false });
+        }, delay);
+      };
 
-    window.speechSynthesis.speak(utterance);
-  }, [language, populateVoices]);
+      utterance.onerror = (e) => {
+        if (activeUtteranceRef.current === utterance) {
+          activeUtteranceRef.current = null;
+        }
+        // Ignore user-initiated cancellation or interruption
+        if (e.error === 'canceled' || e.error === 'interrupted') return;
+
+        if (
+          (e.error === 'network' || e.error === 'synthesis-failed') &&
+          retriedSentenceIndexRef.current !== targetIndex &&
+          isPlayingRef.current &&
+          !isPausedRef.current
+        ) {
+          const allVoices = synth.getVoices?.() ?? [];
+          const fallbackVoice = selectBestLocalFallbackVoice(
+            allVoices,
+            language,
+            voiceToUse?.voiceURI || voiceToUse?.name
+          );
+          if (fallbackVoice) {
+            retriedSentenceIndexRef.current = targetIndex;
+            selectedVoiceRef.current = fallbackVoice;
+            setSelectedVoice(fallbackVoice);
+            speakSentenceRef.current(targetIndex, {
+              cancelExisting: true,
+              overrideVoice: fallbackVoice,
+            });
+            return;
+          }
+        }
+
+        isPlayingRef.current = false;
+        isPausedRef.current = false;
+        setIsPlaying(false);
+        setIsPaused(false);
+      };
+
+      // Pin utterance reference to prevent V8/JSC garbage collection from dropping onend callbacks
+      activeUtteranceRef.current = utterance;
+      synth.speak(utterance);
+    },
+    [language, populateVoices]
+  );
 
   useLayoutEffect(() => {
     speakSentenceRef.current = speakSentence;
@@ -458,6 +565,7 @@ export function useReaderSpeech({
         : voiceOrUri;
 
     if (nextVoice) {
+      hasUserSelectedVoiceRef.current = true;
       selectedVoiceRef.current = nextVoice;
       setSelectedVoice(nextVoice);
       if (onVoiceChange) {
@@ -475,6 +583,7 @@ export function useReaderSpeech({
   useEffect(() => {
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      activeUtteranceRef.current = null;
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }

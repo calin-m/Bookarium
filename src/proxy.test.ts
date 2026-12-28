@@ -42,12 +42,12 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(matcherRegex.test('/')).toBe(true);
     expect(matcherRegex.test('/read/1342')).toBe(true);
     expect(matcherRegex.test('/account')).toBe(true);
-    expect(matcherRegex.test('/privacy')).toBe(true);
-    expect(matcherRegex.test('/terms')).toBe(true);
-    expect(matcherRegex.test('/copyright')).toBe(true);
     expect(matcherRegex.test('/u/scholar')).toBe(true);
     expect(matcherRegex.test('/auth/verify')).toBe(true);
 
+    expect(matcherRegex.test('/privacy')).toBe(false);
+    expect(matcherRegex.test('/terms')).toBe(false);
+    expect(matcherRegex.test('/copyright')).toBe(false);
     expect(matcherRegex.test('/api/books/content')).toBe(false);
     expect(matcherRegex.test('/genres')).toBe(false);
     expect(matcherRegex.test('/genres/gothic')).toBe(false);
@@ -222,7 +222,7 @@ describe('Root Proxy (Next.js 16)', () => {
       new NextRequest('https://bookarium.vercel.app/auth/verify?token_hash=sample&type=magiclink')
     );
     expect(verifyRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
-    expect(verifyRes.headers.get('Referrer-Policy')).toBe('no-referrer');
+    expect(verifyRes.headers.get('Referrer-Policy')).toBe('origin');
   });
 
   it('forwards valid ?s= share token into x-bookarium-share-token header and ignores malformed tokens', async () => {

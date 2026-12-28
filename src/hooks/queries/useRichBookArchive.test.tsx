@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { strToU8, zipSync } from 'fflate';
 import { useRichBookArchive } from './useRichBookArchive';
@@ -37,6 +37,7 @@ describe('useRichBookArchive', () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
@@ -146,6 +147,7 @@ describe('useRichBookArchive', () => {
     await waitFor(() => expect(offlineHook.result.current.isError).toBe(true));
     expect(offlineHook.result.current.error?.message).toContain('Connect to the internet');
     expect(fetchSpy).not.toHaveBeenCalled();
+    offlineHook.unmount();
 
     // 2. Non-451 500 + 503 retry once via failureCount < 1
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
@@ -158,6 +160,7 @@ describe('useRichBookArchive', () => {
     await waitFor(() => expect(failHook.result.current.isError).toBe(true));
     expect(failHook.result.current.error?.message).toContain('Failed to fetch archive edition (503).');
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+    failHook.unmount();
 
     // 3. Empty country falls back to 'US' and non-JSON 451 body uses default LegalRestrictionDetails
     useJurisdictionStore.setState({ country: '', overrideCountry: null });
@@ -170,6 +173,7 @@ describe('useRichBookArchive', () => {
       status: 451,
       details: { country: 'US', rule: 'LIFE_70' },
     });
+    blockedHook.unmount();
 
     // 4. Null format, non-positive bookId, or enabled=false stays idle
     const nullFmt = renderHook(() => useRichBookArchive(4008, null), { wrapper: createWrapper() });
@@ -180,6 +184,9 @@ describe('useRichBookArchive', () => {
     expect(nullFmt.result.current.fetchStatus).toBe('idle');
     expect(badId.result.current.fetchStatus).toBe('idle');
     expect(disabled.result.current.fetchStatus).toBe('idle');
+    nullFmt.unmount();
+    badId.unmount();
+    disabled.unmount();
   });
 
   it('blocks locally cached offline archiveBlob with HTTP 451 when author or translator is protected in jurisdiction', async () => {
@@ -206,6 +213,7 @@ describe('useRichBookArchive', () => {
     await waitFor(() => expect(blockedHook.result.current.isError).toBe(true));
     expect(blockedHook.result.current.error).toMatchObject({ status: 451, isLegalRestriction: true });
     expect(fetchSpy).not.toHaveBeenCalled();
+    blockedHook.unmount();
 
     useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
   });

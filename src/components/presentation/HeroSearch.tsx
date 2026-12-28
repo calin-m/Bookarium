@@ -69,11 +69,13 @@ const FEATURES = [
 export interface HeroFeatureTypewriterProps {
   features?: typeof FEATURES;
   testId?: string;
+  activeMediaQuery?: string;
 }
 
 export const HeroFeatureTypewriter: React.FC<HeroFeatureTypewriterProps> = ({
   features = FEATURES,
   testId = 'hero-feature-typewriter',
+  activeMediaQuery,
 }) => {
   const activeFeatures = features && features.length > 0 ? features : FEATURES;
   const [featureIdx, setFeatureIdx] = useState(0);
@@ -82,12 +84,48 @@ export const HeroFeatureTypewriter: React.FC<HeroFeatureTypewriterProps> = ({
   const [phase, setPhase] = useState<
     'paused' | 'deleting_desc' | 'deleting_title' | 'paused_empty' | 'typing_title' | 'typing_desc'
   >('paused');
+  const [isViewportActive, setIsViewportActive] = useState(true);
+  const [isDocumentVisible, setIsDocumentVisible] = useState(() =>
+    typeof document === 'undefined' ? true : document.visibilityState !== 'hidden'
+  );
   const prefersReducedMotion = usePrefersReducedMotion();
+
+  useEffect(() => {
+    if (!activeMediaQuery || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    try {
+      const mql = window.matchMedia(activeMediaQuery);
+      const syncViewport = () => setIsViewportActive(mql.matches);
+      syncViewport();
+      if (typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', syncViewport);
+        return () => mql.removeEventListener('change', syncViewport);
+      }
+      mql.addListener?.(syncViewport);
+      return () => mql.removeListener?.(syncViewport);
+    } catch {
+      return;
+    }
+  }, [activeMediaQuery]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisibilityChange = () => {
+      setIsDocumentVisible(document.visibilityState !== 'hidden');
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
 
   const currentFeature = activeFeatures[featureIdx % activeFeatures.length];
   const Icon = currentFeature.icon;
 
   useEffect(() => {
+    if (!isViewportActive || !isDocumentVisible) {
+      return;
+    }
+
     if (prefersReducedMotion) {
       const timer = setTimeout(() => {
         setFeatureIdx((prev) => (prev + 1) % activeFeatures.length);
@@ -145,7 +183,16 @@ export const HeroFeatureTypewriter: React.FC<HeroFeatureTypewriterProps> = ({
     }
 
     return () => clearTimeout(timer);
-  }, [phase, descChars, titleChars, currentFeature, activeFeatures.length, prefersReducedMotion]);
+  }, [
+    phase,
+    descChars,
+    titleChars,
+    currentFeature,
+    activeFeatures.length,
+    prefersReducedMotion,
+    isViewportActive,
+    isDocumentVisible,
+  ]);
 
   const displayTitle = prefersReducedMotion ? currentFeature.title : currentFeature.title.slice(0, titleChars);
   const displayDesc = prefersReducedMotion ? currentFeature.desc : currentFeature.desc.slice(0, descChars);
@@ -504,13 +551,25 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
 
         {/* Booksaw Paired 2-Card Typewriter Ticker (Intermediate 640px – 1279px: 2 Columns with Generous Single-Line Width) */}
         <div className="hidden sm:grid sm:grid-cols-2 xl:hidden gap-3.5 pt-4 sm:pt-6 border-t border-border mt-auto">
-          <HeroFeatureTypewriter features={FEATURES.slice(0, 2)} testId="hero-feature-typewriter-left" />
-          <HeroFeatureTypewriter features={FEATURES.slice(2, 4)} testId="hero-feature-typewriter-right" />
+          <HeroFeatureTypewriter
+            features={FEATURES.slice(0, 2)}
+            testId="hero-feature-typewriter-left"
+            activeMediaQuery="(min-width: 640px) and (max-width: 1279.98px)"
+          />
+          <HeroFeatureTypewriter
+            features={FEATURES.slice(2, 4)}
+            testId="hero-feature-typewriter-right"
+            activeMediaQuery="(min-width: 640px) and (max-width: 1279.98px)"
+          />
         </div>
 
         {/* Booksaw Single-Card Typewriter Ticker (Mobile Viewports < 640px: 1 Full-Width Rotating Card) */}
         <div className="block sm:hidden pt-4 border-t border-border mt-auto">
-          <HeroFeatureTypewriter features={FEATURES} testId="hero-feature-typewriter" />
+          <HeroFeatureTypewriter
+            features={FEATURES}
+            testId="hero-feature-typewriter"
+            activeMediaQuery="(max-width: 639.98px)"
+          />
         </div>
 
         {/* Accessible sr-only list for screen readers and search engines */}

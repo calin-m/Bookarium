@@ -1,4 +1,9 @@
-import { useState, useMemo, useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+
+/**
+ * @module src/hooks/useCatalogFilters
+ * @scope Hydration-safe catalog filter & pagination URL state binding (`parseFiltersFromUrl`), `pushState` virtual SPA Back history for view/page transitions (keeping `replaceState` for high-frequency search/filter edits), `!prevHasMounted && hasMounted` SSR-to-mobile page preservation, persisted cloud-synced `catalogViewMode`/`catalogPageSize` defaults (`usePreferencesStore`), default Recently Added (descending) sort, atomic filter staging (including `bookshelf` category/reading-list filters), pure `#ID` (`parseBookIdSearchQuery`) routing onto `queryParams.ids`, multi-era bounding calculation, and multi-filter query synchronization.
+ */
 import { useSearchParams, usePathname } from 'next/navigation';
 import { LITERARY_ERAS, CATALOG_LANGUAGES, GENRE_FACETS, FORMAT_FILTERS } from '@/config/catalog-filters';
 import { useHasMounted } from '@/hooks/useHasMounted';
@@ -221,6 +226,13 @@ export function useCatalogFilters() {
     }
   }
 
+  const hasSyncedInitialUrlRef = useRef(false);
+  const prevActiveViewRef = useRef<CatalogView>(activeView);
+  const prevPageRef = useRef<number>(page);
+  const prevFilterSignatureRef = useRef<string>(
+    `${search}|${topic}|${bookshelf}|${language}|${era}|${sort}|${format}|${explicitPageSize ?? ''}`
+  );
+
   // Sync state to URL search parameters and clean path without page reload (after hydration)
   useEffect(() => {
     if (typeof window === 'undefined' || !hasMounted) return;
@@ -230,13 +242,31 @@ export function useCatalogFilters() {
         return;
       }
 
+      const nextFilterSignature = `${search}|${topic}|${bookshelf}|${language}|${era}|${sort}|${format}|${explicitPageSize ?? ''}`;
+      const viewChanged = hasSyncedInitialUrlRef.current && prevActiveViewRef.current !== activeView;
+      const filtersChanged =
+        hasSyncedInitialUrlRef.current && prevFilterSignatureRef.current !== nextFilterSignature;
+      const pageChanged = hasSyncedInitialUrlRef.current && prevPageRef.current !== page;
+      const shouldPushHistory =
+        hasSyncedInitialUrlRef.current &&
+        (viewChanged || (activeView === 'catalog' && pageChanged && !filtersChanged));
+
+      hasSyncedInitialUrlRef.current = true;
+      prevActiveViewRef.current = activeView;
+      prevPageRef.current = page;
+      prevFilterSignatureRef.current = nextFilterSignature;
+
       if (activeView !== 'catalog') {
         // View-scoped: non-catalog views (bookshelf, notebook, bookmarks)
         // are personal collections and do not carry catalog pagination or search queries.
         const targetPath = `/${activeView}`;
         const currentRelativeUrl = `${window.location.pathname}${window.location.search}`;
         if (currentRelativeUrl !== targetPath) {
-          window.history.replaceState(null, '', targetPath);
+          if (shouldPushHistory) {
+            window.history.pushState(null, '', targetPath);
+          } else {
+            window.history.replaceState(null, '', targetPath);
+          }
         }
         return;
       }
@@ -262,7 +292,11 @@ export function useCatalogFilters() {
 
       const currentRelativeUrl = `${window.location.pathname}${window.location.search}`;
       if (currentRelativeUrl !== newRelativeUrl) {
-        window.history.replaceState(null, '', newRelativeUrl);
+        if (shouldPushHistory) {
+          window.history.pushState(null, '', newRelativeUrl);
+        } else {
+          window.history.replaceState(null, '', newRelativeUrl);
+        }
       }
     } catch {
       // Safe fallback in test or sandboxed environments
@@ -292,6 +326,9 @@ export function useCatalogFilters() {
         parsed.explicitSize ?? usePreferencesStore.getState().catalogPageSize
       );
       setActiveView(parsed.view);
+      prevActiveViewRef.current = parsed.view;
+      prevPageRef.current = parsed.page;
+      prevFilterSignatureRef.current = `${parsed.search}|${parsed.topic}|${parsed.bookshelf}|${parsed.language}|${parsed.era}|${parsed.sort}|${parsed.format}|${parsed.explicitSize ?? ''}`;
       if (parsed.requestedShelfId === FAVORITES_SHELF_ID) {
         setFavoritesShortcutSeq((n) => n + 1);
       }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useDeferredValue } from 'react';
 import { Search, X } from 'lucide-react';
 import type { ChapterSection } from '@/lib/gutenberg-parser';
 import { searchInBook, type BookSearchMatch } from '@/lib/in-book-search';
@@ -18,6 +18,7 @@ export interface ReaderSearchDrawerProps {
   chapters: ChapterSection[];
   fontSize?: number;
   onSelectMatch: (chapterIndex: number, page: number) => void;
+  onSelectMatchDetail?: (match: BookSearchMatch, query: string) => void;
   bookTitle?: string;
   theme?: ReaderTheme;
 }
@@ -28,10 +29,13 @@ export const ReaderSearchDrawer: React.FC<ReaderSearchDrawerProps> = ({
   chapters,
   fontSize = 18,
   onSelectMatch,
+  onSelectMatchDetail,
   bookTitle,
   theme = 'light',
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const isSearchStale = searchQuery !== deferredSearchQuery && searchQuery.trim().length >= 2;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const activeTheme = getReaderTheme(theme);
 
@@ -46,8 +50,8 @@ export const ReaderSearchDrawer: React.FC<ReaderSearchDrawerProps> = ({
   }, [isOpen]);
 
   const searchResults = useMemo(() => {
-    return searchInBook(chapters, searchQuery, fontSize);
-  }, [chapters, searchQuery, fontSize]);
+    return searchInBook(chapters, deferredSearchQuery, fontSize);
+  }, [chapters, deferredSearchQuery, fontSize]);
 
   const titleContent = (
     <div>
@@ -109,9 +113,11 @@ export const ReaderSearchDrawer: React.FC<ReaderSearchDrawerProps> = ({
             {searchQuery.trim().length >= 2 && (
               <div className={`flex items-center justify-between text-[11px] font-mono mb-2 px-1 ${activeTheme.textMuted}`}>
                 <span>
-                  {searchResults.totalMatches > 0
-                    ? `${searchResults.totalMatches} match${searchResults.totalMatches === 1 ? '' : 'es'} across ${searchResults.matchedChapterCount} chapter${searchResults.matchedChapterCount === 1 ? '' : 's'}`
-                    : 'No occurrences found'}
+                  {isSearchStale
+                    ? 'Searching…'
+                    : searchResults.totalMatches > 0
+                      ? `${searchResults.totalMatches} match${searchResults.totalMatches === 1 ? '' : 'es'} across ${searchResults.matchedChapterCount} chapter${searchResults.matchedChapterCount === 1 ? '' : 's'}`
+                      : 'No occurrences found'}
                 </span>
               </div>
             )}
@@ -134,7 +140,7 @@ export const ReaderSearchDrawer: React.FC<ReaderSearchDrawerProps> = ({
                   </div>
                 ) : searchResults.matches.length === 0 ? (
                   <div className={`py-8 text-center text-xs font-mono ${activeTheme.textMuted}`}>
-                    No matches found for &ldquo;{searchQuery}&rdquo;.
+                    No matches found for &ldquo;{deferredSearchQuery}&rdquo;.
                   </div>
                 ) : (
                   searchResults.matches.map((match: BookSearchMatch) => (
@@ -143,6 +149,7 @@ export const ReaderSearchDrawer: React.FC<ReaderSearchDrawerProps> = ({
                       type="button"
                       onClick={() => {
                         onSelectMatch(match.chapterIndex, match.chapterPage);
+                        onSelectMatchDetail?.(match, deferredSearchQuery.trim() || searchQuery.trim());
                         onClose();
                       }}
                       className={`w-full text-left p-2.5 rounded-lg border ${activeTheme.border} ${

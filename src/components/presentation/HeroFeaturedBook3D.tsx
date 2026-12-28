@@ -289,6 +289,7 @@ export const HeroFeaturedBook3D: React.FC<HeroFeaturedBook3DProps> = ({
   return (
     <div
       ref={stageRef}
+      data-testid="hero-featured-book-3d-stage"
       style={{
         '--hero-open-scale': kinematics.scale,
         '--hero-open-tx': `${kinematics.tx}px`,
@@ -299,22 +300,44 @@ export const HeroFeaturedBook3D: React.FC<HeroFeaturedBook3DProps> = ({
       onClick={handleBookClick}
       onMouseEnter={() => handleHoverChange(true)}
       onMouseLeave={() => handleHoverChange(false)}
-      role="button"
-      tabIndex={0}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          togglePinState();
-        } else if (e.key === 'ArrowRight' && isBookOpen && !isTurningLeaf) {
+        if (e.key === 'ArrowRight' && isBookOpen && !isTurningLeaf) {
           e.preventDefault();
           shuffleNextPassage();
+        } else if (e.key === 'Escape' && isBookOpen) {
+          e.preventDefault();
+          setPinState('closed');
         }
       }}
-      aria-label={isBookOpen ? 'Click to close volume' : 'Click to pin open volume'}
     >
+      <button
+        type="button"
+        data-testid="hero-book-pin-toggle-btn"
+        aria-expanded={isBookOpen}
+        aria-label={isBookOpen ? 'Click to close volume' : 'Click to pin open volume'}
+        onClick={(e) => {
+          e.stopPropagation();
+          togglePinState();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight' && isBookOpen && !isTurningLeaf) {
+            e.preventDefault();
+            e.stopPropagation();
+            shuffleNextPassage();
+          }
+        }}
+        className="hidden lg:block absolute top-2 left-2 z-30 px-2.5 py-1 rounded-md bg-card text-foreground border border-primary text-xs font-mono shadow-md opacity-0 pointer-events-none focus-visible:opacity-100 focus-visible:pointer-events-auto"
+      >
+        {isBookOpen ? 'Close volume' : 'Open volume'}
+      </button>
+
       <div className="book-3d-rig relative">
         {/* Desktop Open Book Spread Base (Right Page: straight left spine, rounded right outer edge) */}
-        <div className="hidden lg:flex absolute inset-0 rounded-r-lg rounded-l-none open-book-page-right border border-border p-6 flex-col justify-between text-foreground z-0 overflow-hidden">
+        <div
+          inert={!isBookOpen || undefined}
+          aria-hidden={!isBookOpen}
+          className="hidden lg:flex absolute inset-0 rounded-r-lg rounded-l-none open-book-page-right border border-border p-6 flex-col justify-between text-foreground z-0 overflow-hidden"
+        >
           <div
             key={`right-page-base-${featuredBook.id}-${activePassageIndex}`}
             className={`${inkWrapperClass} flex flex-col justify-between h-full relative`}
@@ -473,7 +496,11 @@ export const HeroFeaturedBook3D: React.FC<HeroFeaturedBook3DProps> = ({
           </div>
 
           {/* BACK FACE: Inside Left Page (Visible when rotated -180deg on desktop hover) */}
-          <div className="absolute inset-0 book-3d-face-back rounded-l-lg rounded-r-none open-book-page-left border border-border p-6 flex flex-col justify-between text-foreground overflow-hidden">
+          <div
+            inert={!isBookOpen || undefined}
+            aria-hidden={!isBookOpen}
+            className="absolute inset-0 book-3d-face-back rounded-l-lg rounded-r-none open-book-page-left border border-border p-6 flex flex-col justify-between text-foreground overflow-hidden"
+          >
             <div
               key={`left-page-content-${featuredBook.id}-${isTurningLeaf ? prevPassageIndex : activePassageIndex}`}
               className="flex flex-col justify-between h-full relative"

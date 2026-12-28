@@ -10,6 +10,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { Navbar } from '@/components/presentation/Navbar';
 import {
   useAppShellChrome,
@@ -26,10 +27,40 @@ const loadBookReaderPage = () =>
     default: mod.BookReaderClient,
   }));
 const BookReaderPage = React.lazy(loadBookReaderPage);
-import { NotebookView } from '@/components/presentation/NotebookView';
-import { BookmarksView } from '@/components/presentation/BookmarksView';
+const loadNotebookView = () =>
+  import('@/components/presentation/NotebookView').then((mod) => ({
+    default: mod.NotebookView,
+  }));
+const loadBookmarksView = () =>
+  import('@/components/presentation/BookmarksView').then((mod) => ({
+    default: mod.BookmarksView,
+  }));
+
+const NotebookView = dynamic(loadNotebookView, {
+  ssr: false,
+  loading: () => (
+    <div
+      data-testid="notebook-view-loading"
+      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 min-h-[50dvh]"
+    />
+  ),
+});
+const BookmarksView = dynamic(loadBookmarksView, {
+  ssr: false,
+  loading: () => (
+    <div
+      data-testid="bookmarks-view-loading"
+      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 min-h-[50dvh]"
+    />
+  ),
+});
+
+export function preloadSecondaryHomeViews(): Promise<unknown[]> {
+  return Promise.all([loadNotebookView(), loadBookmarksView()]);
+}
+
 import { CatalogOfflineView } from '@/components/presentation/CatalogOfflineView';
-import { HomeOverlays } from '@/components/presentation/HomeOverlays';
+import { HomeOverlays, preloadHomeOverlays } from '@/components/presentation/HomeOverlays';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Footer } from '@/components/presentation/Footer';
 import { useBooks } from '@/hooks/queries/useBooks';
@@ -38,6 +69,7 @@ import { useCatalogWindowedPagination } from '@/hooks/useCatalogWindowedPaginati
 import { useMobileViewSwipe } from '@/hooks/useMobileViewSwipe';
 import { useViewSwipeTransition } from '@/hooks/useViewSwipeTransition';
 import { useTouchDevice } from '@/hooks/useTouchDevice';
+import { usePerformanceTier } from '@/hooks/usePerformanceTier';
 import { useScrollDirection } from '@/hooks/useScrollDirection';
 import { useReaderStore } from '@/stores/useReaderStore';
 import {
@@ -116,6 +148,28 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
   const [isShelfManageModalOpen, setIsShelfManageModalOpen] = useState(false);
 
   const { isOffline } = useNetworkStatus();
+  const enablePrefetching = usePerformanceTier().enablePrefetching;
+
+  useEffect(() => {
+    if (isOffline || !enablePrefetching || typeof window === 'undefined') return;
+    const isIdleSupported = typeof window.requestIdleCallback === 'function';
+    const idleId = isIdleSupported
+      ? window.requestIdleCallback(() => {
+          void preloadHomeOverlays();
+          void preloadSecondaryHomeViews();
+        })
+      : window.setTimeout(() => {
+          void preloadHomeOverlays();
+          void preloadSecondaryHomeViews();
+        }, 1500);
+    return () => {
+      if (isIdleSupported && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      } else {
+        window.clearTimeout(idleId);
+      }
+    };
+  }, [isOffline, enablePrefetching]);
   const {
     isBookOffline,
     isLoaded: isOfflineLoaded,

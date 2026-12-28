@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/useTouchDevice
+ * @scope SSR-safe tactile capability and viewport boundary detection (`(pointer: coarse)` or `maxTouchPoints > 0` within `<= 1366px`) gating horizontal view swiping on tablets and mobile while excluding `> 1366px` desktop viewports.
+ */
+
 import { useSyncExternalStore } from 'react';
 
 function subscribeTouchDevice(callback: () => void) {

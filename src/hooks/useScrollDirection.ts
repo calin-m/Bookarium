@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/useScrollDirection
+ * @scope Stepped directional scroll detection with hero dock tracking (`isDocked`), 3-state navigation visibility (`isHeaderVisible`, `isToolbarVisible`), and user auto-hide preference persistence.
+ */
+
 import { useState, useEffect, useRef } from 'react';
 
 export interface UseScrollDirectionOptions {

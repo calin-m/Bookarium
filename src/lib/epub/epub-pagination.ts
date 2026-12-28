@@ -1,7 +1,7 @@
 /**
  * @module src/lib/epub/epub-pagination
  * @scope Pure zero-DOM EPUB/HTML-ZIP AST block collector, single-file heading splitter, prose extractor, and character-budget paginator (`extractProseTextFromNodes`, `collectBlocksFromNodes`, `deriveChapterHeadingFromBlocks`, `splitSingleHtmlBlocksIntoChapters`, `paginateRichChapterBlocks`, `buildPaginatedRichChapters`) plus canonical AST node/block/chapter interfaces.
- * @invariant Contain zero `DOMParser`, DOM, `fflate`, or `epub-reader.ts` imports; exclude `nonProse` subtrees (`svg`, `math`, `img`) when extracting `proseText` so annotation and Read Aloud character offsets stay 1:1 with rendered text; split single-file HTML-ZIP editions cleanly on top-level `h1`/`h2` headings (`<= 180` chars); and compute global cumulative `startPageNumber` coordinates via `getCharsPerPage`.
+ * @invariant Contain zero `DOMParser`, DOM, `fflate`, or `epub-reader.ts` imports; exclude `nonProse` subtrees (`svg`, `math`, `img`) when extracting `proseText` so annotation and Read Aloud character offsets stay 1:1 with rendered text; split single-file HTML-ZIP editions cleanly on top-level `h1`/`h2` headings (`<= 180` chars); index `epub-*` element IDs and `sourceDocPath` entries inside `fragmentLocations` for cross-page/cross-spine link jumps; and compute global cumulative `startPageNumber` coordinates via `getCharsPerPage`.
  * @rationale Keeping pure AST block slicing and pagination separate from `DOMParser` sanitization in `epub-reader.ts` ensures zero `DOMParser` surface outside the allowlisted sanitizer module and makes rich pagination independently unit-testable.
  * @adr ADR-017, ADR-089
  */
@@ -38,6 +38,12 @@ export interface ParsedRichChapter {
   blocks: EpubBlock[];
   isPlateOnly: boolean;
   startsWithHeading: boolean;
+  sourceDocPath?: string;
+}
+
+export interface RichFragmentLocation {
+  chapterIndex: number;
+  page: number;
 }
 
 const BLOCK_LEVEL_TAGS = new Set([
@@ -151,13 +157,28 @@ export function deriveChapterHeadingFromBlocks(blocks: EpubBlock[], fallbackLabe
   return { title: fallbackLabel, startsWithHeading: false };
 }
 
+function collectNodeFragmentIds(nodes: EpubNode[], out: Set<string>): void {
+  for (const node of nodes) {
+    if (node.type !== 'element') continue;
+    const rawId = node.attrs?.id;
+    if (typeof rawId === 'string' && rawId.trim()) {
+      const normalized = rawId.trim().startsWith('epub-') ? rawId.trim() : `epub-${rawId.trim()}`;
+      out.add(normalized);
+    }
+    if (node.children.length > 0) {
+      collectNodeFragmentIds(node.children, out);
+    }
+  }
+}
+
 /**
  * Splits a single-file HTML-ZIP block stream cleanly into chapters on top-level `h1`/`h2` headings.
  */
 export function splitSingleHtmlBlocksIntoChapters(
   blocks: EpubBlock[],
   startChapterId: number,
-  fallbackTitle = 'Opening'
+  fallbackTitle = 'Opening',
+  sourceDocPath?: string
 ): ParsedRichChapter[] {
   const chapters: ParsedRichChapter[] = [];
   let chapterIdx = startChapterId;
@@ -175,6 +196,7 @@ export function splitSingleHtmlBlocksIntoChapters(
       blocks: currentBlocks,
       isPlateOnly: totalProse.length === 0,
       startsWithHeading: currentStartsWithHeading,
+      ...(sourceDocPath ? { sourceDocPath } : {}),
     });
     chapterIdx += 1;
     currentBlocks = [];
@@ -275,15 +297,38 @@ export function buildPaginatedRichChapters(
   chaptersWithPagination: ChapterSection[];
   richPagesByChapter: EpubNode[][][];
   totalVolumePages: number;
+  fragmentLocations: Record<string, RichFragmentLocation>;
 } {
   let cumulativePage = 1;
   const richPagesByChapter: EpubNode[][][] = [];
+  const fragmentLocations: Record<string, RichFragmentLocation> = Object.create(null);
 
-  const chaptersWithPagination: ChapterSection[] = chapters.map((ch) => {
+  const chaptersWithPagination: ChapterSection[] = chapters.map((ch, chapterIndex) => {
     const { pages, richPages, pageCount } = paginateRichChapterBlocks(ch.blocks, fontSize);
     const startPage = cumulativePage;
     cumulativePage += pageCount;
     richPagesByChapter.push(richPages);
+
+    if (ch.sourceDocPath && !fragmentLocations[ch.sourceDocPath]) {
+      fragmentLocations[ch.sourceDocPath] = { chapterIndex, page: 1 };
+    }
+    for (let pIdx = 0; pIdx < richPages.length; pIdx++) {
+      const ids = new Set<string>();
+      collectNodeFragmentIds(richPages[pIdx], ids);
+      const loc: RichFragmentLocation = { chapterIndex, page: pIdx + 1 };
+      for (const id of ids) {
+        if (ch.sourceDocPath) {
+          const scopedKey = `${ch.sourceDocPath}#${id}`;
+          if (!fragmentLocations[scopedKey]) {
+            fragmentLocations[scopedKey] = loc;
+          }
+        }
+        if (!fragmentLocations[id]) {
+          fragmentLocations[id] = loc;
+        }
+      }
+    }
+
     return {
       id: ch.id,
       title: ch.title,
@@ -300,5 +345,6 @@ export function buildPaginatedRichChapters(
     chaptersWithPagination,
     richPagesByChapter,
     totalVolumePages,
+    fragmentLocations,
   };
 }

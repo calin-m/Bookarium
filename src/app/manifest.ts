@@ -2,9 +2,8 @@ import type { MetadataRoute } from 'next';
 import { SITE_CONFIG } from '@/config/site-config';
 
 /**
- * Web App Manifest for Bookarium PWA (Progressive Web App).
- * Enables native 1-click installation on iOS, Android, macOS, and Windows
- * with standalone chromeless window presentation.
+ * @module src/app/manifest
+ * @scope Progressive Web App (PWA) Web App Manifest configuring standalone display, theme colors, and multi-resolution icons.
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {

@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/verify/pass5-release-and-freshness
  * @scope Pass 5 Gates 7–8 release, freshness, and circular parity module exporting `compareSemVer`, `validateWorkingTreeFreshness`, and `validateReleaseAndParityGates`.
- * @invariant Query Git status strictly via `execFileSync('git', ['status', '--porcelain'], { shell: false })` (zero `exec`/`execSync`), enforce 6-file SemVer & badge parity, `[Unreleased]`-aware changelog parsing and validation, `>= 1` bullets/release (`<= 1,200` chars/bullet), full-changelog `latestAdrId` citations, circular `SECURITY.md` and dynamic legal/erasure disclosure parity, and `T3` `package.json` script documentation/`scriptMetaMap` parity.
+ * @invariant Query Git status strictly via `execFileSync('git', ['status', '--porcelain'], { shell: false })` (zero `exec`/`execSync`), enforce 6-file SemVer & badge parity, `[Unreleased]`-aware changelog parsing and validation, `>= 1` bullets/release (`<= 1,200` chars/bullet), full-changelog `latestAdrId` citations, circular `SECURITY.md` and dynamic legal/erasure disclosure parity, `T3` `package.json` script documentation/`scriptMetaMap` parity, and optional `advisoryOnly` Gate 7 mode for `--security-only` mid-development runs.
  * @rationale Separating release/freshness gates from graph/schema gates completes the modular Pass 5 decomposition while satisfying `bookarium-security` Lock #2.
  * @adr ADR-073, ADR-079, ADR-080, ADR-081, ADR-082
  */
@@ -31,7 +31,10 @@ function compareSemVer(a, b) {
   return 0;
 }
 
-function validateWorkingTreeFreshness(rootDir, { contractedFilesSet = new Set(), onAdvisory } = {}) {
+function validateWorkingTreeFreshness(
+  rootDir,
+  { contractedFilesSet = new Set(), onAdvisory, advisoryOnly = false } = {}
+) {
   const docViolations = [];
   const logAdvisory = typeof onAdvisory === 'function' ? onAdvisory : () => {};
   // 7. Multi-Batch Working-Tree Changelog & Living Docs Freshness Gate
@@ -95,9 +98,13 @@ function validateWorkingTreeFreshness(rootDir, { contractedFilesSet = new Set(),
       hasNewProductionOrSchemaChange &&
       (!dirtyFiles.has('scripts/generate-changelog.js') || !dirtyFiles.has('CHANGELOG.md'))
     ) {
-      docViolations.push(
-        'Multi-batch drift guard: Working tree contains new production modules/scripts or supabase/schema.sql modifications, but scripts/generate-changelog.js / CHANGELOG.md have not been updated (update release notes and run "npm run docs:sync").'
-      );
+      const driftMsg =
+        'Multi-batch drift guard: Working tree contains new production modules/scripts or supabase/schema.sql modifications, but scripts/generate-changelog.js / CHANGELOG.md have not been updated (update release notes and run "npm run docs:sync").';
+      if (advisoryOnly) {
+        logAdvisory(`⚠ [ADVISORY] ${driftMsg}`);
+      } else {
+        docViolations.push(driftMsg);
+      }
     } else if (
       hasEditedExistingBehavior &&
       !dirtyFiles.has('scripts/generate-architecture-matrix.js') &&
@@ -313,9 +320,9 @@ function validateReleaseAndParityGates(rootDir, { decisionsCorpus }) {
 
       try {
         const { auditLegalDocumentationParity } = require('../sast-validators');
-        const privacyPagePath = path.join(rootDir, 'src', 'app', '(app)', 'privacy', 'page.tsx');
-        const termsPagePath = path.join(rootDir, 'src', 'app', '(app)', 'terms', 'page.tsx');
-        const copyrightPagePath = path.join(rootDir, 'src', 'app', '(app)', 'copyright', 'page.tsx');
+        const privacyPagePath = path.join(rootDir, 'src', 'app', '(public)', 'privacy', 'page.tsx');
+        const termsPagePath = path.join(rootDir, 'src', 'app', '(public)', 'terms', 'page.tsx');
+        const copyrightPagePath = path.join(rootDir, 'src', 'app', '(public)', 'copyright', 'page.tsx');
         const deleteModalPath = path.join(
           rootDir,
           'src',

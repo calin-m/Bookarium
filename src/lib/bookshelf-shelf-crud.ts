@@ -1,13 +1,14 @@
 /**
  * @module src/lib/bookshelf-shelf-crud
  * @scope Cloud custom-shelf CRUD executors, shelf-to-shelf moves, guest library migration, and unified `user_book_curation` upsert/delete synchronization.
- * @invariant Protect reserved default shelf names (`"general"` case-insensitive), fall back to `UPDATE_SHELF`/`MOVE_BOOK` outbox queueing when offline or on upload failure/0-row update misses (`executeMoveBookToShelf`), remove overlapping `defaultShelf` `book_id`s before reassigning items and check `{ error }` ahead of `ON DELETE CASCADE` shelf deletion (`executeDeleteCloudBookshelf`), gate `lastFavoritesSyncAt` on successful guest migration upserts (`executeMigrateLocalBooksToCloud`), and delete/upsert `user_book_curation` uniformly when rating/status mutate.
+ * @invariant Protect reserved default shelf names (`"general"` case-insensitive), fall back to `UPDATE_SHELF`/`MOVE_BOOK` outbox queueing when offline or on upload failure/0-row update misses (`executeMoveBookToShelf`), paginate `defaultShelf` and custom shelf `book_id` reads (`fetchPaginatedUserRows`, duck-typed `book_id ASC`) and chunk overlapping `.in('book_id', ...)` deletes and guest migration upserts in `500`-row batches (`SHELF_CRUD_CHUNK_SIZE`) before reassigning items and checking `{ error }` ahead of `ON DELETE CASCADE` shelf deletion (`executeDeleteCloudBookshelf`), gate `lastFavoritesSyncAt` on successful guest migration upserts (`executeMigrateLocalBooksToCloud`), and delete/upsert `user_book_curation` uniformly when rating/status mutate.
  * @rationale Separating shelf CRUD and curation RPC/outbox dispatchers from multi-table full sync keeps `useBookshelfStore.ts` and `bookshelf-cloud-sync.ts` focused and free of duplicate curation persistence branches.
  * @adr ADR-005, ADR-069, ADR-080, ADR-087
  */
 
 import type { ReadingStatus } from '@/types/book.types';
 import { createClient } from '@/lib/supabase/client';
+import { fetchPaginatedUserRows } from '@/lib/sync-primitives';
 import type { Bookshelf, BookshelfItem } from '@/types/database.types';
 import { toCloudBookInsert } from '@/lib/adapters/book.adapter';
 import type {
@@ -15,6 +16,9 @@ import type {
   BookshelfSetState,
   OutboxActionInput,
 } from '@/lib/bookshelf-outbox';
+
+export const SHELF_CRUD_CHUNK_SIZE = 500;
+const SHELF_DELETE_SCAN_MAX_ROWS = 5000;
 
 /**
  * Migrates local guest books and favorites into Supabase when a guest authenticates.
@@ -36,19 +40,30 @@ export async function executeMigrateLocalBooksToCloud(
       if (targetShelfId) {
         const inserts = savedBooks.map((b) => toCloudBookInsert(b, userId, targetShelfId));
 
-        await supabase.from('bookshelf_items').upsert(inserts, {
-          onConflict: 'bookshelf_id,book_id',
-        });
+        for (let i = 0; i < inserts.length; i += SHELF_CRUD_CHUNK_SIZE) {
+          const chunk = inserts.slice(i, i + SHELF_CRUD_CHUNK_SIZE);
+          await supabase.from('bookshelf_items').upsert(chunk, {
+            onConflict: 'bookshelf_id,book_id',
+          });
+        }
       }
     }
 
     if (favoriteBooks.length > 0) {
       const favoriteInserts = favoriteBooks.map((b) => toCloudBookInsert(b, userId));
+      let hadFavError = false;
 
-      const favRes = await supabase.from('user_favorites').upsert(favoriteInserts, {
-        onConflict: 'user_id,book_id',
-      });
-      if (!favRes?.error) {
+      for (let i = 0; i < favoriteInserts.length; i += SHELF_CRUD_CHUNK_SIZE) {
+        const chunk = favoriteInserts.slice(i, i + SHELF_CRUD_CHUNK_SIZE);
+        const favRes = await supabase.from('user_favorites').upsert(chunk, {
+          onConflict: 'user_id,book_id',
+        });
+        if (favRes?.error) {
+          hadFavError = true;
+          break;
+        }
+      }
+      if (!hadFavError) {
         set({ lastFavoritesSyncAt: new Date().toISOString() });
       }
     }
@@ -213,44 +228,77 @@ export async function executeDeleteCloudBookshelf(
 
       const itemsSelectTable = supabase.from('bookshelf_items');
       if (typeof itemsSelectTable?.select === 'function') {
+        const selectShelfBookIds = (targetShelfId: string) =>
+          fetchPaginatedUserRows<{ book_id?: number }>(
+            () => {
+              const eqQuery = supabase
+                .from('bookshelf_items')
+                .select('book_id')
+                .eq('bookshelf_id', targetShelfId)
+                .eq('user_id', userId);
+              const orderFn = (eqQuery as { order?: unknown }).order;
+              return typeof orderFn === 'function'
+                ? (
+                    eqQuery as {
+                      order: (col: string, opts: { ascending: boolean }) => unknown;
+                    }
+                  ).order('book_id', { ascending: true })
+                : eqQuery;
+            },
+            { pageSize: 1000, maxRows: SHELF_DELETE_SCAN_MAX_ROWS }
+          );
+
         const [defaultRowsRes, shelfRowsRes] = await Promise.all([
-          supabase
-            .from('bookshelf_items')
-            .select('book_id')
-            .eq('bookshelf_id', defaultShelf.id)
-            .eq('user_id', userId),
-          supabase
-            .from('bookshelf_items')
-            .select('book_id')
-            .eq('bookshelf_id', shelfId)
-            .eq('user_id', userId),
+          selectShelfBookIds(defaultShelf.id),
+          selectShelfBookIds(shelfId),
         ]);
         if (defaultRowsRes?.error || shelfRowsRes?.error) {
           return false;
         }
-        for (const row of (defaultRowsRes?.data as Array<{ book_id?: number }> | null) ?? []) {
+        const defaultRows = defaultRowsRes.nonArrayFirstPage
+          ? ((defaultRowsRes.rawNonArrayData as Array<{ book_id?: number }> | null | undefined) ??
+            [])
+          : defaultRowsRes.data;
+        const shelfRows = shelfRowsRes.nonArrayFirstPage
+          ? ((shelfRowsRes.rawNonArrayData as Array<{ book_id?: number }> | null | undefined) ??
+            [])
+          : shelfRowsRes.data;
+        for (const row of defaultRows) {
           if (typeof row?.book_id === 'number') defaultBookIds.add(row.book_id);
         }
-        for (const row of (shelfRowsRes?.data as Array<{ book_id?: number }> | null) ?? []) {
+        for (const row of shelfRows) {
           if (typeof row?.book_id === 'number') shelfBookIds.add(row.book_id);
         }
       }
 
       const overlappingIds = Array.from(shelfBookIds).filter((id) => defaultBookIds.has(id));
       if (overlappingIds.length > 0) {
-        const overlapChain = supabase
+        const probeChain = supabase
           .from('bookshelf_items')
           .delete()
           .eq('bookshelf_id', shelfId)
           .eq('user_id', userId);
-        if (typeof (overlapChain as { in?: unknown })?.in === 'function') {
-          const overlapRes = await (
-            overlapChain as { in: (col: string, vals: number[]) => PromiseLike<{ error?: unknown }> }
-          ).in('book_id', overlappingIds);
-          if (overlapRes?.error) {
-            return false;
+        if (typeof (probeChain as { in?: unknown })?.in === 'function') {
+          for (let i = 0; i < overlappingIds.length; i += SHELF_CRUD_CHUNK_SIZE) {
+            const chunk = overlappingIds.slice(i, i + SHELF_CRUD_CHUNK_SIZE);
+            const overlapChain =
+              i === 0
+                ? probeChain
+                : supabase
+                    .from('bookshelf_items')
+                    .delete()
+                    .eq('bookshelf_id', shelfId)
+                    .eq('user_id', userId);
+            const overlapRes = await (
+              overlapChain as {
+                in: (col: string, vals: number[]) => PromiseLike<{ error?: unknown }>;
+              }
+            ).in('book_id', chunk);
+            if (overlapRes?.error) {
+              return false;
+            }
           }
-        } else if (typeof (overlapChain as { eq?: unknown })?.eq === 'function') {
+        } else if (typeof (probeChain as { eq?: unknown })?.eq === 'function') {
           for (const dupId of overlappingIds) {
             const perRowChain = supabase
               .from('bookshelf_items')

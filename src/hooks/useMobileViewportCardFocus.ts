@@ -1,5 +1,10 @@
 import { useEffect, useRef } from 'react';
 
+/**
+ * @module src/hooks/useMobileViewportCardFocus
+ * @scope Shared single-column (`< 1024px`) viewport scroll focus band (`focusBandRatio` + `32px` top/bottom edge overrides), outside-tap dismissal, and scalar `reevaluateKey` hook with clean ref syncing for `BookmarkCard` and `NotebookQuoteCard`.
+ */
+
 export interface UseMobileViewportCardFocusOptions<T extends string | number> {
   /** ID of the DOM container holding the cards */
   containerId: string;

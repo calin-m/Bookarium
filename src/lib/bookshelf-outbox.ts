@@ -88,6 +88,7 @@ export interface BookshelfSyncSlice {
   deletedFavoriteBookIds: Record<number, string>;
   lastFavoritesSyncAt: string | null;
   lastBookshelfSyncAt: string | null;
+  lastCurationSyncAt?: string | null;
   cloudBookshelves: Bookshelf[];
   cloudBookshelfItems: BookshelfItem[];
   activeBookshelfId: string | null;

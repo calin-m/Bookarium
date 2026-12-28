@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MessageSquare, Copy, Trash2, Check, X, Feather, Pencil, Crop } from 'lucide-react';
+import { MessageSquare, Copy, Trash2, Check, X, Feather, Pencil, Crop, Share2 } from 'lucide-react';
 import type { HighlightColor, FellowAnnotation } from '@/stores/useAnnotationStore';
 import { isPlaceholderUsername } from '@/stores/useFellowshipStore';
 import type { ReaderTheme } from '@/stores/useReaderStore';
@@ -30,6 +30,7 @@ export interface TextHighlightPopoverProps {
   onDelete?: () => void;
   onAdjustSelection?: () => void;
   onCopyQuote?: () => void;
+  onShareQuote?: () => void;
   onClose: () => void;
   theme?: ReaderTheme;
 }
@@ -63,6 +64,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
   onDelete,
   onAdjustSelection,
   onCopyQuote,
+  onShareQuote,
   onClose,
   theme = 'light',
 }) => {
@@ -307,7 +309,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
               onClick={() => setActiveSourceTab('fellow')}
               className={`flex-1 px-2.5 py-1 rounded-md text-[11px] font-mono font-bold transition-colors cursor-pointer active:scale-95 truncate ${
                 activeSourceTab === 'fellow'
-                  ? 'bg-amber-600 text-white shadow-2xs'
+                  ? 'bg-amber-700 text-white shadow-2xs'
                   : 'text-amber-700 dark:text-amber-400 hover:bg-amber-500/10'
               }`}
             >
@@ -486,6 +488,19 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                 >
                   {copied ? <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-4 h-4" />}
                 </button>
+
+                {onShareQuote && (
+                  <button
+                    type="button"
+                    data-testid="highlight-share-quote-btn"
+                    aria-label="Share quote card"
+                    title="Share quote card"
+                    onClick={onShareQuote}
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${mutedActionClass}`}
+                  >
+                    <Share2 className="w-4 h-4" />
+                  </button>
+                )}
 
                 {existingAnnotationId && !isFellowOnly && onAdjustSelection && (
                   <button

@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import TermsPage from './page';
+import TermsPage, { revalidate } from './page';
 import { ROUTES } from '@/config/routes';
 import { SITE_CONFIG } from '@/config/site-config';
 
@@ -30,6 +30,7 @@ describe('TermsPage', () => {
   });
 
   it('renders header, version badge, all 7 section headings, and solid border-border styling', () => {
+    expect(revalidate).toBe(false);
     const { container } = render(<TermsPage />);
 
     expect(screen.getByRole('heading', { level: 1, name: /Terms of Service/i })).toBeInTheDocument();

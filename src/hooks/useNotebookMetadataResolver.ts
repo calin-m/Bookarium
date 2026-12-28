@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * @module src/hooks/useNotebookMetadataResolver
+ * @scope Multi-source volume metadata resolver (`resolveBookDetails`, `primeReaderForBook`, `isBookOffline`, `isOffline`, internal `missingMetadataBookIds`) healing missing titles, authors, and languages across Personal and Fellow Marginalia.
+ */
+
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   useAnnotationStore,

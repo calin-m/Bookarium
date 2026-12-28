@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import PrivacyPage from './page';
+import PrivacyPage, { revalidate } from './page';
 import { ROUTES } from '@/config/routes';
 import { SITE_CONFIG } from '@/config/site-config';
 
@@ -30,7 +30,11 @@ describe('PrivacyPage', () => {
   });
 
   it('renders page header, data controller contact, and architectural manifesto with solid border-border', () => {
+    expect(revalidate).toBe(false);
     const { container } = render(<PrivacyPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
+    expect(mockPush).toHaveBeenCalledWith('/?auth=sign_in');
 
     expect(screen.getByRole('heading', { level: 1, name: /Privacy & Data Architecture/i })).toBeInTheDocument();
     expect(screen.getByText(/Transparent Data Architecture/i)).toBeInTheDocument();

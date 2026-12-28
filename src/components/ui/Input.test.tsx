@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
-import * as framerMotion from 'framer-motion';
+import * as perfTier from '@/hooks/usePerformanceTier';
 import { Input } from './Input';
 import { HIGHLIGHT_BIO_SEARCH_TYPEWRITER } from '@/config/views.config';
 
@@ -56,7 +56,7 @@ describe('Input component', () => {
   });
 
   it('isolates typewriter overlay classes from background/border bleed and supports compact search props', () => {
-    const spy = vi.spyOn(framerMotion, 'useReducedMotion').mockReturnValue(false);
+    const spy = vi.spyOn(perfTier, 'usePrefersReducedMotion').mockReturnValue(false);
     try {
       const { rerender } = render(
         <Input
@@ -110,7 +110,7 @@ describe('Input component', () => {
   });
 
   it('strips opaque background classes from implicit typewriter overlays when overlayClassName is omitted', () => {
-    const spy = vi.spyOn(framerMotion, 'useReducedMotion').mockReturnValue(false);
+    const spy = vi.spyOn(perfTier, 'usePrefersReducedMotion').mockReturnValue(false);
     try {
       render(
         <Input

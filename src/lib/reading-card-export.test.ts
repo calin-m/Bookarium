@@ -214,6 +214,18 @@ describe('reading-card-export', () => {
       expect(withoutProgress).toBe(
         'Reading “Pride and Prejudice” by Jane Austen on Bookarium — free public domain library.'
       );
+
+      const withQuote = buildReadingShareText({
+        bookId: 1342,
+        title: 'Pride and Prejudice',
+        author: 'Jane Austen',
+        theme: 'light',
+        includeProgress: false,
+        quote: 'It is a truth universally acknowledged.',
+      });
+      expect(withQuote).toBe(
+        '“It is a truth universally acknowledged.” — Pride and Prejudice by Jane Austen on Bookarium — free public domain library.'
+      );
     });
 
     it('builds all 8 zero-key social platform Web Intent URLs', () => {

@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, fireEvent } from '@testing-library/react';
-import * as framerMotion from 'framer-motion';
+import * as perfTier from '@/hooks/usePerformanceTier';
 import {
   TypewriterPlaceholder,
   TypewriterInput,
@@ -19,7 +19,7 @@ describe('TypewriterPlaceholder & TypewriterInput', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.useFakeTimers();
-    vi.spyOn(framerMotion, 'useReducedMotion').mockReturnValue(false);
+    vi.spyOn(perfTier, 'usePrefersReducedMotion').mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -197,7 +197,7 @@ describe('TypewriterPlaceholder & TypewriterInput', () => {
   });
 
   it('stays inactive under prefers-reduced-motion', () => {
-    vi.spyOn(framerMotion, 'useReducedMotion').mockReturnValue(true);
+    vi.spyOn(perfTier, 'usePrefersReducedMotion').mockReturnValue(true);
 
     render(
       <TypewriterInput
@@ -211,5 +211,27 @@ describe('TypewriterPlaceholder & TypewriterInput', () => {
     const input = screen.getByPlaceholderText('Search books...');
     expect(input).toHaveClass('placeholder:text-muted-foreground');
     expect(screen.queryByTestId('typewriter-placeholder-text')).not.toBeInTheDocument();
+  });
+
+  it('pauses cycling timers while document.visibilityState is hidden', () => {
+    const originalVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'hidden',
+    });
+
+    try {
+      render(<TypewriterPlaceholder config={TEST_CONFIG} hasValue={false} />);
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(screen.getByTestId('typewriter-placeholder-text').textContent).toContain('title');
+    } finally {
+      if (originalVisibility) {
+        Object.defineProperty(document, 'visibilityState', originalVisibility);
+      } else {
+        delete (document as unknown as Record<string, unknown>).visibilityState;
+      }
+    }
   });
 });
