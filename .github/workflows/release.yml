@@ -276,7 +276,7 @@ jobs:
           printf '%s  RELEASE_NOTES.md\n' "${EXPECTED_NOTES_SHA256}" | sha256sum -c -
 
       - name: Create Official GitHub Release
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ needs.verify.outputs.tag }}
           name: Bookarium ${{ needs.verify.outputs.tag }}
