@@ -1,7 +1,7 @@
 /**
  * @module src/stores/useAuthStore
- * @scope Authentication lifecycle, Cloudflare Turnstile & honeypot bot guards, delegated profile/credential/session-challenge actions (`auth-profile-sync.ts`, `auth-credentials-actions.ts`), best-effort pre-sign-out write flush (`flushAllPendingWritesBeforeSignOut`), active session verification (`hasVerifiedCloudSyncSession`, `shouldVerifyCloudSession`, `verifyActiveCloudSession`), atomic fail-closed GDPR account deletion, minimized offline auth persistence, guest device wipe, and 4-layer Rule 9 parity.
- * @invariant Non-wipe `resetClientAuthState` teardown must clear all user collections (`customDefaults`, `speechVoiceURI`, `preferencesUpdatedAt`, plus `useThemeStore`/`useReaderStore` light baseline when `hadAuthenticatedUser` is true while leaving unauthenticated guest themes untouched) BEFORE setting `user: null` while preserving IndexedDB `offline_books` and anonymous root `'/'` HTML (non-`_rsc` / non-`RSC: 1`) inside `bookarium-app-shell-*` Cache Storage, resetting reader shell warmup (`resetReaderShellWarmup`), and pruning sensitive/dynamic HTML/RSC (`/account*`, `/u/*`, `_rsc`, `RSC: 1`) entries; voluntary `signOut()` invokes best-effort `flushAllPendingWritesBeforeSignOut(user.id)` prior to auth session termination, whereas `deleteAccount()` invokes atomic `supabase.rpc('delete_current_user')` first without flushing writes and fails closed on any server error before canceling pending cloud debounce timers (`cancelAllPendingCloudDebounceTimers`) and invoking `resetClientAuthState({ wipeDeviceStorage: true })` (shared directly with zero server calls by guest `clearGuestDeviceData`, and broadcast to sibling open tabs via `BroadcastChannel('bookarium-sessions-sync')` `'device-wipe'`), resetting auth session/profile state alongside all 8 user/preference Zustand stores (`useJurisdictionStore` preserved), all consumed-recovery markers (`clearConsumedRecoveryMarker(null)`), registered TanStack Query caches (`registerQueryClientClearer`), localStorage keys/quote caches, cookies, `bookarium-app-shell-*` Cache Storage (`clearServiceWorkerAppShellCaches`), and IndexedDB in lockstep (`Rule 9`).
+ * @scope Authentication lifecycle, Cloudflare Turnstile forwarding, delegated profile/credential/session-challenge actions (`auth-profile-sync.ts`, `auth-credentials-actions.ts`), best-effort pre-sign-out write flush (`flushAllPendingWritesBeforeSignOut`), active session verification (`hasVerifiedCloudSyncSession`, `shouldVerifyCloudSession`, `verifyActiveCloudSession`), atomic fail-closed GDPR account deletion, minimized offline auth persistence, guest device wipe, and 4-layer Rule 9 parity.
+ * @invariant Non-wipe `resetClientAuthState` teardown must clear all user collections (`customDefaults`, `customDefaultsUpdatedAt`, `speechVoiceURI`, `preferencesUpdatedAt`, plus `useThemeStore`/`useReaderStore` light baseline when `hadAuthenticatedUser` is true while leaving unauthenticated guest themes untouched) BEFORE setting `user: null` while preserving IndexedDB `offline_books` and anonymous root `'/'` HTML (non-`_rsc` / non-`RSC: 1`) inside `bookarium-app-shell-*` Cache Storage, resetting reader shell warmup (`resetReaderShellWarmup`), clearing in-memory active session caches (`clearAccountSessionsCache`), and pruning sensitive/dynamic HTML/RSC (`/account*`, `/u/*`, `_rsc`, `RSC: 1`) entries; voluntary `signOut()` invokes best-effort `flushAllPendingWritesBeforeSignOut(user.id)` prior to auth session termination, inspects `{ error }` on `supabase.auth.signOut({ scope })`, and always falls back to `supabase.auth.signOut({ scope: 'local' })` when `{ scope: 'global' }` fails or throws so local `sb-*-auth-token` cookies are purged before `resetClientAuthState` runs in `finally` (and rethrows a descriptive error explaining whether local sign-out succeeded while remote revocation failed), whereas `deleteAccount()` invokes atomic `supabase.rpc('delete_current_user')` first without flushing writes and fails closed on any server error before canceling pending cloud debounce timers (`cancelAllPendingCloudDebounceTimers`), executing best-effort global revocation with a `{ scope: 'local' }` cookie-clearing fallback on failure, and invoking `resetClientAuthState({ wipeDeviceStorage: true })` (shared directly with zero server calls by guest `clearGuestDeviceData`, and broadcast to sibling open tabs via `BroadcastChannel('bookarium-sessions-sync')` `'device-wipe'`), resetting auth session/profile state alongside all 8 user/preference Zustand stores (`useJurisdictionStore` preserved), all consumed-recovery markers (`clearConsumedRecoveryMarker(null)`), registered TanStack Query caches (`registerQueryClientClearer`), localStorage keys/quote caches, cookies, `bookarium-app-shell-*` Cache Storage (`clearServiceWorkerAppShellCaches`), and IndexedDB in lockstep (`Rule 9`).
  * @invariant Persist `STORAGE_KEYS.PENDING_STORE_CLEANUP` synchronously across teardowns so interrupted reloads finish cleanup in `initializeAuth()` without affecting offline signed-in sessions or guest users, scope `pendingProfileUpdates` to `{ userId, patch }` so account switches never flush another user's offline edits, sanitize persisted `bookarium-auth-profile` user payloads via `sanitizePersistedAuthUser` (`auth-payload-utils.ts`), and await module-scoped `waitForActiveLocalStoreCleanup()` / `prepareStoreForAuthenticatedUser()` barriers across interactive sign-in, sign-up, `onAuthStateChange`, and cloud sync transitions so rapid account switches never overwrite fresh sessions or overlap stores.
  * @invariant Delegate profile sync (`get_own_profile()`, `profileSyncController = createUserSyncController()`, write-only `flushPendingProfileUpdates`, `sanitizeProfileUpdatePayload`) via `createAuthProfileActions` and credential/OTP/session/reauthentication actions (`requestPasswordReauthentication()`, progressive `nonce` forwarding in `updatePassword()`, `request_account_deletion_challenge()`, `verifyDeletionSession()`, Turnstile forwarding, `try/catch` error normalization in `requestAccountDeletion`) via `createAuthCredentialsActions`, sequence `onAuthStateChange` store cleanups with monotonic `authTransitionSeq` guards alongside active module cleanup awaits so stale sign-outs never clobber rapid sign-ins, skip redundant `fetchProfile()` on `TOKEN_REFRESHED` when `profile.id === user.id` and throttle other auth-event profile syncs via `AUTH_EVENT_PROFILE_COOLDOWN_MS` (`15_000ms`), seed `lastSessionCheckAtMs` and broadcast `'session-verified'` on clean `checkInitialUser()` resolution, coordinate live session validity checks (supporting optional `minCooldownMs`) across open tabs via `BroadcastChannel('bookarium-sessions-sync')` `'session-verified'` timestamps (`SESSION_VALIDITY_CHECK_COOLDOWN_MS = 300_000`), match auth cookies strictly against `SUPABASE_AUTH_COOKIE_PATTERN` (excluding PKCE `*-code-verifier` cookies), skip redundant `document.cookie` writes inside `syncAuthCookieHint`, and verify `verifyActiveCloudSession` strictly read-only/coalesced via `coalesceInFlight`.
  * @rationale Ordering atomic `delete_current_user()` ahead of teardown eliminates partial-data wipes, pre-sign-out best-effort flushing preserves offline edits during clean logouts, minimizing `localStorage` payloads reduces PII exposure, and hydrating own preferences through `get_own_profile()` pairs with PostgreSQL column-level `profiles.preferences` locking.
@@ -591,6 +591,12 @@ async function runSingleLocalStoreCleanupPass(
       clearPublicScholarProfileCache();
     },
     async () => {
+      const { clearAccountSessionsCache } = await import(
+        '@/hooks/useAccountSessionsManager'
+      );
+      clearAccountSessionsCache();
+    },
+    async () => {
       const { useReaderStore } = await import('@/stores/useReaderStore');
       const { resolveDefaultReaderFontSize } = await import('@/config/reader-config');
       if (wipeDeviceStorage) {
@@ -653,6 +659,7 @@ async function runSingleLocalStoreCleanupPass(
         const preferencesStore = usePreferencesStore.getState();
         preferencesStore.setPreferencesUpdatedAt(null);
         preferencesStore.setCustomDefaults(null);
+        preferencesStore.setCustomDefaultsUpdatedAt(null);
         preferencesStore.setSpeechVoiceURI(null);
       },
       async () => {
@@ -1176,7 +1183,42 @@ export const useAuthStore = create<AuthState>()(
 
     try {
       const supabase = createClient();
-      await supabase.auth.signOut({ scope });
+      let signOutError: { code?: string; message?: string } | null = null;
+      let thrownError: unknown = null;
+      try {
+        const signOutResult = await supabase.auth.signOut({ scope });
+        signOutError = extractSupabaseError(signOutResult);
+      } catch (err: unknown) {
+        thrownError = err;
+      }
+
+      if (thrownError !== null || signOutError !== null) {
+        if (scope === 'global') {
+          try {
+            await supabase.auth.signOut({ scope: 'local' });
+          } catch {
+            // Non-blocking fallback so local sb-*-auth-token cookies are purged
+          }
+        }
+        if (thrownError !== null) {
+          if (scope === 'global') {
+            const detail =
+              thrownError instanceof Error && thrownError.message
+                ? thrownError.message.trim()
+                : '';
+            throw new Error(
+              `Signed out on this browser, but failed to revoke sessions on other devices${detail ? `: ${detail}` : '.'}`
+            );
+          }
+          throw thrownError;
+        }
+        const detail = signOutError?.message ? signOutError.message.trim() : '';
+        throw new Error(
+          scope === 'global'
+            ? `Signed out on this browser, but failed to revoke sessions on other devices${detail ? `: ${detail}` : '.'}`
+            : detail || 'Failed to sign out from this browser.'
+        );
+      }
     } finally {
       await resetClientAuthState(set, {
         userId: user?.id,
@@ -1222,11 +1264,24 @@ export const useAuthStore = create<AuthState>()(
       await cancelAllPendingCloudDebounceTimers();
 
       // 3. Best-effort global session revocation (delete_current_user() already cascades auth.users),
+      // falling back to local cookie purge if global logout throws or returns an error,
       // then wipe all local persisted user stores, IndexedDB books/covers, and browser caches
+      let globalSignOutFailed = false;
       try {
-        await supabase.auth.signOut({ scope: 'global' });
+        const signOutResult = await supabase.auth.signOut({ scope: 'global' });
+        if (extractSupabaseError(signOutResult)) {
+          globalSignOutFailed = true;
+        }
       } catch {
         // Non-blocking if auth.users cascade already invalidated the JWT on GoTrue
+        globalSignOutFailed = true;
+      }
+      if (globalSignOutFailed) {
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch {
+          // Non-blocking local fallback so sb-*-auth-token cookies are purged
+        }
       }
       await resetClientAuthState(set, {
         userId: user.id,

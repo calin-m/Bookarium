@@ -1,13 +1,17 @@
 /**
  * @module scripts/lib/verify/pass5-docs-and-architecture
  * @scope Pass 5 Gate 6 semantic documentation and architecture parity module exporting `countRepoTestSuites` and `validateSemanticDocsAndArchitectureParity`.
- * @invariant Enforce valid `npm run` commands, relative links, dead-path bans, GitHub template parity, V8 threshold/suite/index/jurisdiction count parity, bidirectional `docs/ARCHITECTURE.md`↔`docs/architecture/*.md` TOC & corpus parity, Service Worker `CACHE_NAME`/version parity across architecture corpus, `README.md`, and `docs/INFRASTRUCTURE.md`, Mermaid diagram validity, workflow/cron/SHA-pin parity, and `ci.yml` generated-artifact circular parity + `.husky/pre-push` `verify-build.js` binding with zero `exec`/`execSync` calls.
- * @rationale Isolating the 908-line Gate 6 semantic parity suite keeps `verify-build.js` maintainable and allows direct fixture testing of `countRepoTestSuites` and doc parity rules.
+ * @invariant Enforce valid `npm run` commands, relative links, dead-path bans, GitHub template parity, V8 threshold/suite/index/jurisdiction count parity, bidirectional `docs/ARCHITECTURE.md`↔`docs/architecture/*.md` TOC & corpus parity, Service Worker `CACHE_NAME`/version parity across architecture corpus, `README.md`, and `docs/INFRASTRUCTURE.md`, Mermaid diagram validity, workflow/cron/SHA-pin parity, and `ci.yml` generated-artifact circular parity + mandatory `.husky/pre-commit` (`approval-gate.js`, `verify-build.js`/`security:audit`, `typecheck`, `lint`) and optional `.husky/pre-push` (full `verify-build.js` without `--security-only`/`--fast`) bindings with zero `exec`/`execSync` calls.
+ * @rationale Isolating the 970-line Gate 6 semantic parity suite keeps `verify-build.js` maintainable and allows direct fixture testing of `countRepoTestSuites` and doc parity rules.
  * @adr ADR-073, ADR-079, ADR-080, ADR-081, ADR-084
  */
 
 const fs = require('fs');
 const path = require('path');
+const {
+  validatePreCommitHookContent,
+  validatePrePushHookContent,
+} = require('../../approval-gate');
 const {
   extractRuntimeSpecConstants,
   extractSqlSchemaEntities,
@@ -43,21 +47,6 @@ function validateSemanticDocsAndArchitectureParity(
     }
   }
 
-  function countRepoTestSuites(dir) {
-    let count = 0;
-    if (!fs.existsSync(dir)) return 0;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (entry.name !== 'node_modules' && entry.name !== '.next') {
-          count += countRepoTestSuites(full);
-        }
-      } else if (entry.name.endsWith('.test.ts') || entry.name.endsWith('.test.tsx')) {
-        count++;
-      }
-    }
-    return count;
-  }
   const actualSuiteCount =
     countRepoTestSuites(path.join(rootDir, 'src')) +
     countRepoTestSuites(path.join(rootDir, 'scripts'));
@@ -754,13 +743,20 @@ function validateSemanticDocsAndArchitectureParity(
               ciTrackedPaths.push(cleaned);
             }
           }
-          const prePushTxt = fs.existsSync(path.join(rootDir, '.husky', 'pre-push'))
-            ? fs.readFileSync(path.join(rootDir, '.husky', 'pre-push'), 'utf-8')
+          const preCommitPath = path.join(rootDir, '.husky', 'pre-commit');
+          const preCommitTxt = fs.existsSync(preCommitPath)
+            ? fs.readFileSync(preCommitPath, 'utf-8')
             : '';
-          if (!prePushTxt || !/(?:scripts\/verify-build\.js|npm\s+run\s+verify(?::build)?)/.test(prePushTxt)) {
-            docViolations.push(
-              '.husky/pre-push is missing or does not invoke full scripts/verify-build.js (required for ci.yml parity).'
-            );
+          const preCommitViolations = validatePreCommitHookContent(preCommitTxt);
+          for (const v of preCommitViolations) {
+            docViolations.push(`${v} (required for ci.yml parity).`);
+          }
+          const prePushPath = path.join(rootDir, '.husky', 'pre-push');
+          if (fs.existsSync(prePushPath)) {
+            const prePushTxt = fs.readFileSync(prePushPath, 'utf-8');
+            for (const v of validatePrePushHookContent(prePushTxt)) {
+              docViolations.push(`${v} (required for ci.yml parity).`);
+            }
           }
           const astToolingPath = path.join(rootDir, 'docs', 'architecture', 'ast-topology-and-tooling.md');
           const astToolingTxt = fs.existsSync(astToolingPath)
@@ -961,7 +957,7 @@ function validateSemanticDocsAndArchitectureParity(
       }
       if (layerSuiteSum !== actualSuiteCount) {
         docViolations.push(
-          `Architectural Layer Test Suite Distribution sum (${layerSuiteSum}) in docs/ARCHITECTURE.md does not match total test suites on disk (${actualSuiteCount}; update layerDefs in scripts/lib/ast-parser.js and run "npm run docs:sync").`
+          `Architectural Layer Test Suite Distribution sum (${layerSuiteSum}) in docs/ARCHITECTURE.md does not match total test suites on disk (${actualSuiteCount}; update layerDefs in scripts/lib/ast/architecture-catalogs.js and run "npm run docs:sync").`
         );
       }
     }

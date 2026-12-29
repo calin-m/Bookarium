@@ -5,6 +5,7 @@ import { QueryClient } from '@tanstack/react-query';
 import {
   Providers,
   useAuthHint,
+  sanitizeVercelTelemetryEvent,
   VISIBILITY_SYNC_COOLDOWN_MS,
   ONLINE_SESSION_CHECK_COOLDOWN_MS,
   SESSION_HEARTBEAT_INTERVAL_MS,
@@ -14,6 +15,18 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useThemeStore } from '@/stores/useThemeStore';
 
 let mockPathname = '/';
+
+vi.mock('@vercel/analytics/next', () => ({
+  Analytics: ({ beforeSend }: { beforeSend?: (e: { type: string; url: string }) => unknown }) => (
+    <div data-testid="vercel-analytics" data-has-beforesend={Boolean(beforeSend)} />
+  ),
+}));
+
+vi.mock('@vercel/speed-insights/next', () => ({
+  SpeedInsights: ({ beforeSend }: { beforeSend?: (e: { type: string; url: string }) => unknown }) => (
+    <div data-testid="vercel-speed-insights" data-has-beforesend={Boolean(beforeSend)} />
+  ),
+}));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
@@ -495,22 +508,6 @@ describe('Providers component', () => {
     expect(screen.queryByTestId('auth-modal-card')).not.toBeInTheDocument();
   });
 
-  it('propagates SSR cspNonce strictly in memory via useCspNonce()', async () => {
-    const { useCspNonce } = await import('./providers');
-    function NonceConsumer() {
-      const nonce = useCspNonce();
-      return <div data-testid="csp-nonce-value">{nonce || 'none'}</div>;
-    }
-
-    render(
-      <Providers cspNonce="MTIzNDU2Nzg5MDEyMzQ1Ng==">
-        <NonceConsumer />
-      </Providers>
-    );
-
-    expect(screen.getByTestId('csp-nonce-value')).toHaveTextContent('MTIzNDU2Nzg5MDEyMzQ1Ng==');
-  });
-
   it('does not auto-open foreign sign-in AuthModal over an already signed-in user session on ?auth_notice=', () => {
     window.location.search = '?auth_notice=email_verified';
     const openSpy = vi.fn();
@@ -573,6 +570,9 @@ describe('Providers component', () => {
       </Providers>
     );
     expect(screen.getByText('Bot Check')).toBeInTheDocument();
+    expect(screen.getByTestId('vercel-analytics')).toHaveAttribute('data-has-beforesend', 'true');
+    expect(screen.getByTestId('vercel-speed-insights')).toHaveAttribute('data-has-beforesend', 'true');
+    expect(sanitizeVercelTelemetryEvent(sampleEvent)).toBeNull();
 
     if (webdriverDescriptor) {
       Object.defineProperty(window.navigator, 'webdriver', webdriverDescriptor);
@@ -582,7 +582,101 @@ describe('Providers component', () => {
         value: false,
       });
     }
-    expect(sampleEvent.url).toContain('bookarium.vercel.app');
+    expect(sanitizeVercelTelemetryEvent(sampleEvent)).toBe(sampleEvent);
+  });
+
+  it('Batch A (SEC-1): sanitizeVercelTelemetryEvent drops /auth/* routes and strips sensitive auth params and hashes', () => {
+    const webdriverDescriptor = Object.getOwnPropertyDescriptor(window.navigator, 'webdriver');
+    Object.defineProperty(window.navigator, 'webdriver', {
+      configurable: true,
+      value: false,
+    });
+
+    try {
+      expect(
+        sanitizeVercelTelemetryEvent({
+          type: 'pageview',
+          url: 'https://bookarium.vercel.app/auth/verify?token_hash=secret123&type=recovery',
+        })
+      ).toBeNull();
+      expect(
+        sanitizeVercelTelemetryEvent({
+          type: 'pageview',
+          url: 'https://bookarium.vercel.app/auth/callback?code=pkce-code&next=/account',
+        })
+      ).toBeNull();
+      expect(
+        sanitizeVercelTelemetryEvent({
+          type: 'pageview',
+          url: 'https://bookarium.vercel.app/auth/confirm-deletion',
+        })
+      ).toBeNull();
+      expect(
+        sanitizeVercelTelemetryEvent({
+          type: 'pageview',
+          url: 'https://bookarium.vercel.app/auth',
+        })
+      ).toBeNull();
+
+      const sanitizedQuery = sanitizeVercelTelemetryEvent({
+        type: 'pageview',
+        url: 'https://bookarium.vercel.app/account?tab=security&TOKEN_HASH=abc&token=xyz&code=123&type=magiclink&next=/bookshelf&access_token=at&refresh_token=rt',
+      });
+      expect(sanitizedQuery).toEqual({
+        type: 'pageview',
+        url: 'https://bookarium.vercel.app/account?tab=security',
+      });
+
+      const sanitizedHash = sanitizeVercelTelemetryEvent({
+        type: 'pageview',
+        url: 'https://bookarium.vercel.app/#access_token=secret&refresh_token=rt',
+      });
+      expect(sanitizedHash).toEqual({
+        type: 'pageview',
+        url: 'https://bookarium.vercel.app/',
+      });
+      expect(
+        sanitizeVercelTelemetryEvent({
+          type: 'pageview',
+          url: 'https://bookarium.vercel.app/AUTH/verify?token_hash=secret',
+        })
+      ).toBeNull();
+      expect(
+        sanitizeVercelTelemetryEvent({
+          type: 'pageview',
+          url: 'https://bookarium.vercel.app/#id_token=jwt123',
+        })
+      ).toEqual({
+        type: 'pageview',
+        url: 'https://bookarium.vercel.app/',
+      });
+      expect(
+        sanitizeVercelTelemetryEvent({
+          type: 'pageview',
+          url: 'https://bookarium.vercel.app/#provider_token=pt123',
+        })
+      ).toEqual({
+        type: 'pageview',
+        url: 'https://bookarium.vercel.app/',
+      });
+
+      const cleanEvent = {
+        type: 'pageview',
+        url: 'https://bookarium.vercel.app/read/1342?page=2#chapter-1',
+      };
+      expect(sanitizeVercelTelemetryEvent(cleanEvent)).toBe(cleanEvent);
+
+      expect(
+        sanitizeVercelTelemetryEvent({
+          type: 'pageview',
+          url: 'http://[invalid-url',
+        })
+      ).toBeNull();
+    } finally {
+      if (webdriverDescriptor) {
+        Object.defineProperty(window.navigator, 'webdriver', webdriverDescriptor);
+      }
+    }
   });
 
   it('defers syncAllStoresWithCloud while local store cleanup is active and handles bookarium:auth-token-refreshed', async () => {
@@ -688,6 +782,8 @@ describe('Providers component', () => {
     expect(initAuthSpy).not.toHaveBeenCalled();
     expect(syncAllStoresWithCloud).not.toHaveBeenCalled();
     expect(screen.queryByTestId('global-cursor-tooltip')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('vercel-analytics')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('vercel-speed-insights')).not.toBeInTheDocument();
 
     useAuthStore.setState({ user: null });
   });
@@ -720,6 +816,28 @@ describe('Providers component', () => {
     useAuthStore.setState({ user: null });
     replaceStateSpy.mockRestore();
     openAuthModalSpy.mockRestore();
+  });
+
+  it('CQ-3: displays and dismisses global-signout-partial-notice banner when redirected with ?auth_error=global_signout_partial', async () => {
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
+    useAuthStore.setState({ user: null });
+    window.location.search = '?auth_error=global_signout_partial';
+    window.location.pathname = '/';
+
+    render(
+      <Providers>
+        <div>Catalog</div>
+      </Providers>
+    );
+
+    const alert = await screen.findByTestId('global-signout-partial-notice');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert).toHaveTextContent(/Signed Out on This Browser Only/i);
+    expect(replaceStateSpy).toHaveBeenCalledWith({}, '', '/');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss global sign-out warning' }));
+    expect(screen.queryByTestId('global-signout-partial-notice')).not.toBeInTheDocument();
+    replaceStateSpy.mockRestore();
   });
 });
 

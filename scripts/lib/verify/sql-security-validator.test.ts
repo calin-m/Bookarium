@@ -40,5 +40,30 @@ describe('scripts/lib/verify/sql-security-validator', () => {
     expect(schemaSql).toContain('trg_symposium_sessions_decline_cooldown');
     expect(schemaSql).toContain('IF NOT v_target_is_public THEN');
     expect(schemaSql).toContain("IF OLD.status = 'active' AND NEW.host_progress >= 100 AND NEW.fellow_progress >= 100 THEN");
+
+    // Verify new Pillar 6 assertions catch regressions back to FOR EACH ROW or missing guards
+    const rowTriggerRegression = schemaSql.replace(
+      /CREATE TRIGGER trg_bookshelves_row_quota[\s\S]*?EXECUTE FUNCTION public\.enforce_user_row_quota\('50'\);/i,
+      `CREATE TRIGGER trg_bookshelves_row_quota\n  AFTER INSERT ON public.bookshelves\n  FOR EACH ROW\n  EXECUTE FUNCTION public.enforce_user_row_quota('50');`
+    );
+    expect(
+      sqlVal
+        .validateSqlSchemaSecurity(rowTriggerRegression, { checkProjectInvariants: true })
+        .some((v: string) => /FOR EACH STATEMENT/i.test(v))
+    ).toBe(true);
+
+    const missingBookshelfGuard = schemaSql.replace(/enforce_bookshelf_immutability/g, 'removed_guard');
+    expect(
+      sqlVal
+        .validateSqlSchemaSecurity(missingBookshelfGuard, { checkProjectInvariants: true })
+        .some((v: string) => /enforce_bookshelf_immutability/i.test(v))
+    ).toBe(true);
+
+    const missingCancelRpc = schemaSql.replace(/cancel_account_deletion_challenge/g, 'removed_rpc');
+    expect(
+      sqlVal
+        .validateSqlSchemaSecurity(missingCancelRpc, { checkProjectInvariants: true })
+        .some((v: string) => /cancel_account_deletion_challenge/i.test(v))
+    ).toBe(true);
   });
 });

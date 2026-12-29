@@ -21,6 +21,8 @@ import {
   guardContentAssetRequest,
   guardScraperBotRequest,
   resolveTrustedProxyHops,
+  resolveTrustedRequestOrigin,
+  isSameOriginBrowserRequest,
   escapePostgrestIlikePattern,
   isScannerProbePathname,
 } from './api-utils';
@@ -650,6 +652,114 @@ describe('api-utils', () => {
           headers: new Headers({ 'x-forwarded-for': 'unknown' }),
         })
       ).toBe('unknown');
+    });
+
+    it('Batch B (SEC-3, SEC-14): validates rightmost-hop resolveTrustedRequestOrigin and strict isSameOriginBrowserRequest', () => {
+      // Untrusted deployment ignores spoofed leftmost x-forwarded-host/proto
+      vi.stubEnv('VERCEL', '0');
+      vi.stubEnv('TRUST_CLOUDFLARE_HEADERS', 'false');
+      vi.stubEnv('TRUSTED_PROXY_HOPS', '');
+      expect(
+        resolveTrustedRequestOrigin({
+          url: 'http://internal.local/api/profiles/revalidate',
+          headers: new Headers({
+            host: 'bookarium.example',
+            'x-forwarded-host': 'evil.example, proxy.example',
+            'x-forwarded-proto': 'https, http',
+          }),
+        })
+      ).toBe('http://bookarium.example');
+
+      // Explicit TRUSTED_PROXY_HOPS selects rightmost trusted hop
+      vi.stubEnv('TRUSTED_PROXY_HOPS', '2');
+      expect(
+        resolveTrustedRequestOrigin({
+          url: 'http://internal.local/api/profiles/revalidate',
+          headers: new Headers({
+            'x-forwarded-host': 'spoof.example, app.bookarium.example, edge.internal',
+            'x-forwarded-proto': 'http, https, http',
+          }),
+        })
+      ).toBe('https://app.bookarium.example');
+
+      // VERCEL=1 selects rightmost hop
+      vi.stubEnv('VERCEL', '1');
+      expect(
+        resolveTrustedRequestOrigin({
+          url: 'http://127.0.0.1:3000/auth/callback',
+          headers: new Headers({
+            'x-forwarded-host': 'evil.example, bookarium.vercel.app',
+            'x-forwarded-proto': 'http, https',
+          }),
+        })
+      ).toBe('https://bookarium.vercel.app');
+
+      // isSameOriginBrowserRequest rejects cross-site, same-site, missing Origin without same-origin fetch, and Origin: null unless opted in
+      expect(
+        isSameOriginBrowserRequest({
+          url: 'https://bookarium.vercel.app/api/profiles/revalidate',
+          headers: new Headers({ 'sec-fetch-site': 'same-site', origin: 'https://sub.bookarium.vercel.app' }),
+        })
+      ).toBe(false);
+      expect(
+        isSameOriginBrowserRequest({
+          url: 'https://bookarium.vercel.app/api/profiles/revalidate',
+          headers: new Headers({}),
+        })
+      ).toBe(false);
+      expect(
+        isSameOriginBrowserRequest({
+          url: 'https://bookarium.vercel.app/api/profiles/revalidate',
+          headers: new Headers({ origin: 'null', 'sec-fetch-site': 'same-origin' }),
+        })
+      ).toBe(false);
+      expect(
+        isSameOriginBrowserRequest(
+          {
+            url: 'https://bookarium.vercel.app/auth/callback',
+            headers: new Headers({ origin: 'null', 'sec-fetch-site': 'same-origin' }),
+          },
+          { allowNullOriginWithSameOriginFetch: true }
+        )
+      ).toBe(true);
+
+      // CQ-15: TRUSTED_PROXY_HOPS="0" / "false" stay disabled and ?/# in Host are rejected
+      vi.stubEnv('VERCEL', '0');
+      vi.stubEnv('TRUST_CLOUDFLARE_HEADERS', 'false');
+      vi.stubEnv('TRUSTED_PROXY_HOPS', '0');
+      expect(
+        resolveTrustedRequestOrigin({
+          url: 'http://internal.local/api/profiles/revalidate',
+          headers: new Headers({
+            host: 'bookarium.example',
+            'x-forwarded-host': 'evil.example',
+            'x-forwarded-proto': 'https',
+          }),
+        })
+      ).toBe('http://bookarium.example');
+      vi.stubEnv('TRUSTED_PROXY_HOPS', 'false');
+      expect(
+        resolveTrustedRequestOrigin({
+          url: 'http://internal.local/api/profiles/revalidate',
+          headers: new Headers({
+            host: 'bookarium.example',
+            'x-forwarded-host': 'evil.example',
+          }),
+        })
+      ).toBe('http://bookarium.example');
+      expect(
+        resolveTrustedRequestOrigin({
+          url: 'http://internal.local/api/profiles/revalidate',
+          headers: new Headers({ host: 'evil.example?foo=bar' }),
+        })
+      ).toBeNull();
+      expect(
+        resolveTrustedRequestOrigin({
+          url: 'http://internal.local/api/profiles/revalidate',
+          headers: new Headers({ host: 'evil.example#frag' }),
+        })
+      ).toBeNull();
+      vi.unstubAllEnvs();
     });
   });
 });

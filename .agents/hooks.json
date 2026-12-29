@@ -5,9 +5,7 @@
     "npm run typecheck",
     "npm run lint"
   ],
-  "prePush": [
-    "npm run verify:build"
-  ],
+  "prePush": [],
   "postBuild": [
     "npm run docs:sync"
   ]

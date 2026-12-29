@@ -1,8 +1,8 @@
 # Focus Reader, Components, Zustand State & Domain Contracts — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-28`  
-> **Topology Health**: `415` Modules Analyzed • `2081` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-29`  
+> **Topology Health**: `415` Modules Analyzed • `2084` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -223,7 +223,7 @@ Auto-extracted dynamically from **180 Production UI Components** using Babel AST
 | **`AccountTypographySubPanel`** | Account | `AccountTypographySubPanelProps` | `theme`, `fontFamily`, `onFontFamilyChange`, `fontSize`, `onFontSizeChange`, `lineHeight`, `onLineHeightChange`, `brightness`, `onBrightnessChange`, `readingMode`, `onReadingModeChange`, `columnWidth`, `onColumnWidthChange`, `pageTransition`, `onPageTransitionChange`, `spoilerShieldEnabled`, `onSpoilerShieldChange`, `exitBookmarkReminderEnabled`, `onExitBookmarkReminderChange` | [`src/components/account/AccountTypographySubPanel.tsx`](../../src/components/account/AccountTypographySubPanel.tsx) |
 | **`AccountWorkspaceSkeleton`** | Account | `AccountWorkspaceSkeletonProps` | `includeChrome`, `testId` | [`src/components/account/AccountWorkspaceSkeleton.tsx`](../../src/components/account/AccountWorkspaceSkeleton.tsx) |
 | **`ConnectedAccountPreferencesSection`** | Account | `ConnectedAccountPreferencesSectionProps` | `onThemeChange` | [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx) |
-| **`ConnectedAccountSecuritySection`** | Account | `ConnectedAccountSecuritySectionProps` | `user`, `isRecoveryMode`, `onClearRecoveryParam`, `activeTab`, `isOffline`, `isPreviewMode`, `onAfterSignOut`, `onModalOpenChange`, `onRefreshingSessionsChange` | [`src/components/account/ConnectedAccountSecuritySection.tsx`](../../src/components/account/ConnectedAccountSecuritySection.tsx) |
+| **`ConnectedAccountSecuritySection`** | Account | `ConnectedAccountSecuritySectionProps` | `user`, `isRecoveryMode`, `onClearRecoveryParam`, `activeTab`, `isOffline`, `isPreviewMode`, `onAfterSignOut`, `onGlobalSignOutError`, `onModalOpenChange`, `onRefreshingSessionsChange` | [`src/components/account/ConnectedAccountSecuritySection.tsx`](../../src/components/account/ConnectedAccountSecuritySection.tsx) |
 | **`HighlightBioPickerModal`** | Account | `HighlightBioPickerModalProps` | `isOpen`, `onClose`, `currentBio`, `currentBookId`, `onSelectHighlight` | [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx) |
 | **`OfflineStorageLimitCard`** | Account | `OfflineStorageLimitCardProps` | `offlineStorageLimitMb`, `onOfflineStorageLimitChange`, `offlineUsageBytes`, `offlineBookCount`, `browserUsageBytes`, `isStoragePersisted`, `onRequestPersistentStorage`, `className` | [`src/components/account/OfflineStorageLimitCard.tsx`](../../src/components/account/OfflineStorageLimitCard.tsx) |
 | **`FellowshipInvitationsSubTab`** | Account/symposium | `FellowshipInvitationsSubTabProps` | `userId`, `pendingCircles`, `pendingSymposiums`, `isOffline`, `onAcceptCircleInvite`, `onDeclineCircleInvite`, `onCancelCircleInvite`, `onAcceptSymposiumInvite`, `onDeclineSymposiumInvite`, `onCancelSymposiumInvite` | [`src/components/account/symposium/FellowshipInvitationsSubTab.tsx`](../../src/components/account/symposium/FellowshipInvitationsSubTab.tsx) |
@@ -397,7 +397,7 @@ Zustand client-side state stores programmatically verified across **10 State Mod
 
 ### 3. `useAuthStore` ([`src/stores/useAuthStore.ts`](../../src/stores/useAuthStore.ts))
 * **Storage Key**: `bookarium-auth-profile` (localStorage)
-* **Role & State**: Authentication lifecycle, Cloudflare Turnstile & honeypot bot guards, delegated profile/credential/session-challenge actions (`auth-profile-sync.ts`, `auth-credentials-actions.ts`), best-effort pre-sign-out write flush (`flushAllPendingWritesBeforeSignOut`), active session verification (`hasVerifiedCloudSyncSession`, `shouldVerifyCloudSession`, `verifyActiveCloudSession`), atomic fail-closed GDPR account deletion, minimized offline auth persistence, guest device wipe, and 4-layer Rule 9 parity.
+* **Role & State**: Authentication lifecycle, Cloudflare Turnstile forwarding, delegated profile/credential/session-challenge actions (`auth-profile-sync.ts`, `auth-credentials-actions.ts`), best-effort pre-sign-out write flush (`flushAllPendingWritesBeforeSignOut`), active session verification (`hasVerifiedCloudSyncSession`, `shouldVerifyCloudSession`, `verifyActiveCloudSession`), atomic fail-closed GDPR account deletion, minimized offline auth persistence, guest device wipe, and 4-layer Rule 9 parity.
 
 ### 4. `useBookshelfStore` ([`src/stores/useBookshelfStore.ts`](../../src/stores/useBookshelfStore.ts))
 * **Storage Key**: `STORAGE_KEYS.BOOKSHELF` (localStorage)

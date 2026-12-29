@@ -255,6 +255,27 @@ describe('country-resolver', () => {
       expect(resolveCountryFromHeaderAndCookieStore(new Headers(), 'es')).toBe('ES');
       expect(resolveCountryFromHeaderAndCookieStore(new Headers(), getCookie(undefined))).toBe('US');
     });
+
+    it('Batch B (SEC-7): maps anonymous/Tor proxy codes (T1, A1, A2) explicitly to XX (LIFE_70) instead of failing open to US', () => {
+      vi.stubEnv('VERCEL', '');
+      vi.stubEnv('TRUST_CLOUDFLARE_HEADERS', 'true');
+
+      for (const code of ['T1', 'A1', 'A2', 't1']) {
+        const req = new NextRequest('https://bookarium.example/api/books', {
+          headers: { 'cf-ipcountry': code },
+        });
+        expect(resolveClientCountry(req)).toBe('XX');
+        expect(
+          resolveCountryFromHeaderAndCookieStore(new Headers({ 'cf-ipcountry': code }))
+        ).toBe('XX');
+      }
+
+      vi.stubEnv('VERCEL', '1');
+      const vercelTorReq = new NextRequest('https://bookarium.vercel.app/api/books', {
+        headers: { 'x-vercel-ip-country': 'T1' },
+      });
+      expect(resolveClientCountry(vercelTorReq)).toBe('XX');
+    });
   });
 });
 

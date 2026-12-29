@@ -68,6 +68,7 @@ export interface UseAccountSessionsManagerParams {
   }>;
   revokeSession?: (sessionId: string) => Promise<{ error: Error | null }>;
   onAfterSignOut?: () => void;
+  onGlobalSignOutError?: (message: string) => void;
 }
 
 export function useAccountSessionsManager({
@@ -80,6 +81,7 @@ export function useAccountSessionsManager({
   listActiveSessions,
   revokeSession,
   onAfterSignOut,
+  onGlobalSignOutError,
 }: UseAccountSessionsManagerParams) {
   const isMountedRef = useRef(true);
   useEffect(() => {
@@ -320,13 +322,13 @@ export function useAccountSessionsManager({
 
     try {
       await signOut('local');
-      sessionsCache.delete(currentUserId || '');
       onAfterSignOut?.();
     } catch (err: unknown) {
       setSessionsError(
         err instanceof Error ? err.message : 'Failed to sign out from this browser.'
       );
     } finally {
+      sessionsCache.delete(currentUserId || '');
       setIsSigningOutScope(null);
     }
   };
@@ -367,11 +369,16 @@ export function useAccountSessionsManager({
 
     try {
       await signOut('global');
-      sessionsCache.delete(currentUserId || '');
       onAfterSignOut?.();
     } catch (err: unknown) {
-      setSessionsError(err instanceof Error ? err.message : 'Failed to sign out all devices.');
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Signed out on this browser, but failed to revoke sessions on other devices.';
+      setSessionsError(message);
+      onGlobalSignOutError?.(message);
     } finally {
+      sessionsCache.delete(currentUserId || '');
       setIsSigningOutScope(null);
     }
   };

@@ -300,6 +300,8 @@ interface WorkflowSpecEntry {
   pushBranches: string[];
   pushTags: string[];
   pullRequestBranches: string[];
+  workflowRunWorkflows: string[];
+  workflowRunBranches: string[];
   dispatchInputs: Array<{ name: string; defaultValue: string | null }>;
   topPermissions: string[];
   jobPermissions: string[];
@@ -374,6 +376,10 @@ interface DecisionsCorpus {
   archivedAdrSet: Set<string>;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { parseSingleWorkflowYaml } = require('./schema-workflow-parser.js') as {
+  parseSingleWorkflowYaml: (wfFile: string, wfText: string) => WorkflowSpecEntry;
+};
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const astParser = require('./ast-parser.js') as {
   analyzeDependencyGraph: (srcDir: string, rootDir: string) => Map<string, AstModuleNode>;
@@ -869,8 +875,8 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(scriptsGraph.nodesMap.get('scripts/verify-build.js')?.requires).toEqual(
       expect.arrayContaining([
         'scripts/lib/ast-parser.js',
-        'scripts/generate-architecture-matrix.js',
-        'scripts/generate-contracts-docs.js',
+        'scripts/generate-changelog.js',
+        'scripts/generate-roadmap.js',
       ])
     );
   }, 45_000);
@@ -1770,7 +1776,10 @@ describe('ast-parser architectural & SQL verification engine', () => {
     );
     expect(astParser.GENERATOR_LOOKUP_MAP_COUNT).toBe(14);
 
-    expect(sqlEntities.triggers.length).toBe(19);
+    expect(sqlEntities.triggers.length).toBe(20);
+    expect(sqlEntities.triggers.some((t) => t.name === 'trg_bookshelves_immutability_guard')).toBe(
+      true
+    );
     expect(sqlEntities.triggers.some((t) => t.name === 'trg_user_accolades_pinned_limit')).toBe(
       true
     );
@@ -1876,8 +1885,25 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(liveWorkflows.workflows.length).toBeGreaterThanOrEqual(11);
     const releaseWf = liveWorkflows.workflows.find((w) => w.filename === 'release.yml');
     expect(releaseWf?.pushTags).toEqual(['v*']);
+    expect(releaseWf?.workflowRunWorkflows).toEqual(['CI Pipeline']);
+    expect(releaseWf?.workflowRunBranches).toEqual(['master']);
     expect(releaseWf?.usesFetchDepthZero).toBe(true);
     expect(releaseWf?.actions.every((a) => /^[0-9a-f]{40}$/.test(a.sha))).toBe(true);
+    const parsedWfRun = parseSingleWorkflowYaml(
+      'custom.yml',
+      [
+        'name: Custom',
+        'on:',
+        '  workflow_run:',
+        '    workflows: ["Build A", "Build B"]',
+        '    types: [completed]',
+        '    branches:',
+        '      - main',
+        '      - release',
+      ].join('\n')
+    );
+    expect(parsedWfRun.workflowRunWorkflows).toEqual(['Build A', 'Build B']);
+    expect(parsedWfRun.workflowRunBranches).toEqual(['main', 'release']);
     const quotesWf = liveWorkflows.workflows.find((w) => w.filename === 'quotes-sync.yml');
     expect(quotesWf?.secrets).toEqual(
       expect.arrayContaining(['R2_READ_ACCESS_KEY_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'])

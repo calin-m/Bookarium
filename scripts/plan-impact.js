@@ -191,9 +191,15 @@ function classifyTriggers(targetPaths, { ciGeneratedArtifacts = [] } = {}) {
 
     if (
       relPath === 'scripts/verify-build.js' ||
+      relPath === 'scripts/approval-gate.js' ||
       relPath === 'scripts/lib/ast-parser.js' ||
       relPath.startsWith('scripts/lib/ast/') ||
       relPath === 'scripts/lib/sast-validators.js' ||
+      relPath.startsWith('scripts/lib/sast/') ||
+      relPath.startsWith('scripts/lib/verify/') ||
+      relPath.startsWith('scripts/lib/architecture/') ||
+      relPath === 'scripts/lib/schema-workflow-parser.js' ||
+      relPath === 'scripts/lib/mermaid-validator.js' ||
       relPath.startsWith('scripts/eslint-rules/')
     ) {
       triggers.add('T4');

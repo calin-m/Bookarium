@@ -305,4 +305,17 @@ describe('scripts/plan-impact.js', () => {
       { target: 'scripts/verify-build.js', expectedTest: null, exists: false, exempt: true },
     ]);
   });
+
+  it('classifies decomposed scripts/lib/{verify,sast,architecture}/ and approval-gate.js as T4', () => {
+    for (const rel of [
+      'scripts/lib/verify/sql-security-validator.js',
+      'scripts/lib/sast/runtime-boundaries.js',
+      'scripts/lib/architecture/diagrams.js',
+      'scripts/approval-gate.js',
+      'scripts/lib/schema-workflow-parser.js',
+      'scripts/lib/mermaid-validator.js',
+    ]) {
+      expect(planImpact.classifyTriggers([rel])).toContain('T4');
+    }
+  });
 });

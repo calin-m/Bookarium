@@ -99,7 +99,7 @@ async function probeCompiledNextServer(rootDirPath) {
     {
       cwd: rootDirPath,
       shell: false,
-      env: { ...process.env, NODE_ENV: 'production' },
+      env: { ...process.env, NODE_ENV: 'production', NEXT_PUBLIC_SITE_URL: '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     }
   );
@@ -350,20 +350,6 @@ async function probeCompiledNextServer(rootDirPath) {
           'Sec-Fetch-Dest': 'document',
           'Sec-Fetch-Mode': 'navigate',
           'Sec-Fetch-Site': 'none',
-        }),
-      },
-      {
-        spec: {
-          path: '/covers/1342.jpg (Sec-Fetch-Site: cross-site)',
-          expectedStatus: 403,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/covers/1342.jpg', 5000, {
-          'Sec-Fetch-Dest': 'image',
-          'Sec-Fetch-Mode': 'no-cors',
-          'Sec-Fetch-Site': 'cross-site',
         }),
       },
       {

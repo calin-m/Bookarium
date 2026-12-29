@@ -1452,6 +1452,52 @@ describe('AccountPage', () => {
       expect(skeleton).toHaveAttribute('role', 'status');
       expect(screen.queryByText('Guest Reader')).not.toBeInTheDocument();
     });
+
+    it('CQ-3: navigates home on identity sign-out rejection and redirects to partial warning on global sign-out failure', async () => {
+      const signOutMock = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Local sign-out warning'))
+        .mockRejectedValueOnce(
+          new Error('Signed out on this browser, but failed to revoke sessions on other devices.')
+        );
+      mockPush.mockClear();
+      useAuthStore.setState({
+        user: { id: 'u-cq3', email: 'cq3@bookarium.test' } as never,
+        profile: { id: 'u-cq3', display_name: 'CQ Three' } as never,
+        isLoading: false,
+        signOut: signOutMock,
+      });
+
+      const { unmount } = render(<AccountPage />);
+      const identitySignOutBtn = screen.getByTestId('identity-sign-out-button');
+      fireEvent.click(identitySignOutBtn);
+      fireEvent.click(await screen.findByTestId('confirm-identity-sign-out-button'));
+      await waitFor(() => {
+        expect(signOutMock).toHaveBeenCalledTimes(1);
+        expect(mockPush).toHaveBeenCalledWith(ROUTES.HOME);
+      });
+      unmount();
+
+      mockPush.mockClear();
+      useAuthStore.setState({
+        user: { id: 'u-cq3-global', email: 'cq3@bookarium.test' } as never,
+        profile: { id: 'u-cq3-global', display_name: 'CQ Three' } as never,
+        isLoading: false,
+        signOut: signOutMock,
+        listActiveSessions: vi.fn().mockResolvedValue({ sessions: [], error: null }),
+      });
+
+      render(<AccountPage />);
+      fireEvent.click(screen.getByRole('tab', { name: /Security/i }));
+      const openSignOutAllBtn = await screen.findByRole('button', { name: /Sign Out All Devices/i });
+      fireEvent.click(openSignOutAllBtn);
+      const confirmBtn = await screen.findByTestId('confirm-sign-out-all-button');
+      fireEvent.click(confirmBtn);
+      await waitFor(() => {
+        expect(signOutMock).toHaveBeenCalledWith('global');
+        expect(mockPush).toHaveBeenCalledWith('/?auth_error=global_signout_partial');
+      });
+    });
   });
 });
 

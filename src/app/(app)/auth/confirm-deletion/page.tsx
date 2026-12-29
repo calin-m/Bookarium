@@ -3,7 +3,7 @@
 /**
  * @module src/app/(app)/auth/confirm-deletion/page
  * @scope Email-verified GDPR account deletion confirmation route enforcing fresh OTP JWT `amr` re-authentication ahead of irreversible erasure.
- * @invariant Require `verifyDeletionSession()` (fresh `<= 30 min` `'otp'`/`'magiclink'` JWT `amr` re-authentication) before unlocking `deleteAccount()`, offer a one-click re-request flow (`requestAccountDeletion`) when expired or unauthenticated, enumerate every erased cloud, telemetry, offline IndexedDB, and local browser cache category in confirmation and success disclosures, and never invoke partial client wipes if server erasure fails (`Rule 9`).
+ * @invariant Require `verifyDeletionSession()` (fresh `<= 30 min` `'otp'`/`'magiclink'` JWT `amr` re-authentication) before unlocking `deleteAccount()`, offer a one-click re-request flow (`requestAccountDeletion`) when expired or unauthenticated, clear `profiles.deletion_requested_at` best-effort via `cancel_account_deletion_challenge()` when clicking `"Cancel & Keep Account"`, enumerate every erased cloud, telemetry, offline IndexedDB, and local browser cache category in confirmation and success disclosures, and never invoke partial client wipes if server erasure fails (`Rule 9`).
  * @rationale Enforcing out-of-band email link re-authentication protects accounts against session hijacking and accidental permanent data erasure.
  * @adr ADR-005, ADR-072, ADR-080
  */
@@ -23,6 +23,7 @@ import {
 } from '@/components/auth/TurnstileWidget';
 import { TurnstileChallengePanel } from '@/components/auth/TurnstileChallengePanel';
 import { ROUTES } from '@/config/routes';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 
 export default function ConfirmDeletionPage() {
   const router = useRouter();
@@ -37,6 +38,7 @@ export default function ConfirmDeletionPage() {
       }))
     );
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isCanceling, setIsCanceling] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [reauthState, setReauthState] = useState<{ userId: string | null; verified: boolean }>({
@@ -49,6 +51,14 @@ export default function ConfirmDeletionPage() {
   const [resendCaptchaToken, setResendCaptchaToken] = useState<string | null>(null);
   const [turnstileError, setTurnstileError] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const currentUserId = user?.id ?? null;
 
@@ -76,7 +86,45 @@ export default function ConfirmDeletionPage() {
   const isVerifyingReauth = Boolean(currentUserId) && reauthState.userId !== currentUserId;
   const isReauthVerified = Boolean(currentUserId) && reauthState.userId === currentUserId && reauthState.verified;
 
+  const handleCancelDeletion = async () => {
+    if (isCanceling || isDeleting) return;
+    setIsCanceling(true);
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    try {
+      const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+      if (isOnline && isSupabaseConfigured()) {
+        const supabase = createClient();
+        if (typeof supabase.rpc === 'function') {
+          const timeoutPromise = new Promise<void>((resolve) => {
+            timeoutId = setTimeout(() => {
+              timeoutId = null;
+              resolve();
+            }, 4_000);
+          });
+          await Promise.race([
+            Promise.resolve(supabase.rpc('cancel_account_deletion_challenge')).then(
+              () => undefined,
+              () => undefined
+            ),
+            timeoutPromise,
+          ]);
+        }
+      }
+    } catch {
+      // Non-blocking best-effort cleanup when offline or RPC is unavailable
+    } finally {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
+      if (isMountedRef.current) {
+        setIsCanceling(false);
+        router.push(ROUTES.ACCOUNT);
+      }
+    }
+  };
+
   const handleConfirmDelete = async () => {
+    if (isDeleting || isCanceling) return;
     setIsDeleting(true);
     setDeleteError(null);
 
@@ -286,16 +334,22 @@ export default function ConfirmDeletionPage() {
             )}
 
             <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-2">
-              <Link href={ROUTES.ACCOUNT} prefetch={false} className="w-full sm:w-auto">
-                <Button variant="outline" size="md" className="w-full sm:w-auto font-mono text-xs uppercase">
-                  <ArrowLeft className="w-3.5 h-3.5 mr-1.5" />
-                  <span>Cancel & Keep Account</span>
-                </Button>
-              </Link>
+              <Button
+                variant="outline"
+                size="md"
+                isLoading={isCanceling}
+                disabled={isDeleting || isCanceling}
+                onClick={handleCancelDeletion}
+                className="w-full sm:w-auto font-mono text-xs uppercase"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 mr-1.5" />
+                <span>Cancel & Keep Account</span>
+              </Button>
               <Button
                 variant="primary"
                 size="md"
                 isLoading={isDeleting}
+                disabled={isDeleting || isCanceling}
                 onClick={handleConfirmDelete}
                 className="w-full sm:w-auto bg-destructive hover:bg-destructive/90 text-destructive-foreground border-transparent font-mono text-xs uppercase gap-1.5"
               >

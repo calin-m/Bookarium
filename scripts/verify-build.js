@@ -1,7 +1,7 @@
 /**
  * @module scripts/verify-build
- * @scope 7-Gateway Closed-Loop Quality Engine orchestrator delegating Pass 0.5 secret/boundary scanning, SQL security, live loopback HTTP probes, and Pass 5 checks to `scripts/lib/verify/{pass05-secret-scanner,sql-security-validator,live-server-probe,pass5-schema-and-graph,pass5-docs-and-architecture,pass5-release-and-freshness}.js` across secret/boundary scans (`Pass 0.5`), 7-Pillar SAST with single-pass `npm audit --json` & offline license SCA (`Pass 0.75`), TypeScript (`Pass 1`), V8 coverage thresholds (`Pass 3`), zero-spawn MSW API/query verification from `coverage/test-results.json` (`Pass 2`), DAG-ordered living docs sync (`Pass 4`), bidirectional ADR/schema/graph/contract/colocation parity (`Pass 5`), ESLint/Knip (`Pass 6`), and Next.js production build + loopback HTTP probes (`Pass 7`).
- * @invariant Enforce zero live secrets, zero `ast-parse-error` bypasses across `.ts/.tsx/.js/.jsx/.mjs/.cjs/.mts/.cts` and `.husky/` hooks, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, active/archive Hub ↔ corpus parity (`loadDecisionsCorpus`, `## ✅ Active ADR Index`, `## 📦 Archived ADR Index`), active-only `@adr` enforcement (banning `archivedAdrSet` and `retiredAdrSet`), duplicate `Partially Superseded` boilerplate guard (`> 3` identical), grandfathered `ADR-093+` hygiene bounds (`> 12 KB` warn / `> 25 KB` cap, `<= 3,000` chars/line, `< 3` inline `vX.Y.Z` tags), circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), CSP/R2 AST hardening (`validateCspBuilderAst`, `validateR2ClientSecurityAst`), comment-stripped SQL parser/RLS/function parity (`validateSqlSchemaSecurity`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), single-pass blocking full-tree `high`/`critical` CVE audits (`npm audit --json`), `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, `package.json` script documentation parity (`README.md` / `docs/PIPELINE_GUIDE.md` / `DEVELOPMENT.md` + `scriptMetaMap`), diff-scoped Gate 7 `scripts/lib/` export-vs-`@scope` advisories (advisory-only changelog drift under `--security-only`), stale 40-char Action SHA bans across editable guides, `.github/workflows/ci.yml` canonical generated-artifact circular parity (`.husky/pre-push`, `livingDocs`, `README.md`, `.agents/AGENTS.md`, `docs/PIPELINE_GUIDE.md`, `.github/pull_request_template.md`), relative Markdown link validity, dynamic recursive `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, `src/proxy.test.ts` co-location, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
+ * @scope 7-Gateway Closed-Loop Quality Engine orchestrator delegating Pass 0.5 secret/boundary scanning, SQL security, live loopback HTTP probes, and Pass 5 checks to `scripts/lib/verify/{pass05-secret-scanner,sql-security-validator,live-server-probe,pass5-schema-and-graph,pass5-docs-and-architecture,pass5-release-and-freshness}.js` across secret/boundary scans (`Pass 0.5`), 7-Pillar SAST with single-pass `npm audit --json` & offline license SCA (`Pass 0.75`), TypeScript (`Pass 1`), V8 coverage thresholds (`Pass 3`), zero-spawn MSW API/query/route verification from `coverage/test-results.json` (`Pass 2`), DAG-ordered living docs sync (`Pass 4`), bidirectional ADR/schema/graph/contract/colocation parity (`Pass 5`), ESLint/Knip (`Pass 6`), and Next.js production build + loopback HTTP probes (`Pass 7`).
+ * @invariant Enforce zero live secrets, zero `ast-parse-error` bypasses across `.ts/.tsx/.js/.jsx/.mjs/.cjs/.mts/.cts` and `.husky/` hooks, `PROTECTED_CONTRACTED_MODULES` (`TIER_1`..`TIER_4`) `@scope`/`@invariant` contracts, strict bidirectional heading/count parity on `docs/SYSTEM_CONTRACTS.md`, bidirectional TOC + corpus parity across `docs/ARCHITECTURE.md` and `docs/architecture/*.md`, active/archive Hub ↔ corpus parity (`loadDecisionsCorpus`, `## ✅ Active ADR Index`, `## 📦 Archived ADR Index`), active-only `@adr` enforcement (banning `archivedAdrSet` and `retiredAdrSet`), duplicate `Partially Superseded` boilerplate guard (`> 3` identical), grandfathered `ADR-093+` hygiene bounds (`> 12 KB` warn / `> 25 KB` cap, `<= 3,000` chars/line, `< 3` inline `vX.Y.Z` tags), circular `SECURITY.md` symbol parity (`auditSecurityDocumentationParity`), dynamic legal/privacy/deletion disclosure parity (`auditLegalDocumentationParity`), CSP/R2 AST hardening (`validateCspBuilderAst`, `validateR2ClientSecurityAst`), comment-stripped SQL parser/RLS/function parity (`validateSqlSchemaSecurity`), 4-layer Rule 9 deletion/cache/guest-wipe parity (`validateRule9AuthStoreParityAst`), single-pass blocking full-tree `high`/`critical` CVE audits (`npm audit --json`, `15s` timeout, classifying HTTP `403`/`429`/`502`/`503`/`504` and `ETIMEDOUT` cleanly), fail-closed CI enforcement on `Pass 7` loopback probes, `README.md` Diagram 1 + `jurisdictionBaselines` + SQL index parity, `package.json` script documentation parity (`README.md` / `docs/PIPELINE_GUIDE.md` / `DEVELOPMENT.md` + `scriptMetaMap`), diff-scoped Gate 7 `scripts/lib/` export-vs-`@scope` advisories (advisory-only changelog drift under `--security-only`), stale 40-char Action SHA bans across editable guides, `.github/workflows/ci.yml` canonical generated-artifact circular parity (`.husky/pre-commit`, optional `.husky/pre-push`, `livingDocs`, `README.md`, `.agents/AGENTS.md`, `docs/PIPELINE_GUIDE.md`, `.github/pull_request_template.md`), relative Markdown link validity, dynamic recursive `scripts/` co-location outside `STANDALONE_RUNNER_SCRIPTS`, `src/proxy.test.ts` co-location, on-disk suite-count enforcement in `Pass 2`, fail-closed `coverage/coverage-summary.json` check in `Pass 3`, shell-free subprocess generator execution + idempotent `ROADMAP.md` writes in `Pass 4`, and zero-drift workflow/threshold/1:1 test co-location compliance across `--security-only`, `--fast`, and `--pass6-verified` execution modes.
  * @rationale Providing a single fail-closed CLI orchestrator shared by pre-commit hooks, local verification, and GitHub Actions CI eliminates blind spots between static security rules, database schemas, build outputs, and living documentation.
  * @adr ADR-073, ADR-079, ADR-081
  */
@@ -79,6 +79,7 @@ function runCommand(command, inheritStdio = false, timeoutMs = 0) {
       stderr: stderrText || error.message || '',
       status: typeof error.status === 'number' ? error.status : null,
       signal: error.signal || null,
+      code: error.code || null,
       message: error.message || '',
     };
   }
@@ -172,9 +173,9 @@ function pass075SecurityAndSastAudit() {
     return false;
   }
 
-  const auditRes = runCommand(`${npmCmd} audit --json`, false, 8000);
+  const auditRes = runCommand(`${npmCmd} audit --json`, false, 15000);
   const auditNetworkErrRegex =
-    /Service Unavailable|ECONNRESET|ENOTFOUND|ETIMEDOUT|ERR_SOCKET_TIMEOUT|E503|code E\d{3}|npm ERR! network|timed out|timeout|ENETUNREACH|EAI_AGAIN/i;
+    /Service Unavailable|403 Forbidden|429 Too Many Requests|ECONNRESET|ENOTFOUND|ETIMEDOUT|ERR_SOCKET_TIMEOUT|E503|code E\d{3}|npm ERR! network|timed out|timeout|ENETUNREACH|EAI_AGAIN/i;
   let parsedAudit = null;
   if (typeof auditRes.stdout === 'string' && auditRes.stdout.trim().startsWith('{')) {
     try {
@@ -186,10 +187,14 @@ function pass075SecurityAndSastAudit() {
 
   const auditErrCode = parsedAudit?.error?.code || '';
   const auditErrSummary = parsedAudit?.error?.summary || '';
+  const auditStatusCode = Number(parsedAudit?.statusCode || parsedAudit?.error?.statusCode || 0);
+  const isHttpRegistryStatus = [403, 429, 502, 503, 504].includes(auditStatusCode);
   const combinedAuditOutput = formatCommandOutput(auditRes);
   const isNetworkOrRegistryError =
     (!parsedAudit?.metadata?.vulnerabilities &&
-      (auditNetworkErrRegex.test(combinedAuditOutput) ||
+      (isHttpRegistryStatus ||
+        auditRes.code === 'ETIMEDOUT' ||
+        auditNetworkErrRegex.test(combinedAuditOutput) ||
         auditNetworkErrRegex.test(`${auditErrCode} ${auditErrSummary}`))) ||
     Boolean(parsedAudit?.error && auditNetworkErrRegex.test(`${auditErrCode} ${auditErrSummary}`));
 
@@ -514,12 +519,36 @@ function pass2ServerMocks() {
     logFail(`Failed to parse coverage/test-results.json: ${err.message}`);
     return false;
   }
+  const targetPrefixes = [
+    'src/hooks/queries/',
+    'src/app/api/',
+    'src/app/auth/callback/',
+    'src/app/covers/',
+    'src/app/og/',
+  ];
+  function countTargetTestSuites(relDir) {
+    const absDir = path.join(rootDir, relDir);
+    if (!fs.existsSync(absDir)) return 0;
+    let total = 0;
+    for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+      const childRel = path.posix.join(relDir, entry.name);
+      if (entry.isDirectory()) total += countTargetTestSuites(childRel);
+      else if (/\.test\.[tj]sx?$/.test(entry.name)) total += 1;
+    }
+    return total;
+  }
+  const expectedSuiteCount = targetPrefixes.reduce(
+    (sum, prefix) => sum + countTargetTestSuites(prefix.replace(/\/$/, '')),
+    0
+  );
   const targetSuites = (parsed?.testResults || []).filter((tr) => {
     const rel = path.relative(rootDir, String(tr?.name || '')).replace(/\\/g, '/');
-    return rel.startsWith('src/hooks/queries/') || rel.startsWith('src/app/api/');
+    return targetPrefixes.some((prefix) => rel.startsWith(prefix));
   });
-  if (targetSuites.length === 0) {
-    logFail('No src/hooks/queries or src/app/api suites found in coverage/test-results.json.');
+  if (targetSuites.length === 0 || targetSuites.length < expectedSuiteCount) {
+    logFail(
+      `Expected ${expectedSuiteCount} MSW/query/route suite(s) across ${targetPrefixes.join(', ')} in coverage/test-results.json, found ${targetSuites.length}.`
+    );
     return false;
   }
   const failedSuites = targetSuites.filter((tr) => {
@@ -534,7 +563,7 @@ function pass2ServerMocks() {
     return false;
   }
   logPass(
-    `MSW v3 network interception and React Query hooks verified (${targetSuites.length} suites passed in Pass 3).`
+    `MSW v3 network interception and React Query/route suites verified (${targetSuites.length}/${expectedSuiteCount} suites passed in Pass 3).`
   );
   return true;
 }
@@ -548,7 +577,7 @@ function pass3ClientUI() {
     `Pass 3: Vitest Unit Suite & Tiered Coverage Assertion (${coverageThresholds.lines}/${coverageThresholds.statements}/${coverageThresholds.functions}/${coverageThresholds.branches})`
   );
   const res = runCommand(
-    `${npmCmd} run test:coverage -- --reporter=verbose --reporter=json --outputFile=coverage/test-results.json`,
+    `${npmCmd} run test:coverage -- --reporter=default --reporter=json --outputFile=coverage/test-results.json`,
     true
   );
   if (!res.success) {
@@ -557,21 +586,23 @@ function pass3ClientUI() {
   }
 
   const covSummaryPath = path.join(rootDir, 'coverage', 'coverage-summary.json');
-  if (fs.existsSync(covSummaryPath)) {
-    const cov = JSON.parse(fs.readFileSync(covSummaryPath, 'utf-8'));
-    const { lines, statements, functions, branches } = cov.total;
-    console.log(`\n📊 Total Coverage: Lines: ${lines.pct}%, Stmts: ${statements.pct}%, Funcs: ${functions.pct}%, Branches: ${branches.pct}%`);
-    if (
-      lines.pct < coverageThresholds.lines ||
-      statements.pct < coverageThresholds.statements ||
-      functions.pct < coverageThresholds.functions ||
-      branches.pct < coverageThresholds.branches
-    ) {
-      logFail(
-        `Coverage threshold unmet (Target: Lines >= ${coverageThresholds.lines}%, Statements >= ${coverageThresholds.statements}%, Functions >= ${coverageThresholds.functions}%, Branches >= ${coverageThresholds.branches}%).`
-      );
-      return false;
-    }
+  if (!fs.existsSync(covSummaryPath)) {
+    logFail('Missing coverage/coverage-summary.json after Pass 3 Vitest coverage run.');
+    return false;
+  }
+  const cov = JSON.parse(fs.readFileSync(covSummaryPath, 'utf-8'));
+  const { lines, statements, functions, branches } = cov.total;
+  console.log(`\n📊 Total Coverage: Lines: ${lines.pct}%, Stmts: ${statements.pct}%, Funcs: ${functions.pct}%, Branches: ${branches.pct}%`);
+  if (
+    lines.pct < coverageThresholds.lines ||
+    statements.pct < coverageThresholds.statements ||
+    functions.pct < coverageThresholds.functions ||
+    branches.pct < coverageThresholds.branches
+  ) {
+    logFail(
+      `Coverage threshold unmet (Target: Lines >= ${coverageThresholds.lines}%, Statements >= ${coverageThresholds.statements}%, Functions >= ${coverageThresholds.functions}%, Branches >= ${coverageThresholds.branches}%).`
+    );
+    return false;
   }
   logPass(
     `All unit and integration tests passed with tiered V8 coverage thresholds (Lines >= ${coverageThresholds.lines}%, Stmts >= ${coverageThresholds.statements}%, Funcs >= ${coverageThresholds.functions}%, Branches >= ${coverageThresholds.branches}%).`
@@ -598,11 +629,28 @@ function pass4DocsSync() {
     syncReleaseVersionFiles();
     generateChangelog();
     syncReadmeLatestRelease();
-    require('./generate-parser-docs.js');
-    require('./generate-contracts-docs.js');
+    for (const generatorScript of [
+      'generate-parser-docs.js',
+      'generate-contracts-docs.js',
+    ]) {
+      execFileSync(process.execPath, [path.join(__dirname, generatorScript)], {
+        cwd: rootDir,
+        stdio: 'inherit',
+        shell: false,
+      });
+    }
     const { generateRoadmapMarkdown } = require('./generate-roadmap.js');
-    fs.writeFileSync(path.join(rootDir, 'ROADMAP.md'), generateRoadmapMarkdown(), 'utf-8');
-    require('./generate-architecture-matrix.js');
+    const roadmapPath = path.join(rootDir, 'ROADMAP.md');
+    const nextRoadmap = generateRoadmapMarkdown();
+    const prevRoadmap = fs.existsSync(roadmapPath) ? fs.readFileSync(roadmapPath, 'utf-8') : '';
+    if (prevRoadmap !== nextRoadmap) {
+      fs.writeFileSync(roadmapPath, nextRoadmap, 'utf-8');
+    }
+    execFileSync(process.execPath, [path.join(__dirname, 'generate-architecture-matrix.js')], {
+      cwd: rootDir,
+      stdio: 'inherit',
+      shell: false,
+    });
     logPass('docs/QUALITY_AUDIT_REPORT.md, CHANGELOG.md, docs/GUTENBERG_PARSER.md, docs/SYSTEM_CONTRACTS.md + docs/contracts/*.md, docs/CODEBASE_MAP.md, ROADMAP.md, docs/ARCHITECTURE.md, and docs/architecture/*.md synced successfully from source AST.');
     return true;
   } catch (err) {
@@ -770,6 +818,10 @@ async function pass7ProductionBuild() {
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
     if (/\b(?:EACCES|EPERM)\b/.test(errMsg)) {
+      if (process.env.CI === 'true') {
+        logFail(`Loopback socket bind restricted in CI (fail-closed enforcement): ${errMsg}`);
+        return false;
+      }
       console.log(
         `${colors.yellow}⚠ [WARN] Loopback socket bind restricted in current environment (${errMsg}); skipping live server probe.${colors.reset}`
       );

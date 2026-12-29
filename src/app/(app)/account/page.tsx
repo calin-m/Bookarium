@@ -339,6 +339,10 @@ function AccountDashboardContent() {
     router.push(ROUTES.HOME);
   }, [router]);
 
+  const handleGlobalSignOutError = useCallback(() => {
+    router.push('/?auth_error=global_signout_partial');
+  }, [router]);
+
   const handleThemeChange = (newTheme: AppTheme) => {
     setTheme(newTheme);
     setReaderTheme(newTheme);
@@ -448,8 +452,13 @@ function AccountDashboardContent() {
                 handleTabChange('habits');
               }}
               onSignOut={async () => {
-                await signOut();
-                router.push(ROUTES.HOME);
+                try {
+                  await signOut();
+                } catch {
+                  // Local client state is cleared in signOut()'s finally block
+                } finally {
+                  router.push(ROUTES.HOME);
+                }
               }}
             />
 
@@ -574,6 +583,7 @@ function AccountDashboardContent() {
                 isOffline={isOffline}
                 isPreviewMode={isPreviewMode}
                 onAfterSignOut={handleAfterSignOut}
+                onGlobalSignOutError={handleGlobalSignOutError}
                 onModalOpenChange={setIsSecurityModalOpen}
                 onRefreshingSessionsChange={setIsRefreshingSessions}
               />

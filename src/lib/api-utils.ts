@@ -1,7 +1,7 @@
 /**
  * @module src/lib/api-utils
- * @scope Shared HTTP security utilities enforcing API query allowlists, Fetch Metadata & programmatic scraper isolation (`guardContentAssetRequest`, `guardScraperBotRequest`, shared `DISALLOWED_SCRAPER_BOT_USER_AGENTS`), `nosniff`/`CORP` response headers, unified HTTPS proxy detection (`resolveForwardedProtoIsHttps`, `isHttpsRequest`), and `TRUSTED_PROXY_HOPS`-aware client IP + IPv6 `/64` rate-limit key normalization.
- * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`), `cross-site` subresource hotlinks, and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` across `/api/books/content`, `/covers/*`, and proxy-excluded API/OG routes (`isBlockedContentAssetRequest`, `guardScraperBotRequest`, returning `403` `private, no-store, max-age=0` or `no-store` while failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations (`isDisallowedRawTextBotUserAgent`), trust non-Vercel `cf-connecting-ip` / `x-real-ip` proxy headers only behind explicit opt-in flags (`TRUST_CLOUDFLARE_HEADERS` / `TRUST_X_REAL_IP`), support bounded `TRUSTED_PROXY_HOPS` (`1..10`, default `1`) for non-Vercel `x-forwarded-for` selection, prevent distinct malformed non-empty IP tokens from collapsing into `'unknown'` in `getRateLimitClientKey`, normalize IPv6 addresses to `/64` prefixes, and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
+ * @scope Shared HTTP security utilities enforcing API query allowlists, Fetch Metadata & programmatic scraper isolation (`guardContentAssetRequest`, `guardScraperBotRequest`, shared `DISALLOWED_SCRAPER_BOT_USER_AGENTS`), `nosniff`/`CORP` response headers, unified HTTPS proxy detection (`resolveForwardedProtoIsHttps`, `isHttpsRequest`), trusted same-origin CSRF checks (`resolveTrustedRequestOrigin`, `isSameOriginBrowserRequest`), and `TRUSTED_PROXY_HOPS`-aware client IP + IPv6 `/64` rate-limit key normalization.
+ * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`), `cross-site` subresource hotlinks, and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` across `/api/books/content`, `/covers/*`, and proxy-excluded API/OG routes (`isBlockedContentAssetRequest`, `guardScraperBotRequest`, returning `403` `private, no-store, max-age=0` or `no-store` while failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations (`isDisallowedRawTextBotUserAgent`), trust non-Vercel `cf-connecting-ip` / `x-real-ip` proxy headers only behind explicit opt-in flags (`TRUST_CLOUDFLARE_HEADERS` / `TRUST_X_REAL_IP`), support bounded `TRUSTED_PROXY_HOPS` (`1..10`, default `1`) for rightmost non-Vercel `x-forwarded-for` / `x-forwarded-host` / `x-forwarded-proto` selection (`resolveTrustedRequestOrigin`, rejecting client-spoofed leftmost forwarded headers outside Vercel), require exact same-origin `Origin` or `Sec-Fetch-Site: same-origin` (blocking both `cross-site` and `same-site` in `isSameOriginBrowserRequest`), prevent distinct malformed non-empty IP tokens from collapsing into `'unknown'` in `getRateLimitClientKey`, normalize IPv6 addresses to `/64` prefixes, and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
  * @rationale Centralizing Fetch Metadata, proxy HTTPS detection (`resolveForwardedProtoIsHttps` shared with Supabase SSR & callback routes), bot blocklists (`DISALLOWED_SCRAPER_BOT_USER_AGENTS` shared with `robots.ts`), and `no-store` error headers prevents security-header drift, cache poisoning, and subnet-rotation rate-limit bypasses across API routes.
  * @adr ADR-016, ADR-022, ADR-080, ADR-082, ADR-086
  */
@@ -671,6 +671,128 @@ export function guardContentAssetRequest(request: ContentAssetRequestShape): Nex
     'Direct browser deeplinking or cross-site embedding of book assets is not permitted.',
     403
   );
+}
+
+/**
+ * Resolves the trusted request origin using rightmost-hop `x-forwarded-host`/`x-forwarded-proto`
+ * only when running behind explicitly configured proxies (`VERCEL=1`, `TRUST_CLOUDFLARE_HEADERS=true`,
+ * or `TRUSTED_PROXY_HOPS`), falling back to `Host` + request URL protocol otherwise.
+ */
+export function resolveTrustedRequestOrigin(
+  request: Pick<Request, 'url' | 'headers'>
+): string | null {
+  try {
+    const parsedUrl = new URL(request.url);
+    const defaultProto = parsedUrl.protocol.replace(/:$/, '').toLowerCase();
+    const isVercel = process.env.VERCEL === '1';
+    const trustCloudflare = !isVercel && process.env.TRUST_CLOUDFLARE_HEADERS === 'true';
+    const hasExplicitProxyHops =
+      !isVercel && /^[1-9]\d*$/.test((process.env.TRUSTED_PROXY_HOPS || '').trim());
+    const trustForwarded = isVercel || trustCloudflare || hasExplicitProxyHops;
+    const hops = isVercel ? 1 : resolveTrustedProxyHops();
+
+    let hostCandidate = '';
+    if (trustForwarded) {
+      const forwardedHost = request.headers.get('x-forwarded-host');
+      if (forwardedHost && forwardedHost.trim()) {
+        const parts = forwardedHost
+          .split(',')
+          .map((part) => part.trim())
+          .filter(Boolean);
+        if (parts.length > 0) {
+          hostCandidate = parts[Math.max(0, parts.length - hops)];
+        }
+      }
+    }
+    if (!hostCandidate) {
+      hostCandidate = request.headers.get('host')?.trim() || '';
+    }
+    if (!hostCandidate || /[\s/@\\?#]/.test(hostCandidate)) {
+      return null;
+    }
+
+    let protoCandidate = defaultProto;
+    if (trustForwarded) {
+      const forwardedProto = request.headers.get('x-forwarded-proto');
+      if (forwardedProto && forwardedProto.trim()) {
+        const parts = forwardedProto
+          .split(',')
+          .map((part) => part.trim().toLowerCase())
+          .filter(Boolean);
+        if (parts.length > 0) {
+          const picked = parts[Math.max(0, parts.length - hops)];
+          if (picked === 'http' || picked === 'https') {
+            protoCandidate = picked;
+          }
+        }
+      }
+    }
+
+    if (protoCandidate !== 'http' && protoCandidate !== 'https') {
+      return null;
+    }
+
+    return new URL(`${protoCandidate}://${hostCandidate}`).origin;
+  } catch {
+    return null;
+  }
+}
+
+export interface SameOriginBrowserRequestOptions {
+  allowNullOriginWithSameOriginFetch?: boolean;
+  additionalAllowedOrigins?: readonly string[];
+}
+
+/**
+ * Verifies a browser-initiated state-changing request is strictly same-origin:
+ * rejects `cross-site` and `same-site` `Sec-Fetch-Site` values, validates `Origin` against
+ * `request.url`, `resolveTrustedRequestOrigin(request)`, and `additionalAllowedOrigins`, and
+ * requires `Sec-Fetch-Site: same-origin` when `Origin` is absent (or `null` when allowed).
+ */
+export function isSameOriginBrowserRequest(
+  request: Pick<Request, 'url' | 'headers'>,
+  options?: SameOriginBrowserRequestOptions
+): boolean {
+  const secFetchSite = (request.headers.get('sec-fetch-site') || '').trim().toLowerCase();
+  if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
+    return false;
+  }
+
+  const rawOrigin = (request.headers.get('origin') || '').trim();
+  const isNullOrigin = rawOrigin.toLowerCase() === 'null';
+  if (isNullOrigin && !options?.allowNullOriginWithSameOriginFetch) {
+    return false;
+  }
+
+  const normalizedOrigin = rawOrigin && !isNullOrigin ? rawOrigin : '';
+  if (!normalizedOrigin) {
+    return secFetchSite === 'same-origin';
+  }
+
+  try {
+    const parsedOrigin = new URL(normalizedOrigin).origin;
+    if (!parsedOrigin || parsedOrigin === 'null') {
+      return false;
+    }
+
+    const requestOrigin = new URL(request.url).origin;
+    if (parsedOrigin === requestOrigin) {
+      return true;
+    }
+
+    const trustedOrigin = resolveTrustedRequestOrigin(request);
+    if (trustedOrigin && parsedOrigin === trustedOrigin) {
+      return true;
+    }
+
+    if (options?.additionalAllowedOrigins?.some((allowed) => allowed === parsedOrigin)) {
+      return true;
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 /**

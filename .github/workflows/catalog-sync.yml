@@ -73,6 +73,7 @@ jobs:
     timeout-minutes: 90
     outputs:
       publish_snapshot: ${{ steps.prepare_snapshot.outputs.publish_snapshot }}
+      snapshot_sha256: ${{ steps.prepare_snapshot.outputs.snapshot_sha256 }}
 
     steps:
       - name: Checkout Repository
@@ -262,9 +263,17 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${GITHUB_REF:-}" = "refs/heads/master" ] && [ "$INPUT_DRY_RUN" != "true" ] && [ -z "$INPUT_LIMIT" ] && [ -f "gutenberg-catalog-cache.json.gz" ] && [ -f "gutenberg-catalog-cache.json.gz.sha256" ]; then
+            sha256sum -c gutenberg-catalog-cache.json.gz.sha256
+            SNAPSHOT_SHA256="$(awk '{print $1}' gutenberg-catalog-cache.json.gz.sha256)"
+            if [[ ! "${SNAPSHOT_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "Error: snapshot SHA-256 '${SNAPSHOT_SHA256}' is invalid." >&2
+              exit 1
+            fi
             echo "publish_snapshot=true" >> "$GITHUB_OUTPUT"
+            echo "snapshot_sha256=${SNAPSHOT_SHA256}" >> "$GITHUB_OUTPUT"
           else
             echo "publish_snapshot=false" >> "$GITHUB_OUTPUT"
+            echo "snapshot_sha256=" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Upload Verified Catalog Snapshot Artifact
@@ -466,13 +475,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          EXPECTED_SNAPSHOT_SHA256: ${{ needs.sync.outputs.snapshot_sha256 }}
         run: |
           set -euo pipefail
           if [ "${GITHUB_REF:-}" != "refs/heads/master" ]; then
             echo "Error: catalog-cache release publish may only run from refs/heads/master (got '${GITHUB_REF:-}')." >&2
             exit 1
           fi
+          if [[ ! "${EXPECTED_SNAPSHOT_SHA256:-}" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Error: expected snapshot SHA-256 '${EXPECTED_SNAPSHOT_SHA256:-}' is invalid." >&2
+            exit 1
+          fi
           sha256sum -c gutenberg-catalog-cache.json.gz.sha256
+          printf '%s  gutenberg-catalog-cache.json.gz\n' "${EXPECTED_SNAPSHOT_SHA256}" | sha256sum -c -
           if gh release view catalog-cache --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload catalog-cache gutenberg-catalog-cache.json.gz gutenberg-catalog-cache.json.gz.sha256 --repo "${GITHUB_REPOSITORY}" --clobber
             gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/catalog-cache" -f "sha=${GITHUB_SHA}" -F "force=true"

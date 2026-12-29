@@ -332,25 +332,30 @@ describe('GET /auth/callback', () => {
     );
     expect(nullOriginNoSecFetch.status).toBe(403);
 
-    // 2d. Reverse-proxy POST matching x-forwarded-proto + x-forwarded-host succeeds
-    mockVerifyOtp.mockResolvedValueOnce({ error: null });
-    const proxiedForm = new FormData();
-    proxiedForm.set('token_hash', 'proxied-hash');
-    proxiedForm.set('type', 'signup');
-    proxiedForm.set('next', '/account');
-    const proxiedRes = await POST(
-      new Request('http://127.0.0.1:3000/auth/callback', {
-        method: 'POST',
-        headers: {
-          origin: 'https://reader.example.org',
-          'x-forwarded-proto': 'https',
-          'x-forwarded-host': 'reader.example.org',
-          'sec-fetch-site': 'same-origin',
-        },
-        body: proxiedForm,
-      })
-    );
-    expect(proxiedRes.status).toBe(303);
+    // 2d. Reverse-proxy POST matching trusted x-forwarded-proto + x-forwarded-host succeeds
+    vi.stubEnv('TRUSTED_PROXY_HOPS', '1');
+    try {
+      mockVerifyOtp.mockResolvedValueOnce({ error: null });
+      const proxiedForm = new FormData();
+      proxiedForm.set('token_hash', 'proxied-hash');
+      proxiedForm.set('type', 'signup');
+      proxiedForm.set('next', '/account');
+      const proxiedRes = await POST(
+        new Request('http://127.0.0.1:3000/auth/callback', {
+          method: 'POST',
+          headers: {
+            origin: 'https://reader.example.org',
+            'x-forwarded-proto': 'https',
+            'x-forwarded-host': 'reader.example.org',
+            'sec-fetch-site': 'same-origin',
+          },
+          body: proxiedForm,
+        })
+      );
+      expect(proxiedRes.status).toBe(303);
+    } finally {
+      vi.unstubAllEnvs();
+    }
 
     // 3. Verified PKCE recovery exchange (redirectType: 'recovery') keeps ?recovery=true
     mockExchangeCodeForSession.mockResolvedValueOnce({
@@ -620,6 +625,28 @@ describe('GET /auth/callback', () => {
     expect(throttledPostRes.status).toBe(429);
     expect(throttledPostRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
     checkSpy.mockRestore();
+
+    // 5. Spoofed leftmost x-forwarded-host outside Vercel is rejected with 403
+    vi.stubEnv('VERCEL', '0');
+    vi.stubEnv('TRUST_CLOUDFLARE_HEADERS', 'false');
+    vi.stubEnv('TRUSTED_PROXY_HOPS', '');
+    try {
+      const spoofedRes = await POST(
+        new Request('http://localhost:3000/auth/callback', {
+          method: 'POST',
+          headers: {
+            host: 'localhost:3000',
+            'x-forwarded-host': 'evil.example',
+            'x-forwarded-proto': 'https',
+            origin: 'https://evil.example',
+            'sec-fetch-site': 'same-origin',
+          },
+        })
+      );
+      expect(spoofedRes.status).toBe(403);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('exempts stateless GET ?token_hash= 307 redirects and upstream error redirects from authCallbackRateLimiter quota', async () => {

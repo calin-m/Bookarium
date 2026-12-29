@@ -142,7 +142,7 @@ describe('RootLayout', () => {
     mockGetHeader.mockReset();
   });
 
-  it('should read x-nonce header and forward cspNonce to Providers without throwing', async () => {
+  it('should render children cleanly when x-nonce header is present without serializing it to Providers', async () => {
     mockGetCookie.mockReturnValue(undefined);
     mockGetHeader.mockImplementation((name: string) =>
       name === 'x-nonce' ? 'MTIzNDU2Nzg5MDEyMzQ1Ng==' : null
@@ -152,7 +152,7 @@ describe('RootLayout', () => {
     });
     render(layoutJsx);
     expect(screen.getByTestId('nonce-child')).toBeInTheDocument();
-    expect(mockGetHeader).toHaveBeenCalledWith('x-nonce');
+    expect(mockGetHeader).not.toHaveBeenCalledWith('x-nonce');
     mockGetHeader.mockReset();
   });
 

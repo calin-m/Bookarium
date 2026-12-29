@@ -50,7 +50,7 @@ describe('POST /api/profiles/revalidate', () => {
     expect(limitedRes.headers.get('Retry-After')).toBe('15');
   });
 
-  it('blocks cross-site Sec-Fetch-Site and mismatched Origin headers with 403', async () => {
+  it('blocks cross-site Sec-Fetch-Site, same-site, mismatched Origin, headerless requests with 403, and non-JSON with 415', async () => {
     const crossSiteRes = await POST(
       new NextRequest('http://localhost:3000/api/profiles/revalidate', {
         method: 'POST',
@@ -59,6 +59,21 @@ describe('POST /api/profiles/revalidate', () => {
     );
     expect(crossSiteRes.status).toBe(403);
 
+    const sameSiteRes = await POST(
+      new NextRequest('http://localhost:3000/api/profiles/revalidate', {
+        method: 'POST',
+        headers: { 'sec-fetch-site': 'same-site' },
+      })
+    );
+    expect(sameSiteRes.status).toBe(403);
+
+    const headerlessRes = await POST(
+      new NextRequest('http://localhost:3000/api/profiles/revalidate', {
+        method: 'POST',
+      })
+    );
+    expect(headerlessRes.status).toBe(403);
+
     const badOriginRes = await POST(
       new NextRequest('http://localhost:3000/api/profiles/revalidate', {
         method: 'POST',
@@ -66,6 +81,19 @@ describe('POST /api/profiles/revalidate', () => {
       })
     );
     expect(badOriginRes.status).toBe(403);
+
+    const nonJsonRes = await POST(
+      new NextRequest('http://localhost:3000/api/profiles/revalidate', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'text/plain',
+        },
+        body: '{}',
+      })
+    );
+    expect(nonJsonRes.status).toBe(415);
   });
 
   it('returns 503 when Supabase is unconfigured and 401 when unauthenticated', async () => {
@@ -73,6 +101,11 @@ describe('POST /api/profiles/revalidate', () => {
     const unconfiguredRes = await POST(
       new NextRequest('http://localhost:3000/api/profiles/revalidate', {
         method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
       })
     );
     expect(unconfiguredRes.status).toBe(503);
@@ -87,16 +120,26 @@ describe('POST /api/profiles/revalidate', () => {
     const unauthRes = await POST(
       new NextRequest('http://localhost:3000/api/profiles/revalidate', {
         method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
       })
     );
     expect(unauthRes.status).toBe(401);
   });
 
-  it('surgically evicts and revalidates caller handle and validated previousUsername only', async () => {
+  it('surgically evicts and revalidates caller handle and vacated previousUsername only (blocks live-owner IDOR)', async () => {
     const evictSpy = vi.spyOn(profileLayoutUtils, 'evictServerProfileCache').mockImplementation(() => {});
-    const rpcMock = vi.fn().mockResolvedValue({
-      data: [{ username: 'new_scholar' }],
-      error: null,
+    const rpcMock = vi.fn().mockImplementation(async (name: string) => {
+      if (name === 'get_own_profile') {
+        return { data: [{ username: 'new_scholar' }], error: null };
+      }
+      if (name === 'get_public_profile_by_username') {
+        return { data: [], error: null };
+      }
+      return { data: null, error: null };
     });
     vi.spyOn(supabaseServer, 'createClient').mockResolvedValueOnce({
       auth: {
@@ -122,6 +165,9 @@ describe('POST /api/profiles/revalidate', () => {
     expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     const json = (await res.json()) as { revalidated: string[] };
     expect(json.revalidated).toEqual(['old_scholar', 'new_scholar']);
+    expect(rpcMock).toHaveBeenCalledWith('get_public_profile_by_username', {
+      target_username: 'old_scholar',
+    });
     expect(evictSpy).toHaveBeenCalledWith('old_scholar');
     expect(evictSpy).toHaveBeenCalledWith('new_scholar');
     expect(nextCache.revalidateTag).toHaveBeenCalledWith('scholar-profile:old_scholar', {
@@ -132,6 +178,69 @@ describe('POST /api/profiles/revalidate', () => {
     });
     expect(nextCache.revalidatePath).toHaveBeenCalledWith('/u/old_scholar', 'layout');
     expect(nextCache.revalidatePath).toHaveBeenCalledWith('/u/new_scholar', 'layout');
+
+    // Live public owner for previousUsername -> skipped (IDOR blocked)
+    evictSpy.mockClear();
+    const idorRpc = vi.fn().mockImplementation(async (name: string) => {
+      if (name === 'get_own_profile') {
+        return { data: [{ username: 'attacker' }], error: null };
+      }
+      if (name === 'get_public_profile_by_username') {
+        return { data: [{ username: 'victim' }], error: null };
+      }
+      return { data: null, error: null };
+    });
+    vi.spyOn(supabaseServer, 'createClient').mockResolvedValueOnce({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u-att' } }, error: null }),
+      },
+      rpc: idorRpc,
+    } as unknown as Awaited<ReturnType<typeof supabaseServer.createClient>>);
+
+    const idorRes = await POST(
+      new NextRequest('http://localhost:3000/api/profiles/revalidate', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ previousUsername: 'victim' }),
+      })
+    );
+    expect(idorRes.status).toBe(200);
+    expect(((await idorRes.json()) as { revalidated: string[] }).revalidated).toEqual(['attacker']);
+    expect(evictSpy).not.toHaveBeenCalledWith('victim');
+
+    // RPC error verifying previousUsername -> fails closed (skips previousUsername)
+    evictSpy.mockClear();
+    const errRpc = vi.fn().mockImplementation(async (name: string) => {
+      if (name === 'get_own_profile') {
+        return { data: [{ username: 'caller' }], error: null };
+      }
+      return { data: null, error: { message: 'DB error' } };
+    });
+    vi.spyOn(supabaseServer, 'createClient').mockResolvedValueOnce({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u-err' } }, error: null }),
+      },
+      rpc: errRpc,
+    } as unknown as Awaited<ReturnType<typeof supabaseServer.createClient>>);
+
+    const errRes = await POST(
+      new NextRequest('http://localhost:3000/api/profiles/revalidate', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ previousUsername: 'other_scholar' }),
+      })
+    );
+    expect(errRes.status).toBe(200);
+    expect(((await errRes.json()) as { revalidated: string[] }).revalidated).toEqual(['caller']);
+    expect(evictSpy).not.toHaveBeenCalledWith('other_scholar');
   });
 
   it('ignores malformed previousUsername payloads while still revalidating live handle', async () => {
@@ -146,7 +255,11 @@ describe('POST /api/profiles/revalidate', () => {
     const res = await POST(
       new NextRequest('http://localhost:3000/api/profiles/revalidate', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
         body: JSON.stringify({ previousUsername: '../bad handle!' }),
       })
     );
@@ -156,5 +269,41 @@ describe('POST /api/profiles/revalidate', () => {
     expect(json.revalidated).toEqual(['jane_austen']);
     expect(evictSpy).toHaveBeenCalledTimes(1);
     expect(evictSpy).toHaveBeenCalledWith('jane_austen');
+  });
+
+  it('CQ-10: allows canonical SITE_CONFIG.SITE_URL origin behind self-hosted reverse proxies without TRUSTED_PROXY_HOPS', async () => {
+    const { SITE_CONFIG } = await import('@/config/site-config');
+    const canonicalOrigin = SITE_CONFIG.SITE_URL.replace(/\/+$/, '');
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('VERCEL', '0');
+    vi.stubEnv('TRUST_CLOUDFLARE_HEADERS', 'false');
+    vi.stubEnv('TRUSTED_PROXY_HOPS', '');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', canonicalOrigin);
+    const evictSpy = vi.spyOn(profileLayoutUtils, 'evictServerProfileCache').mockImplementation(() => {});
+    vi.spyOn(supabaseServer, 'createClient').mockResolvedValueOnce({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u-self' } }, error: null }),
+      },
+      rpc: vi.fn().mockResolvedValue({ data: { username: 'self_host' }, error: null }),
+    } as unknown as Awaited<ReturnType<typeof supabaseServer.createClient>>);
+
+    try {
+      const res = await POST(
+        new NextRequest('http://127.0.0.1:3000/api/profiles/revalidate', {
+          method: 'POST',
+          headers: {
+            host: '127.0.0.1:3000',
+            origin: canonicalOrigin,
+            'sec-fetch-site': 'same-origin',
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({}),
+        })
+      );
+      expect(res.status).toBe(200);
+      expect(evictSpy).toHaveBeenCalledWith('self_host');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

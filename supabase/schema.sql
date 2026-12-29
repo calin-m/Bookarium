@@ -239,6 +239,35 @@ REVOKE EXECUTE ON FUNCTION public.request_account_deletion_challenge() FROM PUBL
 REVOKE EXECUTE ON FUNCTION public.request_account_deletion_challenge() FROM anon;
 GRANT EXECUTE ON FUNCTION public.request_account_deletion_challenge() TO authenticated;
 
+-- Explicit Server-Side Account Deletion Cancellation RPC (clears pending deletion_requested_at marker)
+CREATE OR REPLACE FUNCTION public.cancel_account_deletion_challenge()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_caller UUID := auth.uid();
+BEGIN
+  IF v_caller IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  PERFORM set_config('bookarium.allow_deletion_challenge_write', '1', true);
+
+  UPDATE public.profiles
+  SET deletion_requested_at = NULL
+  WHERE id = v_caller
+    AND deletion_requested_at IS NOT NULL;
+
+  PERFORM set_config('bookarium.allow_deletion_challenge_write', '0', true);
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.cancel_account_deletion_challenge() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.cancel_account_deletion_challenge() FROM anon;
+GRANT EXECUTE ON FUNCTION public.cancel_account_deletion_challenge() TO authenticated;
+
 -- Profile row creation and deletion are owned exclusively by handle_new_user() and delete_current_user().
 DROP POLICY IF EXISTS "Users can insert their own profile" ON public.profiles;
 
@@ -709,7 +738,6 @@ BEGIN
 
   -- 1. Explicitly purge all shared and personal relational rows across all 12 user tables
   PERFORM set_config('bookarium.account_erasure', '1', true);
-  DELETE FROM public.invite_rate_limit_events WHERE requester_id = target_uid;
   DELETE FROM public.symposium_sessions WHERE host_id = target_uid OR fellow_id = target_uid;
   DELETE FROM public.reader_circles WHERE requester_id = target_uid OR recipient_id = target_uid;
   DELETE FROM public.user_accolades WHERE user_id = target_uid;
@@ -721,6 +749,12 @@ BEGIN
   DELETE FROM public.bookshelf_items WHERE user_id = target_uid;
   DELETE FROM public.bookshelves WHERE user_id = target_uid;
   DELETE FROM public.profiles WHERE id = target_uid;
+  DELETE FROM public.invite_rate_limit_events
+  WHERE requester_id = target_uid
+     OR target_username_norm = 'uid:' || target_uid::TEXT
+     OR target_username_norm = 'decline:uid:' || target_uid::TEXT
+     OR target_username_norm LIKE 'sym:%:' || target_uid::TEXT
+     OR target_username_norm LIKE 'decline:sym:%:' || target_uid::TEXT;
 
   -- 2. Purge any user-owned objects in Supabase Storage if storage.objects exists
   IF EXISTS (
@@ -1241,10 +1275,11 @@ LANGUAGE plpgsql
 STABLE
 SECURITY INVOKER
 SET search_path = ''
+SET statement_timeout = '2s'
 AS $$
 DECLARE
   v_limit INTEGER := LEAST(GREATEST(COALESCE(p_limit, 24), 1), 101);
-  v_offset INTEGER := LEAST(GREATEST(COALESCE(p_offset, 0), 0), 48000);
+  v_offset INTEGER := GREATEST(COALESCE(p_offset, 0), 0);
   v_sort TEXT := CASE
     WHEN p_sort IN ('descending', 'ascending') THEN p_sort
     ELSE 'popular'
@@ -1271,8 +1306,14 @@ DECLARE
   v_sample_union BIGINT := 0;
   v_sample_sum BIGINT := 0;
   v_sample_filtered BIGINT := 0;
+  v_sample_total BIGINT := 0;
+  v_rel_rows BIGINT := 0;
+  v_estimated_lang_rows BIGINT := 0;
   v_use_btree_fast_path BOOLEAN := false;
 BEGIN
+  IF v_offset > 2400 THEN
+    RETURN;
+  END IF;
   IF v_has_bookshelves THEN
     SELECT
       COALESCE(MAX(CASE WHEN ct.us_book_count > 0 OR ct.book_count = 0 THEN ct.us_book_count ELSE ct.book_count END), 0)::BIGINT,
@@ -1466,7 +1507,124 @@ BEGIN
       OFFSET v_offset;
     END IF;
   ELSIF v_has_languages THEN
-    IF v_include_total THEN
+    IF 'en' = ANY(v_languages)
+      AND v_offset < 500
+      AND p_min_death_year IS NULL
+      AND p_max_birth_year IS NULL
+      AND NOT v_has_formats
+    THEN
+      IF v_include_total THEN
+        SELECT GREATEST(COALESCE(c.reltuples, 0)::BIGINT, 0)
+          INTO v_rel_rows
+        FROM pg_catalog.pg_class c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = 'idx_books_readable_download_count';
+
+        IF COALESCE(v_rel_rows, 0) <= 0 THEN
+          SELECT GREATEST(COALESCE(c.reltuples, 0)::BIGINT, 0)
+            INTO v_rel_rows
+          FROM pg_catalog.pg_class c
+          JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relname = 'books';
+        END IF;
+
+        SELECT
+          COUNT(*),
+          COUNT(*) FILTER (
+            WHERE s.languages && v_languages
+              AND (p_max_death_year IS NULL OR s.max_author_death_year <= p_max_death_year)
+          )
+        INTO v_sample_total, v_sample_filtered
+        FROM (
+          SELECT b.languages, b.max_author_death_year
+          FROM public.books b
+          WHERE b.copyright = false
+            AND b.content_format <> 'none'
+          ORDER BY b.download_count DESC
+          LIMIT 600
+        ) s;
+
+        v_estimated_lang_rows := CASE
+          WHEN COALESCE(v_rel_rows, 0) > 0 THEN
+            GREATEST(
+              v_sample_filtered,
+              ROUND(
+                v_rel_rows::NUMERIC * (v_sample_filtered::NUMERIC / GREATEST(v_sample_total, 1)::NUMERIC)
+              )::BIGINT
+            )
+          ELSE
+            v_sample_filtered
+        END;
+      END IF;
+
+      IF v_sort = 'popular' THEN
+        RETURN QUERY
+        SELECT
+          b.id,
+          b.title,
+          b.authors,
+          b.translators,
+          b.subjects,
+          b.bookshelves,
+          b.languages,
+          b.copyright,
+          b.download_count,
+          b.content_format,
+          CASE WHEN v_include_total THEN v_estimated_lang_rows ELSE NULL::BIGINT END AS total_count
+        FROM public.books b
+        WHERE b.copyright = false
+          AND b.content_format <> 'none'
+          AND b.languages && v_languages
+          AND (p_max_death_year IS NULL OR b.max_author_death_year <= p_max_death_year)
+        ORDER BY b.download_count DESC
+        LIMIT v_limit
+        OFFSET v_offset;
+      ELSIF v_sort = 'descending' THEN
+        RETURN QUERY
+        SELECT
+          b.id,
+          b.title,
+          b.authors,
+          b.translators,
+          b.subjects,
+          b.bookshelves,
+          b.languages,
+          b.copyright,
+          b.download_count,
+          b.content_format,
+          CASE WHEN v_include_total THEN v_estimated_lang_rows ELSE NULL::BIGINT END AS total_count
+        FROM public.books b
+        WHERE b.copyright = false
+          AND b.content_format <> 'none'
+          AND b.languages && v_languages
+          AND (p_max_death_year IS NULL OR b.max_author_death_year <= p_max_death_year)
+        ORDER BY b.id DESC
+        LIMIT v_limit
+        OFFSET v_offset;
+      ELSE
+        RETURN QUERY
+        SELECT
+          b.id,
+          b.title,
+          b.authors,
+          b.translators,
+          b.subjects,
+          b.bookshelves,
+          b.languages,
+          b.copyright,
+          b.download_count,
+          b.content_format,
+          CASE WHEN v_include_total THEN v_estimated_lang_rows ELSE NULL::BIGINT END AS total_count
+        FROM public.books b
+        WHERE b.copyright = false
+          AND b.content_format <> 'none'
+          AND b.languages && v_languages
+          AND (p_max_death_year IS NULL OR b.max_author_death_year <= p_max_death_year)
+        ORDER BY b.id ASC
+        LIMIT v_limit
+        OFFSET v_offset;
+      END IF;
+    ELSIF v_include_total THEN
       RETURN QUERY
       SELECT
         b.id,
@@ -1907,6 +2065,8 @@ DECLARE
   v_target_is_public BOOLEAN := false;
   v_existing_id UUID;
   v_existing_status TEXT;
+  v_existing_recipient_id UUID;
+  v_can_reveal BOOLEAN := false;
   v_inserted_id UUID;
 BEGIN
   IF v_caller IS NULL THEN
@@ -1931,9 +2091,25 @@ BEGIN
   WHERE lower(trim(p.username)) = v_clean
   LIMIT 1;
 
-  v_rate_key := CASE WHEN v_target_id IS NOT NULL THEN 'uid:' || v_target_id::TEXT ELSE v_clean END;
+  IF v_target_id IS NOT NULL AND v_target_id <> v_caller THEN
+    SELECT rc.id, rc.status, rc.recipient_id
+      INTO v_existing_id, v_existing_status, v_existing_recipient_id
+    FROM public.reader_circles rc
+    WHERE LEAST(rc.requester_id, rc.recipient_id) = LEAST(v_caller, v_target_id)
+      AND GREATEST(rc.requester_id, rc.recipient_id) = GREATEST(v_caller, v_target_id)
+    LIMIT 1;
+  END IF;
 
-  -- Unify per-target rate-limit key with enforce_invite_rate_limit() ('uid:' || target_id) when resolved
+  -- Mirror get_fellow_profiles() visibility predicate so private renamed handles cannot be probed via status or shared uid: rate bucket
+  v_can_reveal := (v_target_id IS NOT NULL) AND (
+    v_target_is_public
+    OR v_existing_status = 'accepted'
+    OR v_existing_recipient_id = v_caller
+  );
+
+  v_rate_key := CASE WHEN v_can_reveal THEN 'uid:' || v_target_id::TEXT ELSE v_clean END;
+
+  -- Unify per-target rate-limit key with enforce_invite_rate_limit() ('uid:' || target_id) only when visibility permits
   SELECT
     COUNT(*) FILTER (
       WHERE created_at >= NOW() - INTERVAL '15 minutes'
@@ -1945,7 +2121,7 @@ BEGIN
         AND target_username_norm = v_rate_key
     ),
     COUNT(*) FILTER (
-      WHERE v_target_id IS NOT NULL
+      WHERE v_can_reveal
         AND created_at >= NOW() - INTERVAL '24 hours'
         AND target_username_norm = 'decline:uid:' || v_target_id::TEXT
     )
@@ -1955,6 +2131,11 @@ BEGIN
     AND created_at >= NOW() - INTERVAL '24 hours';
 
   IF v_recent_attempts >= 10 OR v_target_attempts >= 3 THEN
+    RETURN QUERY SELECT 'rate_limited'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
+    RETURN;
+  END IF;
+
+  IF v_can_reveal AND v_existing_id IS NULL AND v_declined_recently > 0 THEN
     RETURN QUERY SELECT 'rate_limited'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
     RETURN;
   END IF;
@@ -1973,14 +2154,11 @@ BEGIN
     RETURN;
   END IF;
 
-  SELECT rc.id, rc.status
-    INTO v_existing_id, v_existing_status
-  FROM public.reader_circles rc
-  WHERE LEAST(rc.requester_id, rc.recipient_id) = LEAST(v_caller, v_target_id)
-    AND GREATEST(rc.requester_id, rc.recipient_id) = GREATEST(v_caller, v_target_id)
-  LIMIT 1;
-
   IF v_existing_id IS NOT NULL THEN
+    IF NOT v_can_reveal THEN
+      RETURN QUERY SELECT 'not_found'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
+      RETURN;
+    END IF;
     RETURN QUERY
     SELECT
       CASE WHEN v_existing_status = 'accepted' THEN 'already_connected'::TEXT ELSE 'already_pending'::TEXT END,
@@ -1997,16 +2175,13 @@ BEGIN
     RETURN;
   END IF;
 
-  IF v_declined_recently > 0 THEN
-    RETURN QUERY SELECT 'rate_limited'::TEXT, NULL::UUID, NULL::UUID, NULL::TEXT, NULL::TEXT;
-    RETURN;
-  END IF;
-
   PERFORM set_config('bookarium.invite_rpc_checked', '1', true);
 
   INSERT INTO public.reader_circles (requester_id, recipient_id, status)
   VALUES (v_caller, v_target_id, 'pending')
   RETURNING id INTO v_inserted_id;
+
+  PERFORM set_config('bookarium.invite_rpc_checked', '0', true);
 
   -- Return NULL display_name before acceptance to close is_public privacy-state oracle
   RETURN QUERY
@@ -2531,7 +2706,42 @@ CREATE TRIGGER trg_profiles_immutability_guard
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_profile_immutability();
 
--- Shared Per-User Storage Quota Trigger (Protects Free/Pro DB against unbounded insert abuse & parallel insert races)
+-- Bookshelf Immutability Guard: Locks immutable identity/ownership fields against direct client tampering
+CREATE OR REPLACE FUNCTION public.enforce_bookshelf_immutability()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF pg_trigger_depth() > 1 OR auth.uid() IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.id <> OLD.id
+     OR NEW.user_id <> OLD.user_id
+     OR NEW.is_default IS DISTINCT FROM OLD.is_default
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'Immutable bookshelf fields (id, user_id, is_default, created_at) cannot be altered.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.enforce_bookshelf_immutability() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.enforce_bookshelf_immutability() FROM anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_bookshelf_immutability() FROM authenticated;
+
+DROP TRIGGER IF EXISTS trg_bookshelves_immutability_guard ON public.bookshelves;
+CREATE TRIGGER trg_bookshelves_immutability_guard
+  BEFORE UPDATE ON public.bookshelves
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_bookshelf_immutability();
+
+-- Shared Per-User Storage Quota Trigger (Statement-level O(N) via transition tables; wrapped atomically so live inserts never see missing transition table)
+BEGIN;
+
 CREATE OR REPLACE FUNCTION public.enforce_user_row_quota()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -2544,69 +2754,113 @@ DECLARE
   v_owner_id UUID;
 BEGIN
   IF pg_trigger_depth() > 1 OR v_max_rows <= 0 THEN
-    RETURN NEW;
-  END IF;
-
-  IF TG_TABLE_NAME = 'reader_circles' THEN
-    v_owner_id := NEW.requester_id;
-  ELSIF TG_TABLE_NAME = 'symposium_sessions' THEN
-    v_owner_id := NEW.host_id;
-  ELSE
-    v_owner_id := NEW.user_id;
-  END IF;
-
-  IF v_owner_id IS NOT NULL THEN
-    PERFORM pg_advisory_xact_lock(hashtext('row_quota:' || TG_TABLE_NAME || ':' || v_owner_id::TEXT));
+    RETURN NULL;
   END IF;
 
   IF TG_TABLE_NAME = 'bookshelves' THEN
-    SELECT COUNT(*) INTO v_current_count
-    FROM public.bookshelves
-    WHERE user_id = NEW.user_id;
+    FOR v_owner_id IN
+      SELECT DISTINCT user_id FROM inserted_rows WHERE user_id IS NOT NULL ORDER BY 1
+    LOOP
+      PERFORM pg_advisory_xact_lock(hashtext('row_quota:' || TG_TABLE_NAME || ':' || v_owner_id::TEXT));
+      SELECT COUNT(*) INTO v_current_count FROM public.bookshelves WHERE user_id = v_owner_id;
+      IF v_current_count > v_max_rows THEN
+        RAISE EXCEPTION 'Per-user storage quota (% rows) exceeded on table %', v_max_rows, TG_TABLE_NAME
+          USING ERRCODE = 'P0001';
+      END IF;
+    END LOOP;
   ELSIF TG_TABLE_NAME = 'bookshelf_items' THEN
-    SELECT COUNT(*) INTO v_current_count
-    FROM public.bookshelf_items
-    WHERE user_id = NEW.user_id;
+    FOR v_owner_id IN
+      SELECT DISTINCT user_id FROM inserted_rows WHERE user_id IS NOT NULL ORDER BY 1
+    LOOP
+      PERFORM pg_advisory_xact_lock(hashtext('row_quota:' || TG_TABLE_NAME || ':' || v_owner_id::TEXT));
+      SELECT COUNT(*) INTO v_current_count FROM public.bookshelf_items WHERE user_id = v_owner_id;
+      IF v_current_count > v_max_rows THEN
+        RAISE EXCEPTION 'Per-user storage quota (% rows) exceeded on table %', v_max_rows, TG_TABLE_NAME
+          USING ERRCODE = 'P0001';
+      END IF;
+    END LOOP;
   ELSIF TG_TABLE_NAME = 'user_favorites' THEN
-    SELECT COUNT(*) INTO v_current_count
-    FROM public.user_favorites
-    WHERE user_id = NEW.user_id;
+    FOR v_owner_id IN
+      SELECT DISTINCT user_id FROM inserted_rows WHERE user_id IS NOT NULL ORDER BY 1
+    LOOP
+      PERFORM pg_advisory_xact_lock(hashtext('row_quota:' || TG_TABLE_NAME || ':' || v_owner_id::TEXT));
+      SELECT COUNT(*) INTO v_current_count FROM public.user_favorites WHERE user_id = v_owner_id;
+      IF v_current_count > v_max_rows THEN
+        RAISE EXCEPTION 'Per-user storage quota (% rows) exceeded on table %', v_max_rows, TG_TABLE_NAME
+          USING ERRCODE = 'P0001';
+      END IF;
+    END LOOP;
   ELSIF TG_TABLE_NAME = 'user_annotations' THEN
-    SELECT COUNT(*) INTO v_current_count
-    FROM public.user_annotations
-    WHERE user_id = NEW.user_id;
+    FOR v_owner_id IN
+      SELECT DISTINCT user_id FROM inserted_rows WHERE user_id IS NOT NULL ORDER BY 1
+    LOOP
+      PERFORM pg_advisory_xact_lock(hashtext('row_quota:' || TG_TABLE_NAME || ':' || v_owner_id::TEXT));
+      SELECT COUNT(*) INTO v_current_count FROM public.user_annotations WHERE user_id = v_owner_id;
+      IF v_current_count > v_max_rows THEN
+        RAISE EXCEPTION 'Per-user storage quota (% rows) exceeded on table %', v_max_rows, TG_TABLE_NAME
+          USING ERRCODE = 'P0001';
+      END IF;
+    END LOOP;
   ELSIF TG_TABLE_NAME = 'user_accolades' THEN
-    SELECT COUNT(*) INTO v_current_count
-    FROM public.user_accolades
-    WHERE user_id = NEW.user_id;
+    FOR v_owner_id IN
+      SELECT DISTINCT user_id FROM inserted_rows WHERE user_id IS NOT NULL ORDER BY 1
+    LOOP
+      PERFORM pg_advisory_xact_lock(hashtext('row_quota:' || TG_TABLE_NAME || ':' || v_owner_id::TEXT));
+      SELECT COUNT(*) INTO v_current_count FROM public.user_accolades WHERE user_id = v_owner_id;
+      IF v_current_count > v_max_rows THEN
+        RAISE EXCEPTION 'Per-user storage quota (% rows) exceeded on table %', v_max_rows, TG_TABLE_NAME
+          USING ERRCODE = 'P0001';
+      END IF;
+    END LOOP;
   ELSIF TG_TABLE_NAME = 'reading_progress' THEN
-    SELECT COUNT(*) INTO v_current_count
-    FROM public.reading_progress
-    WHERE user_id = NEW.user_id;
+    FOR v_owner_id IN
+      SELECT DISTINCT user_id FROM inserted_rows WHERE user_id IS NOT NULL ORDER BY 1
+    LOOP
+      PERFORM pg_advisory_xact_lock(hashtext('row_quota:' || TG_TABLE_NAME || ':' || v_owner_id::TEXT));
+      SELECT COUNT(*) INTO v_current_count FROM public.reading_progress WHERE user_id = v_owner_id;
+      IF v_current_count > v_max_rows THEN
+        RAISE EXCEPTION 'Per-user storage quota (% rows) exceeded on table %', v_max_rows, TG_TABLE_NAME
+          USING ERRCODE = 'P0001';
+      END IF;
+    END LOOP;
   ELSIF TG_TABLE_NAME = 'user_book_curation' THEN
-    SELECT COUNT(*) INTO v_current_count
-    FROM public.user_book_curation
-    WHERE user_id = NEW.user_id;
+    FOR v_owner_id IN
+      SELECT DISTINCT user_id FROM inserted_rows WHERE user_id IS NOT NULL ORDER BY 1
+    LOOP
+      PERFORM pg_advisory_xact_lock(hashtext('row_quota:' || TG_TABLE_NAME || ':' || v_owner_id::TEXT));
+      SELECT COUNT(*) INTO v_current_count FROM public.user_book_curation WHERE user_id = v_owner_id;
+      IF v_current_count > v_max_rows THEN
+        RAISE EXCEPTION 'Per-user storage quota (% rows) exceeded on table %', v_max_rows, TG_TABLE_NAME
+          USING ERRCODE = 'P0001';
+      END IF;
+    END LOOP;
   ELSIF TG_TABLE_NAME = 'reader_circles' THEN
-    SELECT COUNT(*) INTO v_current_count
-    FROM public.reader_circles
-    WHERE requester_id = NEW.requester_id;
+    FOR v_owner_id IN
+      SELECT DISTINCT requester_id FROM inserted_rows WHERE requester_id IS NOT NULL ORDER BY 1
+    LOOP
+      PERFORM pg_advisory_xact_lock(hashtext('row_quota:' || TG_TABLE_NAME || ':' || v_owner_id::TEXT));
+      SELECT COUNT(*) INTO v_current_count FROM public.reader_circles WHERE requester_id = v_owner_id;
+      IF v_current_count > v_max_rows THEN
+        RAISE EXCEPTION 'Per-user storage quota (% rows) exceeded on table %', v_max_rows, TG_TABLE_NAME
+          USING ERRCODE = 'P0001';
+      END IF;
+    END LOOP;
   ELSIF TG_TABLE_NAME = 'symposium_sessions' THEN
-    SELECT COUNT(*) INTO v_current_count
-    FROM public.symposium_sessions
-    WHERE host_id = NEW.host_id;
-  ELSE
-    RETURN NEW;
+    FOR v_owner_id IN
+      SELECT DISTINCT host_id FROM inserted_rows WHERE host_id IS NOT NULL ORDER BY 1
+    LOOP
+      PERFORM pg_advisory_xact_lock(hashtext('row_quota:' || TG_TABLE_NAME || ':' || v_owner_id::TEXT));
+      SELECT COUNT(*) INTO v_current_count FROM public.symposium_sessions WHERE host_id = v_owner_id;
+      IF v_current_count > v_max_rows THEN
+        RAISE EXCEPTION 'Per-user storage quota (% rows) exceeded on table %', v_max_rows, TG_TABLE_NAME
+          USING ERRCODE = 'P0001';
+      END IF;
+    END LOOP;
   END IF;
 
-  -- AFTER INSERT includes the newly inserted row in COUNT(*), so enforce strict > v_max_rows.
-  -- PostgreSQL never fires AFTER INSERT triggers on ON CONFLICT DO UPDATE, eliminating update-bypass EXISTS probes and advisory locks on updates.
-  IF v_current_count > v_max_rows THEN
-    RAISE EXCEPTION 'Per-user storage quota (% rows) exceeded on table %', v_max_rows, TG_TABLE_NAME
-      USING ERRCODE = 'P0001';
-  END IF;
-
-  RETURN NEW;
+  -- AFTER INSERT includes newly inserted rows in COUNT(*), so enforce strict > v_max_rows once per distinct owner.
+  -- FOR EACH STATEMENT AFTER INSERT still fires on ON CONFLICT DO UPDATE with an empty inserted_rows transition table (0 loop iterations, 0 advisory locks, 0 COUNT(*) probes).
+  RETURN NULL;
 END;
 $$;
 
@@ -2617,56 +2871,67 @@ REVOKE EXECUTE ON FUNCTION public.enforce_user_row_quota() FROM authenticated;
 DROP TRIGGER IF EXISTS trg_bookshelves_row_quota ON public.bookshelves;
 CREATE TRIGGER trg_bookshelves_row_quota
   AFTER INSERT ON public.bookshelves
-  FOR EACH ROW
+  REFERENCING NEW TABLE AS inserted_rows
+  FOR EACH STATEMENT
   EXECUTE FUNCTION public.enforce_user_row_quota('50');
 
 DROP TRIGGER IF EXISTS trg_bookshelf_items_row_quota ON public.bookshelf_items;
 CREATE TRIGGER trg_bookshelf_items_row_quota
   AFTER INSERT ON public.bookshelf_items
-  FOR EACH ROW
+  REFERENCING NEW TABLE AS inserted_rows
+  FOR EACH STATEMENT
   EXECUTE FUNCTION public.enforce_user_row_quota('2000');
 
 DROP TRIGGER IF EXISTS trg_user_favorites_row_quota ON public.user_favorites;
 CREATE TRIGGER trg_user_favorites_row_quota
   AFTER INSERT ON public.user_favorites
-  FOR EACH ROW
+  REFERENCING NEW TABLE AS inserted_rows
+  FOR EACH STATEMENT
   EXECUTE FUNCTION public.enforce_user_row_quota('2000');
 
 DROP TRIGGER IF EXISTS trg_user_annotations_row_quota ON public.user_annotations;
 CREATE TRIGGER trg_user_annotations_row_quota
   AFTER INSERT ON public.user_annotations
-  FOR EACH ROW
+  REFERENCING NEW TABLE AS inserted_rows
+  FOR EACH STATEMENT
   EXECUTE FUNCTION public.enforce_user_row_quota('5000');
 
 DROP TRIGGER IF EXISTS trg_user_accolades_row_quota ON public.user_accolades;
 CREATE TRIGGER trg_user_accolades_row_quota
   AFTER INSERT ON public.user_accolades
-  FOR EACH ROW
+  REFERENCING NEW TABLE AS inserted_rows
+  FOR EACH STATEMENT
   EXECUTE FUNCTION public.enforce_user_row_quota('200');
 
 DROP TRIGGER IF EXISTS trg_reading_progress_row_quota ON public.reading_progress;
 CREATE TRIGGER trg_reading_progress_row_quota
   AFTER INSERT ON public.reading_progress
-  FOR EACH ROW
+  REFERENCING NEW TABLE AS inserted_rows
+  FOR EACH STATEMENT
   EXECUTE FUNCTION public.enforce_user_row_quota('5000');
 
 DROP TRIGGER IF EXISTS trg_user_book_curation_row_quota ON public.user_book_curation;
 CREATE TRIGGER trg_user_book_curation_row_quota
   AFTER INSERT ON public.user_book_curation
-  FOR EACH ROW
+  REFERENCING NEW TABLE AS inserted_rows
+  FOR EACH STATEMENT
   EXECUTE FUNCTION public.enforce_user_row_quota('5000');
 
 DROP TRIGGER IF EXISTS trg_reader_circles_row_quota ON public.reader_circles;
 CREATE TRIGGER trg_reader_circles_row_quota
   AFTER INSERT ON public.reader_circles
-  FOR EACH ROW
+  REFERENCING NEW TABLE AS inserted_rows
+  FOR EACH STATEMENT
   EXECUTE FUNCTION public.enforce_user_row_quota('500');
 
 DROP TRIGGER IF EXISTS trg_symposium_sessions_row_quota ON public.symposium_sessions;
 CREATE TRIGGER trg_symposium_sessions_row_quota
   AFTER INSERT ON public.symposium_sessions
-  FOR EACH ROW
+  REFERENCING NEW TABLE AS inserted_rows
+  FOR EACH STATEMENT
   EXECUTE FUNCTION public.enforce_user_row_quota('200');
+
+COMMIT;
 
 -- Pinned Accolades Showcase Cap Trigger (enforces max 3 pinned accolades per user server-side, matching client UI cap)
 CREATE OR REPLACE FUNCTION public.enforce_pinned_accolade_limit()

@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * @module
+ * @module src/hooks/useAccountSecurityActions
  * @scope Headless Account Security controller managing current-password verified updates,
  *        reusable `useEmailVerificationResend`, OAuth identity linking/unlinking, and deletion requests while delegating multi-device sessions to `useAccountSessionsManager`.
  * @invariant Guard OAuth unlinking behind `canUnlinkGoogle` (`hasGoogleIdentity && hasPasswordIdentity`), enforce `MIN_PASSWORD_LENGTH` (`8` chars) plus `currentPassword` and progressive Supabase `reauthenticate()` nonce verification (`reauthNonce` when `reauthentication_needed` occurs) on password updates, and delegate multi-device session loading, cross-tab synchronization (`BroadcastChannel('bookarium-sessions-sync')`, `bookarium:auth-token-refreshed`), and revocation cleanly to `useAccountSessionsManager`.
- * @invariant Clean up feedback-dismiss timers (`resendSuccessTimerRef`, `passwordSuccessTimerRef`, `identitySuccessTimerRef`) alongside cooldown intervals on unmount and avoid updating unmounted state via `isMountedRef`.
+ * @invariant Clean up feedback-dismiss timers (`resendSuccessTimerRef`, `passwordSuccessTimerRef`, `identitySuccessTimerRef`) alongside cooldown intervals on unmount, guard post-await updates inside `useEmailVerificationResend`, password-update/reauth, and unlink-identity handlers via `isMountedRef`, and forward optional `onGlobalSignOutError` cleanly to `useAccountSessionsManager`.
  * @rationale Centralizing OWASP re-authentication, cooldowns, feedback timers, and identity invariants while isolating session orchestration in `useAccountSessionsManager` keeps security components purely presentational.
  * @adr ADR-005, ADR-072, ADR-073
  */
@@ -60,6 +60,7 @@ export interface UseAccountSecurityActionsParams {
   }>;
   revokeSession?: (sessionId: string) => Promise<{ error: Error | null }>;
   onAfterSignOut?: () => void;
+  onGlobalSignOutError?: (message: string) => void;
 }
 
 export interface UseEmailVerificationResendParams {
@@ -161,6 +162,7 @@ export function useAccountSecurityActions({
   listActiveSessions,
   revokeSession,
   onAfterSignOut,
+  onGlobalSignOutError,
 }: UseAccountSecurityActionsParams) {
   const identities = user?.identities ?? [];
   const providers = Array.isArray(user?.app_metadata?.providers)
@@ -525,6 +527,7 @@ export function useAccountSecurityActions({
     listActiveSessions,
     revokeSession,
     onAfterSignOut,
+    onGlobalSignOutError,
   });
 
   return {

@@ -103,7 +103,7 @@ function extractDatabaseCatalog(rootDirPath) {
 
   const writeAuthMap = {
     profiles: 'No direct client `INSERT`/`DELETE`; `UPDATE` restricted to `14` columns with `auth.uid() = id` + `enforce_profile_immutability()`; public `SELECT` (`15` cols) when `is_public = true`',
-    bookshelves: '`auth.uid() = user_id` (`DELETE` enforces `AND is_default = false`; public `SELECT` when `is_public = true`)',
+    bookshelves: '`auth.uid() = user_id` (`DELETE` enforces `AND is_default = false`; `BEFORE UPDATE` locks `id`, `user_id`, `is_default`, `created_at` via `enforce_bookshelf_immutability()`; public `SELECT` when `is_public = true`)',
     books: '`TO service_role` Only (`catalog-sync.yml`, `quotes-sync.yml`, CLI)',
     catalog_taxonomies: '`TO service_role` Only (`catalog-sync.yml`, CLI)',
     book_translations: '`TO service_role` Only (`translations-sync.yml`, `catalog-sync.yml`, CLI)',
@@ -114,7 +114,7 @@ function extractDatabaseCatalog(rootDirPath) {
 
   const descMap = {
     profiles: 'User profile display name, `@username` handle, bio with optional highlighted volume attribution (`bio_book_id`, `bio_book_title`, `bio_book_author`), unified `preferences` JSONB, and server-managed `deletion_requested_at` challenge timestamp (`15`-col public `GRANT SELECT` & `14`-col `GRANT UPDATE`; direct client `INSERT`/`DELETE` revoked; owner hydrates full row via `public.get_own_profile()`, public `/u/[username]` resolves via index-aligned `public.get_public_profile_by_username()`, immutable `id`/`created_at`/`deletion_requested_at` locked via `enforce_profile_immutability()` `BEFORE INSERT OR UPDATE`, and privacy-scoped fellowship hydration via `public.get_fellow_profiles()`).',
-    bookshelves: 'Default master "General" shelf and custom user-created named shelves (non-blank trimmed names bounded `1..100`; client `DELETE` RLS enforces `is_default = false`).',
+    bookshelves: 'Default master "General" shelf and custom user-created named shelves (non-blank trimmed names bounded `1..100`; client `DELETE` RLS enforces `is_default = false`, and `enforce_bookshelf_immutability()` `BEFORE UPDATE` locks `id`, `user_id`, `is_default`, and `created_at`).',
     bookshelf_items: 'Normalized shelf-to-volume links (`PRIMARY KEY (bookshelf_id, book_id)`, validated `book_id` `1..10,000,000` `CHECK`) with user-scoped cascade indexing and live `public.books` metadata hydration.',
     user_favorites: 'Cross-device synchronized favorited volume IDs (`PRIMARY KEY (user_id, book_id)`, validated `book_id` `1..10,000,000` `CHECK`) hydrated authoritatively from `public.books`.',
     reading_progress: 'Normalized per-volume reading coordinates (`PRIMARY KEY (user_id, book_id)`, validated `book_id` `1..10,000,000` & finite bounds `CHECK`): chapter index, progress %, fractional in-page row bookmark offsets, and highlighted bookmark line text (`bookmark_text`).',
@@ -122,12 +122,12 @@ function extractDatabaseCatalog(rootDirPath) {
     user_book_curation: 'Personal 1–5 star ratings and reading status classification (`PRIMARY KEY (user_id, book_id)`, validated `book_id` `1..10,000,000` `CHECK`).',
     user_reading_habits: 'Reading streaks (5-min threshold), 1D native `DATE[]` daily activity dates (`array_ndims <= 1 AND cardinality <= 5000`), annual challenge goals (validated `annual_goal_year` `1970..2100` `CHECK`), completed books count, and dual immersion telemetry (`PRIMARY KEY (user_id)`).',
     user_accolades: 'Unlocked literary accolades, timestamps, showcase pinning (server-capped at `<= 3` pinned per user via `enforce_pinned_accolade_limit()`), and personal bookplate metadata.',
-    books: 'Dedicated Supabase public domain catalog (`78,000+` rows) with `content_format` (`\'txt\' | \'epub\' | \'html_zip\' | \'none\'`), compacted GIN full-text search vector (title, `authors`, subjects, bookshelves), `bookshelves` GIN index, pre-computed author lifespan bounds, and primary `quotes` JSONB (`10–16` multi-quote spreads per volume across the `<= 564` Two-Tier Bounded Quote Pool; unabridged texts and fallback `.epub`/`.html.zip` archives live strictly in private Cloudflare R2 and IndexedDB).',
+    books: 'Dedicated Supabase public domain catalog (`78,000+` rows) with `content_format` (`\'txt\' | \'epub\' | \'html_zip\' | \'none\'`), compacted GIN full-text search vector (weighted `extensions.unaccent` across `title`, `authors`, `translators`, `subjects`, `bookshelves`), `bookshelves` GIN index, pre-computed author lifespan bounds, and primary `quotes` JSONB (`10–16` multi-quote spreads per volume across the `<= 564` Two-Tier Bounded Quote Pool; unabridged texts and fallback `.epub`/`.html.zip` archives live strictly in private Cloudflare R2 and IndexedDB).',
     catalog_taxonomies: 'Weekly pre-aggregated Project Gutenberg Main Categories (`category`), Curated Reading Lists (`reading_list`), and Verified Authors (`author`) (`PRIMARY KEY (kind, slug)` with `raw_value`, `book_count >= 3`, and nullable `stats JSONB` storing compact `~1–2 KB` full-corpus author aggregates excluded from standard directory projections and served on demand via `?author_slug=`) powering `/api/books/taxonomies` and indexable `/collections*` + `/authors*` hubs without runtime `GROUP BY` table scans.',
     book_translations: `Relational FRBR literary work clusters (\`${seedTranslationCount}+\` seeded / Wikidata-clustered rows) mapping Project Gutenberg editions across languages with zero false positives.`,
     reader_circles: 'Mutual Literary Fellowship pairings (pending/accepted) with RLS participant isolation (`INSERT` gated on target `is_public = true`), monotonic state guards, and append-only invite rate-limit trigger.',
     symposium_sessions: 'Dual-reading Literary Symposium sessions tracking shared volume progress (`book_id` `1..10,000,000` `CHECK`) and non-negative chapter coordinates for two fellows with monotonic state guards (all 20 schema `CHECK` constraints promoted via `VALIDATE CONSTRAINT`).',
-    invite_rate_limit_events: 'Append-only, RLS-locked server-only invitation attempt ledger (`10/15m` global & `3/15m` per-target throttle with 24h auto-pruning and `ON DELETE CASCADE` erasure) preventing DELETE-reset enumeration bypasses.',
+    invite_rate_limit_events: 'Append-only, RLS-locked server-only invitation attempt ledger (`10/15m` global & `3/15m` per-target throttle with `7-day` opportunistic pruning preserving `24h` decline cooldowns across Reader Circle and Symposium invites, plus requester- & target-side UUID erasure inside `delete_current_user()`) preventing DELETE-reset enumeration bypasses.',
   };
 
   for (const tableName of sqlEntities.tableNames) {
@@ -191,7 +191,7 @@ function extractDatabaseCatalog(rootDirPath) {
     delete_current_user: {
       targetTables: '`auth.users`',
       description:
-        'Atomic server-side 12-table + `storage.objects` user data erasure prior to `auth.users` account deletion, enforcing an explicit server-recorded `deletion_requested_at` challenge (`request_account_deletion_challenge()`) paired with a subsequent fresh (`<= 30 min`) signed JWT `amr` `' + "'otp'`/`'magiclink'" + '` re-authentication check (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only execution, null session guard).',
+        'Atomic server-side 12-table (including requester- and target-side `invite_rate_limit_events` UUID markers) + `storage.objects` user data erasure prior to `auth.users` account deletion, enforcing an explicit server-recorded `deletion_requested_at` challenge (`request_account_deletion_challenge()`) paired with a subsequent fresh (`<= 30 min`) signed JWT `amr` `' + "'otp'`/`'magiclink'" + '` re-authentication check (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only execution, null session guard).',
     },
     books_search_vector_trigger: {
       targetTables: '`public.books`',
@@ -213,6 +213,11 @@ function extractDatabaseCatalog(rootDirPath) {
       description:
         'Stamps server-managed `public.profiles.deletion_requested_at = NOW()` for `auth.uid()` prior to deletion OTP dispatch so routine Magic Link sign-ins cannot satisfy `public.delete_current_user()` (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
     },
+    cancel_account_deletion_challenge: {
+      targetTables: '`public.profiles`',
+      description:
+        'Clears server-managed `public.profiles.deletion_requested_at = NULL` for `auth.uid()` when a scholar clicks `"Cancel & Keep Account"` on `/auth/confirm-deletion` (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
+    },
     get_public_reading_habits: {
       targetTables: '`public.user_reading_habits`, `public.profiles`',
       description:
@@ -226,7 +231,7 @@ function extractDatabaseCatalog(rootDirPath) {
     invite_scholar_by_username: {
       targetTables: '`public.profiles`, `public.reader_circles`, `public.invite_rate_limit_events`',
       description:
-        'Append-only rate-limited (`10` attempts / `15` min & `3` per target, `24h` post-decline cooldown via `public.invite_rate_limit_events` with `7-day` opportunistic pruning + unified `uid:<uuid>` throttle keys + `pg_advisory_xact_lock`, unaffected by `reader_circles` `DELETE`) Reader Circle invitation RPC using index-aligned `lower(trim(p.username))` lookup on `unique_profile_username_lower`, masking unconnected private profiles identically to `\'not_found\'`, and returning `NULL` `display_name` on all unaccepted invites (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
+        'Append-only rate-limited (`10` attempts / `15` min & `3` per target, `24h` post-decline cooldown via `public.invite_rate_limit_events` with `7-day` opportunistic pruning + unified `uid:<uuid>` throttle keys gated on relationship visibility so private renamed handles cannot be probed via status or rate-limit buckets + `pg_advisory_xact_lock`, unaffected by `reader_circles` `DELETE`) Reader Circle invitation RPC using index-aligned `lower(trim(p.username))` lookup on `unique_profile_username_lower`, masking unconnected private profiles and outbound-pending renamed private handles identically to `\'not_found\'`, and returning `NULL` `display_name` on all unaccepted invites (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
     },
     enforce_invite_rate_limit: {
       targetTables: '`public.reader_circles`, `public.symposium_sessions`, `public.invite_rate_limit_events`',
@@ -237,6 +242,11 @@ function extractDatabaseCatalog(rootDirPath) {
       targetTables: '`public.profiles`',
       description:
         'Locks immutable `public.profiles` identity fields (`id`, `created_at`) and server-managed `deletion_requested_at` on `BEFORE INSERT OR UPDATE` (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
+    },
+    enforce_bookshelf_immutability: {
+      targetTables: '`public.bookshelves`',
+      description:
+        'Locks `public.bookshelves` immutable identity/ownership fields (`id`, `user_id`, `is_default`, `created_at`) against direct authenticated `UPDATE` tampering (`BEFORE UPDATE`, `SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
     },
     enforce_fellowship_update_guard: {
       targetTables: '`public.reader_circles`, `public.symposium_sessions`',
@@ -261,7 +271,7 @@ function extractDatabaseCatalog(rootDirPath) {
     enforce_user_row_quota: {
       targetTables: '`public.bookshelves`, `public.bookshelf_items`, `public.user_favorites`, `public.user_annotations`, `public.user_accolades`, `public.reading_progress`, `public.user_book_curation`, `public.reader_circles`, `public.symposium_sessions`',
       description:
-        'Enforces configurable per-scholar `AFTER INSERT` row quotas serialized via per-owner/per-table `pg_advisory_xact_lock` (`v_current_count > v_max_rows`, skipping `ON CONFLICT DO UPDATE` paths and advisory locks on updates: `50` shelves, `2,000` shelf items, `2,000` favorites, `5,000` annotations, `200` accolades, `5,000` reading progress rows, `5,000` curation ratings, `500` outbound circles, `200` hosted symposiums) (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
+        'Enforces configurable per-scholar `AFTER INSERT ... REFERENCING NEW TABLE AS inserted_rows FOR EACH STATEMENT` row quotas serialized once per distinct owner per statement (`ORDER BY 1`) via `pg_advisory_xact_lock` (eliminating $O(N^2)$ bulk-insert `COUNT(*)` amplification while enforcing strict `v_current_count > v_max_rows` — note `FOR EACH STATEMENT AFTER INSERT` still fires on `ON CONFLICT DO UPDATE` with an empty `inserted_rows` transition table so 0 locks or `COUNT(*)` probes run: `50` shelves, `2,000` shelf items, `2,000` favorites, `5,000` annotations, `200` accolades, `5,000` reading progress rows, `5,000` curation ratings, `500` outbound circles, `200` hosted symposiums) (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
     },
     enforce_pinned_accolade_limit: {
       targetTables: '`public.user_accolades`',
@@ -271,7 +281,7 @@ function extractDatabaseCatalog(rootDirPath) {
     query_books_by_facet: {
       targetTables: '`public.books`, `public.catalog_taxonomies` (read-only)',
       description:
-        'Read-only adaptive B-Tree/GIN catalog facet RPC eliminating `SQLSTATE 57014` statement timeouts on both rare languages/small bookshelves and massive categories (`MAX(us_book_count) >= 3,000` rows in `public.catalog_taxonomies`, e.g. `Category: Novels` `23,919` rows): routes high-cardinality shallow-offset (`p_offset < 500`, no narrow language/era/format filter) queries onto native `idx_books_readable_download_count` / `idx_books_readable_id` `ORDER BY`, returning exact `us_book_count` for single-shelf unfiltered US queries and calibrating multi-shelf union/jurisdiction/language `total_count` via a bounded `LIMIT 600` sample over `idx_books_readable_download_count` (avoiding full-heap `COUNT(*) OVER()` scans), and otherwise forces `idx_books_bookshelves` / `idx_books_languages` `Bitmap Index Scan` via `+ 0` sort-barrier expressions (clamped `p_limit` `1..101`, `p_offset` `0..48000`, 1D arrays `[1:5]`, transparent `PGRST202` fallback; `STABLE SECURITY INVOKER`, `SET search_path = \'\'`, `REVOKE EXECUTE FROM PUBLIC`, granted to `anon, authenticated`).',
+        'Read-only adaptive B-Tree/GIN catalog facet RPC (`SET statement_timeout = \'2s\'`) eliminating `SQLSTATE 57014` statement timeouts and unauthenticated CPU sort amplification on both rare languages/small bookshelves and massive categories (`MAX(us_book_count) >= 3,000` rows in `public.catalog_taxonomies`, e.g. `Category: Novels` `23,919` rows) plus shallow-offset `\'en\'` language queries: routes high-cardinality shallow-offset (`p_offset < 500`, no narrow language/era/format filter) and `\'en\'` language queries onto native `idx_books_readable_download_count` / `idx_books_readable_id` `ORDER BY`, estimating `total_count` via a bounded `LIMIT 600` sample (scaled by `reltuples` for `\'en\'` language queries, avoiding full-heap `COUNT(*) OVER()` scans), and otherwise forces `idx_books_bookshelves` / `idx_books_languages` `Bitmap Index Scan` via `+ 0` sort-barrier expressions (clamped `p_limit` `1..101`, `v_offset > 2400` returns empty set instead of clamping, `\'en\'` `reltuples` prefers `idx_books_readable_download_count` falling back to `books` / sample count, 1D arrays `[1:5]`, transparent `PGRST202` fallback; `STABLE SECURITY INVOKER`, `SET search_path = \'\'`, `REVOKE EXECUTE FROM PUBLIC`, granted to `anon, authenticated`).',
     },
   };
 
@@ -315,7 +325,7 @@ function extractDatabaseCatalog(rootDirPath) {
     {
       file: 'supabase/schema.sql',
       kind: 'Canonical Idempotent DDL & RLS Schema',
-      role: `Single source of truth defining all ${tables.length} database tables, ${policyCount} granular RLS policies (with \`(select auth.uid())\` \`InitPlan\` scalar subquery wrapping and single-permissive-policy-per-action consolidation), ${sqlEntities.functions.length} stored functions (${triggers.length} row triggers) plus 1 conditional \`rls_auto_enable()\` hardening guard, ${checkConstraintCount} payload ceiling CHECK constraints, and ${indexes.length} explicit search/uniqueness indexes.`,
+      role: `Single source of truth defining all ${tables.length} database tables, ${policyCount} granular RLS policies (with \`(select auth.uid())\` \`InitPlan\` scalar subquery wrapping and single-permissive-policy-per-action consolidation), ${sqlEntities.functions.length} stored functions (${triggers.length} triggers: ${triggers.filter((t) => t.functionName !== 'enforce_user_row_quota').length} row + ${triggers.filter((t) => t.functionName === 'enforce_user_row_quota').length} statement-level) plus 1 conditional \`rls_auto_enable()\` hardening guard, ${checkConstraintCount} payload ceiling CHECK constraints, and ${indexes.length} explicit search/uniqueness indexes.`,
     },
     {
       file: 'supabase/seed_books.sql',
@@ -377,7 +387,7 @@ function extractNodeEcosystemCatalog(rootDirPath, totalSuites = 456) {
     fflate: 'Zero-dependency ZIP deflate/inflate engine powering bounded client-side `.epub`/`.html.zip` reading (`epub-reader.ts`), EPUB 3 archive packaging (`export-epub.ts`), and `EPUB <-> HTML` cross-conversion (`export-rich-formats.ts`).',
     'framer-motion': 'AnimatePresence enter/exit springs across overlays, popovers, drawers, and ribbons (`Modal`, `BottomSheetDrawerShell`, `TextHighlightPopover`, `BookshelfMobileModal`, `SymposiumInviteModal`, `ReaderSpeechBar` `mode="wait"`, `AuthModal` `ContentCrossfade`), shared ReaderPageCurlOverlay diagonal page-curl physics (`3D Flip`), Accolades seal choreography, global MotionConfig reduced-motion enforcement, and performance-tier-gated StaggerGroup (`compact` & default)/MotionReveal cascades.',
     'lucide-react': 'Accessible SVG icon primitives across reading workbench and UI dialogs.',
-    next: 'Next.js 16 App Router full-stack framework with React Server Components and Turbopack.',
+    next: 'Next.js 16 App Router full-stack framework with React Server Components and `--webpack` builds.',
     react: 'React 19 declarative component and rendering engine.',
     'react-dom': 'DOM renderer for React 19.',
     'tailwind-merge': 'Deterministic conflict resolution for Tailwind utility classes with custom shadow groups.',
@@ -901,13 +911,6 @@ function extractWorkspaceConfigAndGovernanceCatalog(rootDirPath, suiteCounts = {
         'Executes fail-fast (`set -e`) `approval-gate.js`, `verify-build.js --security-only` (with advisory Gate 7 changelog check), `npm run typecheck`, and `npm run lint` under strict shell-bypass checks (`validatePreCommitHookContent`) without auto-staging partial diffs.',
     },
     {
-      name: '.husky/pre-push',
-      file: '.husky/pre-push',
-      layer: 'Git Pre-Push Full 7-Gateway Gate',
-      responsibility:
-        'Executes fail-fast (`set -e`) `approval-gate.js` and full 7-Gateway `verify-build.js` (without `--security-only`/`--fast`) under strict shell-bypass checks (`validatePrePushHookContent`) prior to remote push.',
-    },
-    {
       name: 'AGENTS.md & .agents/AGENTS.md',
       file: '.agents/AGENTS.md',
       layer: 'Enterprise Multi-Agent Governance Protocol',
@@ -919,7 +922,7 @@ function extractWorkspaceConfigAndGovernanceCatalog(rootDirPath, suiteCounts = {
       file: '.agents/hooks.json',
       layer: 'Deterministic Hook Manifest Ledger',
       responsibility:
-        'Machine-verified governance hook manifest defining `preCommit`, `prePush`, and `postBuild` npm command bindings validated by `scripts/approval-gate.js`.',
+        'Machine-verified governance hook manifest defining `preCommit`, `postBuild`, and optional `prePush` npm command bindings validated by `scripts/approval-gate.js`.',
     },
     {
       name: 'LICENSE',
@@ -945,9 +948,9 @@ function extractWorkspaceConfigAndGovernanceCatalog(rootDirPath, suiteCounts = {
     {
       name: '.github/ISSUE_TEMPLATE/bug_report.yml',
       file: '.github/ISSUE_TEMPLATE/bug_report.yml',
-      layer: 'Version-Synced Issue Intake Form (Bug Report)',
+      layer: 'Issue Intake Form (Bug Report)',
       responsibility:
-        'Structured YAML issue form with quoted environment choices, `Affected Area / View`, platform-agnostic/orientation-agnostic defaults, and automatic `RELEASES[0].version` (`e.g. vX.Y.Z`) sync during `npm run docs:sync`.',
+        'Structured YAML issue form with quoted environment choices, `Affected Area / View`, platform-agnostic/orientation-agnostic defaults, and SemVer-free version placeholder (`e.g. v2.x, latest master, or deployed URL`).',
     },
     {
       name: '.github/ISSUE_TEMPLATE/feature_request.yml',
@@ -1143,7 +1146,7 @@ function generateMarkdown() {
     'CustomEvent:bookarium:auth-token-refreshed': {
       payload: '`CustomEvent<{ userId: string }>`',
       effect:
-        'Bypasses the `60,000ms` `visibilitychange` throttle to re-trigger `syncAllStoresWithCloud(userId, { authMinSyncIntervalMs: 15_000 })` after background JWT `TOKEN_REFRESHED` recovery and refreshes active session IP/UA metadata when the Account Security tab is open.',
+        'Gated behind visible tabs and `VISIBILITY_SYNC_COOLDOWN_MS = 300_000` to re-trigger `syncAllStoresWithCloud(userId, { minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS })` after background JWT `TOKEN_REFRESHED` recovery, and refreshes active session IP/UA metadata (`TOKEN_REFRESH_SESSIONS_COOLDOWN_MS = 5_000`) when the Account Security tab is open.',
     },
     'CustomEvent:bookarium:book-link-copied': {
       payload: '`CustomEvent<{ bookId: string; url: string }>`',
@@ -1156,9 +1159,9 @@ function generateMarkdown() {
         'Emitted (throttled `60s`) by `safeLocalStorage.setItem` after emergency transient cache compaction fails to free quota; surfaces a dismissible `role="alert"` warning notice in `src/app/providers.tsx`.',
     },
     'BroadcastChannel:bookarium-sessions-sync': {
-      payload: '`{ type: "sessions-changed", userId, senderId }`',
+      payload: '`{ type: "sessions-changed" | "device-wipe", userId, senderId }` / `{ type: "session-verified", userId, verifiedAtMs, senderId }`',
       effect:
-        'Synchronizes the Active Device Sessions list across open same-origin sibling tabs (filtering own `senderId` echoes) immediately after single-device revocation or Sign Out Other Devices.',
+        'Synchronizes the Active Device Sessions list, shared-device wipe teardowns, and `verifyActiveSessionValidity` timestamps across open same-origin sibling tabs (filtering own `senderId` echoes).',
     },
   };
 
@@ -1169,7 +1172,7 @@ function generateMarkdown() {
 
   const workflowResponsibilityMap = {
     'catalog-sync.yml':
-      `Unified weekly Sunday CI cron workflow (\`concurrency: gutenberg-catalog-sync\`, \`timeout-minutes: 90\`, top-level \`permissions: contents: read\` + secret-free \`refs/heads/master\`-gated \`publish-cache\` job \`contents: write\`, \`workflow_dispatch\` inputs \`limit\`, \`update_existing\`, \`dry_run\`, Step-1 \`rsync_host\`, \`skip_r2\`, \`r2_limit\`, \`sync_txt\`, \`sync_epub\`, \`sync_html\`, \`auto_fallback_rich_format\`) restoring \`gutenberg-catalog-cache.json.gz\` + \`.sha256\` sidecar from the permanent \`catalog-cache\` GitHub Release via explicit \`GH_REPO\`/\`--repo\` binding, acquiring \`rdf-files.tar.bz2\` (extracting \`download_count\`, RDF \`<pgterms:file>\` \`pg_formats\`, & \`<dcterms:rights>\` copyright flags inside bounded \`6 GiB\`/\`2 MiB\` streaming limits) and \`pg_catalog.csv.gz\` via official \`https://www.gutenberg.org/cache/epub/feeds/\` HTTPS primary (\`--feed-source=auto|https|rsync\`, default \`auto\`) with automatic \`rsync\` failover (\`::gutenberg-epub/feeds/\` across \`ftp.ibiblio.org\` ↔ \`aleph.gutenberg.org\` via \`scripts/lib/gutenberg-rsync.js\` with \`auto\` \`--list-only\` freshness probing, live \`--progress\` telemetry, and \`< 64 KB/s\` sustained throttle failover after \`${Math.round(runtimeSpec.cli.feedThrottleWarmupMs / 1000)}s\` warmup) into \`public.books\` via 100% in-RAM \`.sha256\`-verified diffing (\`filterChangedOrNewBooks\`, \`reconcileBatchWithoutRdfRights\` & \`reconcileWithdrawnCatalogBooks\` preserving \`quotes\` & copyright flags, appending \`## 📚 Gutenberg Catalog Sync Integrity Summary\` with Catalog Format Breakdown), executing fault-isolated (\`continue-on-error: true\`) bounded R2 delta sync (\`scripts/sync-r2-assets.js --source=rsync --rsync-host=auto --max-minutes=25 --purge-tags-file=r2-purge-tags.txt --format-report-out=r2-format-report.json\` with \`--rsync-host=auto\` \`--list-only\` freshness ranking, \`pg_formats\`-gated \`.txt\` planning, Pass 3 \`RICH_FALLBACK_BATCH_SIZE = ${runtimeSpec.cli.r2RichFallbackBatchSize}\` sub-batching with \`--progress\` heartbeats & per-book stdout logs, and \`Readable Catalog\` / \`Catalog Metadata Cache\` telemetry, skipping \`exit 0\` only when all 4 \`R2_*\` secrets are unset), reconciling \`r2-format-report.json\` via \`--reconcile-formats --require-checksum\` guarded by \`STEP_RECONCILE_OUTCOME\` + \`refs/heads/master\` ahead of secret-free \`publish-cache\` (\`--clobber\`), running \`ingest-translations.js\` (appending \`## 🌐 Relational Translations Sync — Run Report\`) and R2-only \`sync-featured-quotes.js --source=r2 --diff-file=quote-diff.json\` (skipping cleanly when all 4 \`R2_*\` secrets are unset), decoupling SWR invalidation from legal \`--hard-delete\` purging across \`catalog,quotes,translations\` + conditional R2 tags via \`if: always() && !cancelled()\`, verifying downstream step outcomes, and emitting a \`::error::\` scheduled Sunday failure banner under \`contents: read\`.`,
+      `Unified weekly Sunday CI cron workflow (\`concurrency: gutenberg-catalog-sync\`, \`timeout-minutes: 90\`, top-level \`permissions: contents: read\` + secret-free \`refs/heads/master\`-gated \`publish-cache\` job \`contents: write\`, \`workflow_dispatch\` inputs \`limit\`, \`update_existing\`, \`dry_run\`, Step-1 \`rsync_host\`, \`skip_r2\`, \`r2_limit\`, \`sync_txt\`, \`sync_epub\`, \`sync_html\`, \`auto_fallback_rich_format\`) restoring \`gutenberg-catalog-cache.json.gz\` + \`.sha256\` sidecar from the permanent \`catalog-cache\` GitHub Release via explicit \`GH_REPO\`/\`--repo\` binding, acquiring \`rdf-files.tar.bz2\` (extracting \`download_count\`, RDF \`<pgterms:file>\` \`pg_formats\`, & \`<dcterms:rights>\` copyright flags inside bounded \`6 GiB\`/\`2 MiB\` streaming limits) and \`pg_catalog.csv.gz\` via official \`https://www.gutenberg.org/cache/epub/feeds/\` HTTPS primary (\`--feed-source=auto|https|rsync\`, default \`auto\`) with automatic \`rsync\` failover (\`::gutenberg-epub/feeds/\` across \`ftp.ibiblio.org\` ↔ \`aleph.gutenberg.org\` via \`scripts/lib/gutenberg-rsync.js\` with \`auto\` \`--list-only\` freshness probing, live \`--progress\` telemetry, and \`< 64 KB/s\` sustained throttle failover after \`${Math.round(runtimeSpec.cli.feedThrottleWarmupMs / 1000)}s\` warmup) into \`public.books\` via 100% in-RAM \`.sha256\`-verified diffing (\`filterChangedOrNewBooks\`, \`reconcileBatchWithoutRdfRights\` & \`reconcileWithdrawnCatalogBooks\` preserving \`quotes\` & copyright flags, appending \`## 📚 Gutenberg Catalog Sync Integrity Summary\` with Catalog Format Breakdown), executing fault-isolated (\`continue-on-error: true\`) bounded R2 delta sync (\`scripts/sync-r2-assets.js --source=rsync --rsync-host=auto --max-minutes=25 --purge-tags-file=r2-purge-tags.txt --format-report-out=r2-format-report.json\` with \`--rsync-host=auto\` \`--list-only\` freshness ranking, \`pg_formats\`-gated \`.txt\` planning, Pass 3 \`RICH_FALLBACK_BATCH_SIZE = ${runtimeSpec.cli.r2RichFallbackBatchSize}\` sub-batching with \`--progress\` heartbeats & per-book stdout logs, and \`Readable Catalog\` / \`Catalog Metadata Cache\` telemetry, skipping \`exit 0\` only when all 4 \`R2_*\` secrets are unset), reconciling \`r2-format-report.json\` via \`--reconcile-formats --require-checksum\` guarded by \`STEP_RECONCILE_OUTCOME\` + \`refs/heads/master\` + independent cross-job \`snapshot_sha256\` output verification ahead of secret-free \`publish-cache\` (\`--clobber\`), running \`ingest-translations.js\` (appending \`## 🌐 Relational Translations Sync — Run Report\`) and R2-only \`sync-featured-quotes.js --source=r2 --diff-file=quote-diff.json\` (skipping cleanly when all 4 \`R2_*\` secrets are unset), decoupling SWR invalidation from legal \`--hard-delete\` purging across \`catalog,quotes,translations\` + conditional R2 tags via \`if: always() && !cancelled()\`, verifying downstream step outcomes, and emitting a \`::error::\` scheduled Sunday failure banner under \`contents: read\`.`,
     'r2-sync.yml':
       'On-Demand (`workflow_dispatch`, `concurrency: r2-asset-sync`, `timeout-minutes: 90`) manual bulk backfill & ID repair workflow selecting `catalog_source` (`auto`, `snapshot`, `supabase` restoring `gutenberg-catalog-cache.json.gz` + `.sha256` or querying PK-ordered Supabase `public.books`) and `rsync_host` (`auto` / `ibiblio` = `ftp.ibiblio.org` -> `aleph.gutenberg.org`; `aleph` = `aleph.gutenberg.org` -> `ftp.ibiblio.org`), skipping `exit 0` only when all 4 `R2_*` secrets are unset, executing `scripts/sync-r2-assets.js` on Linux via preflight `--rsync-host=auto` `--list-only` freshness ranking, `pg_formats`-gated `.txt` planning, `RICH_FALLBACK_BATCH_SIZE = 25` Pass 3 sub-batching, multi-host retry-hardened `rsync` `--files-from` + `DEFAULT_R2_PUT_CONCURRENCY = 8` (`limit`, `ids`, `source=rsync|auto` in GitHub UI with local `wsl-rsync` CLI option on Windows, `rsync_host`, `sync_txt`, `sync_epub`, `sync_html`, `auto_fallback_rich_format`, `sync_covers`, `force`, `recheck_missing`, `prune_withdrawn`, `max_minutes=75`, `dry_run`, `--purge-tags-file=r2-purge-tags.txt`, `--format-report-out=r2-format-report.json` emitting a read-only operator reconciliation `::notice::` when rich formats change, Pass 3 `.epub`/`.html.zip` fallback gated independently on `unrecoverableTexts` + `pg_formats` with `clearBookTextCooldowns()`, zero HTTPS mirror scraping), conditionally purging `covers`/`book-content`/`book-og` Edge tags on deletions or `--force` overwrites, and logging `Bucket Coverage`, `Readable Catalog`, `Catalog Metadata Cache`, `rsync Host Order / Used`, live `--progress` / per-book rich stdout status, & bounded `Changed Volumes` tables to `$GITHUB_STEP_SUMMARY`.',
     'r2-content-scan.yml':
@@ -1189,7 +1192,7 @@ function generateMarkdown() {
     'dependency-review.yml':
       'Pull Request supply-chain gate (`run-name: Dependency & License Review (PR #<n>)`, `pull_request` on `main`/`master`/`dev`, SHA-pinned actions, `permissions: contents: read`) running `actions/dependency-review-action` with `fail-on-severity: high` and `GPL`/`AGPL` license exclusions.',
     'release.yml':
-      'Least-privilege three-job GitHub Release publisher (triggered on `master` push, `v*` tags, or optional `workflow_dispatch`): read-only `check-release` (`5m`, shallow checkout skipping already-tagged WIP pushes in ~5s), read-only `verify` (`25m`, `fetch-depth: 0`, `npm ci --ignore-scripts`, `npm run verify`, `SHA256` changelog artifact), and zero-checkout `publish` (`5m`, `contents: write`, `always() && !cancelled() && needs.verify.result == \'success\'`, `sha256sum -c`, and `softprops/action-gh-release`).',
+      'Least-privilege three-job GitHub Release publisher (triggered via `workflow_run` after `CI Pipeline` passes on `master` with `skip_verify=true`, plus `v*` tags and idempotent `workflow_dispatch`): read-only `check-release` (`5m`, job-level `head_repository.full_name == github.repository` guard, shallow checkout skipping already-tagged WIP pushes and duplicate dispatches in ~5s), read-only `verify` (`25m`, `fetch-depth: 0`, running `npm ci --ignore-scripts`, `npm run verify`, and `git diff --exit-code` on manual/tag runs, then generating the `SHA256` changelog artifact and `notes_sha256` output), and zero-checkout `publish` (`5m`, `contents: write`, `always() && !cancelled() && needs.verify.result == \'success\'`, verifying both `RELEASE_NOTES.md.sha256` and independent `needs.verify.outputs.notes_sha256`, and `softprops/action-gh-release` with explicit `make_latest: true`).',
   };
 
   return buildArchitectureSlices({

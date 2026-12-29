@@ -1,4 +1,6 @@
 // @vitest-environment node
+import fs from 'fs';
+import path from 'path';
 import http from 'http';
 import { EventEmitter } from 'events';
 import { describe, it, expect } from 'vitest';
@@ -38,5 +40,12 @@ describe('scripts/lib/verify/live-server-probe', () => {
       kill: () => true,
     });
     await expect(probe.stopChildProcessGracefully(fakeChild)).resolves.toBeUndefined();
+  });
+
+  it('clears NEXT_PUBLIC_SITE_URL for loopback probing and avoids duplicate cross-site cover probes', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'live-server-probe.js'), 'utf-8');
+    expect(src).toContain("NEXT_PUBLIC_SITE_URL: ''");
+    const crossSiteMatches = src.match(/\/covers\/1342\.jpg \([^)]*Sec-Fetch-Site: cross-site[^)]*\)/g) || [];
+    expect(crossSiteMatches).toHaveLength(1);
   });
 });

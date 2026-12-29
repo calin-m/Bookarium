@@ -6,19 +6,24 @@ import {
   type TurnstileWidgetHandle,
   type TurnstileRenderOptions,
 } from './TurnstileWidget';
-import { CspNonceContext } from '@/app/providers';
 
 vi.mock('next/script', () => ({
   default: ({
     nonce,
+    strategy,
     onReady,
     onError,
   }: {
     nonce?: string;
+    strategy?: string;
     onReady?: () => void;
     onError?: () => void;
   }) => (
-    <div data-testid="turnstile-script-stub" data-nonce={nonce || ''}>
+    <div
+      data-testid="turnstile-script-stub"
+      data-nonce={nonce || ''}
+      data-strategy={strategy || ''}
+    >
       <button type="button" data-testid="trigger-script-ready" onClick={() => onReady?.()}>
         ready
       </button>
@@ -79,20 +84,19 @@ describe('TurnstileWidget', () => {
 
     try {
       const { unmount, rerender } = render(
-        <CspNonceContext.Provider value="MTIzNDU2Nzg5MDEyMzQ1Ng==">
-          <TurnstileWidget
-            ref={widgetRef}
-            mountKey="view-a"
-            onTokenChange={onTokenChange}
-            onLoadError={onLoadError}
-          />
-        </CspNonceContext.Provider>
+        <TurnstileWidget
+          ref={widgetRef}
+          mountKey="view-a"
+          onTokenChange={onTokenChange}
+          onLoadError={onLoadError}
+        />
       );
 
       expect(screen.getByTestId('turnstile-widget-container')).toBeInTheDocument();
+      expect(screen.getByTestId('turnstile-script-stub')).toHaveAttribute('data-nonce', '');
       expect(screen.getByTestId('turnstile-script-stub')).toHaveAttribute(
-        'data-nonce',
-        'MTIzNDU2Nzg5MDEyMzQ1Ng=='
+        'data-strategy',
+        'lazyOnload'
       );
       expect(renderMock).toHaveBeenCalledTimes(1);
       expect(onTokenChange).toHaveBeenCalledWith(null);

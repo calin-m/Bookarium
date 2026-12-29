@@ -2,7 +2,7 @@
  * @module src/lib/country-resolver
  * @scope Deterministic 8-tier jurisdiction resolver (`resolveClientCountry`, `resolveCountryFromHeaderAndCookieStore`) mapping Edge Geo-IP headers, proxy stamps, session cookies, and dev-only overrides to ISO 3166-1 alpha-2 country codes.
  * @invariant Restrict `?country=`, `DEV_COUNTRY`, `bookarium-dev-country-override`, and timezone inference strictly to `process.env.NODE_ENV === 'development'` so production users cannot bypass territorial copyright gates via query/env spoofing.
- * @invariant Evaluate production requests strictly in precedence `Edge IP Headers (x-vercel-ip-country | cf-ipcountry [only when TRUST_CLOUDFLARE_HEADERS=true outside Vercel] | request.geo)` -> `x-bookarium-country` (only when `allowProxyHeader !== false`, which defaults to `allowCookieFallback`) -> `bookarium-geo-country` cookie (when `allowCookieFallback !== false`) -> `'US'`, enforcing 2-letter uppercase ISO format (`^[A-Z]{2}$`) across both `NextRequest` and SSR `headers()`/`cookies()` callers (`resolveCountryFromHeaderAndCookieStore`), and keep `cf-ipcountry` out of `Vary` headers via `resolveVaryCountryHeader()` unless `TRUST_CLOUDFLARE_HEADERS=true` outside Vercel.
+ * @invariant Evaluate production requests strictly in precedence `Edge IP Headers (`x-vercel-ip-country` [when `VERCEL === '1'` in production or non-prod without Cloudflare opt-in] | `cf-ipcountry` [only when `TRUST_CLOUDFLARE_HEADERS=true` outside Vercel] | `request.geo`)` -> `x-bookarium-country` (only when `allowProxyHeader !== false`, which defaults to `allowCookieFallback`) -> `bookarium-geo-country` cookie (when `allowCookieFallback !== false`) -> `'US'`, mapping anonymous/Tor proxy codes (`T1`, `A1`, `A2`) explicitly to `'XX'` (`LIFE_70`) via `normalizeEdgeGeoCountry` so they never fail open to `'US'`, enforcing 2-letter uppercase ISO format (`^[A-Z]{2}$`) across both `NextRequest` and SSR `headers()`/`cookies()` callers (`resolveCountryFromHeaderAndCookieStore`), and keep `cf-ipcountry` out of `Vary` headers via `resolveVaryCountryHeader()` unless `TRUST_CLOUDFLARE_HEADERS=true` outside Vercel.
  * @rationale Isolating dev overrides behind `NODE_ENV === 'development'` and sharing SSR header/cookie precedence prevents HTTP 451 copyright circumvention while allowing zero-network local jurisdiction testing.
  * @adr ADR-036, ADR-042, ADR-086
  */
@@ -12,6 +12,23 @@ import { normalizeCountryCode } from '@/lib/copyright-engine';
 
 export const GEO_COOKIE_NAME = 'bookarium-geo-country';
 export const DEV_OVERRIDE_COOKIE_NAME = 'bookarium-dev-country-override';
+
+const ANONYMOUS_PROXY_GEO_CODES = new Set(['T1', 'A1', 'A2']);
+
+/**
+ * Normalizes platform Edge Geo-IP country codes, mapping anonymous/Tor proxy codes
+ * (`T1`, `A1`, `A2`) explicitly to `'XX'` (`LIFE_70`) so they never fail open to `'US'`.
+ */
+export function normalizeEdgeGeoCountry(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== 'string') {
+    return null;
+  }
+  const code = raw.trim().toUpperCase().slice(0, 2);
+  if (ANONYMOUS_PROXY_GEO_CODES.has(code)) {
+    return 'XX';
+  }
+  return /^[A-Z]{2}$/.test(code) ? code : null;
+}
 
 /**
  * Common IANA Timezone to ISO 3166-1 alpha-2 country code dictionary.
@@ -214,17 +231,17 @@ export function resolveClientCountryWithSource(
   const trustVercelGeoHeader =
     process.env.VERCEL === '1' || (process.env.NODE_ENV !== 'production' && !trustCloudflareHeaders);
   const cfCountry = trustCloudflareHeaders
-    ? request.headers.get('cf-ipcountry')?.trim().toUpperCase().slice(0, 2)
-    : undefined;
+    ? normalizeEdgeGeoCountry(request.headers.get('cf-ipcountry'))
+    : null;
   const vercelCountry = trustVercelGeoHeader
-    ? request.headers.get('x-vercel-ip-country')?.trim().toUpperCase().slice(0, 2)
-    : undefined;
-  const edgeCountry =
-    vercelCountry ||
-    cfCountry ||
-    ((request as unknown as { geo?: { country?: string } }).geo?.country?.trim().toUpperCase().slice(0, 2));
+    ? normalizeEdgeGeoCountry(request.headers.get('x-vercel-ip-country'))
+    : null;
+  const reqGeoCountry = normalizeEdgeGeoCountry(
+    (request as unknown as { geo?: { country?: string } }).geo?.country
+  );
+  const edgeCountry = vercelCountry || cfCountry || reqGeoCountry;
 
-  if (edgeCountry && /^[A-Z]{2}$/.test(edgeCountry)) {
+  if (edgeCountry) {
     return { country: edgeCountry, source: 'edge-header' };
   }
 
@@ -313,8 +330,8 @@ export function resolveCountryFromHeaderAndCookieStore(
   const trustVercelGeoHeader =
     process.env.VERCEL === '1' || (process.env.NODE_ENV !== 'production' && !trustCloudflareHeaders);
   const edgeHeaderCountry =
-    (trustVercelGeoHeader ? headerStore.get('x-vercel-ip-country') : null) ||
-    (trustCloudflareHeaders ? headerStore.get('cf-ipcountry') : null) ||
+    (trustVercelGeoHeader ? normalizeEdgeGeoCountry(headerStore.get('x-vercel-ip-country')) : null) ||
+    (trustCloudflareHeaders ? normalizeEdgeGeoCountry(headerStore.get('cf-ipcountry')) : null) ||
     headerStore.get('x-bookarium-country');
   if (edgeHeaderCountry) {
     return normalizeCountryCode(edgeHeaderCountry);

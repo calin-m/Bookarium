@@ -354,6 +354,72 @@ jobs:
         fs.rmSync(tmpRoot, { recursive: true, force: true });
       }
     });
+
+    it('accepts live repository .github/workflows/release.yml with workflow_run env bindings and job isolation', () => {
+      const wfDir = path.join(ROOT_DIR, '.github', 'workflows');
+      const violations = sastValidators.validateGitHubWorkflowSecurity(wfDir, ROOT_DIR);
+      expect(violations.filter((v: string) => v.includes('release.yml'))).toEqual([]);
+    });
+
+    it('Batch B (SEC-9): flags workflow_run head_sha checkouts lacking head_repository.full_name == github.repository', () => {
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-wf-run-repo-'));
+      try {
+        const wfDir = path.join(tmpRoot, '.github', 'workflows');
+        fs.mkdirSync(wfDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(wfDir, 'release.yml'),
+          `name: Release
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: \${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+`,
+          'utf-8'
+        );
+        const badViolations = sastValidators.validateGitHubWorkflowSecurity(wfDir, tmpRoot);
+        expect(
+          badViolations.some((v: string) =>
+            v.includes('head_repository.full_name == github.repository')
+          )
+        ).toBe(true);
+
+        fs.writeFileSync(
+          path.join(wfDir, 'release.yml'),
+          `name: Release
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: \${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+`,
+          'utf-8'
+        );
+        const okViolations = sastValidators.validateGitHubWorkflowSecurity(wfDir, tmpRoot);
+        expect(okViolations).toEqual([]);
+      } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
+    });
   });
 
   describe('validatePackageLockAndLifecycle', () => {
@@ -1564,6 +1630,9 @@ jobs:
       });
       expect(omittedForViolations.some((v) => v.includes('Trigger function "public.bare_fn()"'))).toBe(true);
       expect(omittedForViolations.some((v) => v.includes('(ALL)'))).toBe(true);
+
+      const liveSql = fs.readFileSync(path.join(ROOT_DIR, 'supabase', 'schema.sql'), 'utf-8');
+      expect(verifyBuild.validateSqlSchemaSecurity(liveSql)).toEqual([]);
 
       const livePreCommit = fs.readFileSync(path.join(ROOT_DIR, '.husky', 'pre-commit'), 'utf-8');
       expect(approvalGate.validatePreCommitHookContent(livePreCommit)).toEqual([]);

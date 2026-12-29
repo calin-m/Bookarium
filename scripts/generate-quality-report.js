@@ -249,7 +249,9 @@ function indexTestSuites() {
       /^src\/lib\/(?:auth-credentials-actions|auth-payload-utils|auth-recovery|copyright-engine|csp|password|rate-limiter|redirect-sanitizer)/.test(relPath) ||
       relPath.startsWith('scripts/eslint-rules/') ||
       relPath.startsWith('scripts/lib/sast-validators') ||
-      relPath.startsWith('scripts/lib/sast/')
+      relPath.startsWith('scripts/lib/sast/') ||
+      relPath === 'scripts/lib/verify/pass05-secret-scanner.test.ts' ||
+      relPath === 'scripts/lib/verify/sql-security-validator.test.ts'
     ) {
       domainMap['🔐 Authentication, Security, Policy & SAST'].push(suiteInfo);
     } else if (
@@ -319,7 +321,7 @@ if (fs.existsSync(pkgJsonPath)) {
         version: cleanVer(pkgMeta.dependencies?.next),
         pattern: /\[!\[Next\.js\]\(https:\/\/img\.shields\.io\/badge\/Next\.js-.*?\)\]\(https:\/\/nextjs\.org\/\)/,
         format: (v) =>
-          `[![Next.js](https://img.shields.io/badge/Next.js-${v}%20(Turbopack)-black?style=flat-square&logo=next.js)](https://nextjs.org/)`,
+          `[![Next.js](https://img.shields.io/badge/Next.js-${v}%20(Webpack)-black?style=flat-square&logo=next.js)](https://nextjs.org/)`,
       },
       {
         version: cleanVer(pkgMeta.dependencies?.react),
@@ -505,9 +507,9 @@ let mdContent = `# Quality Audit & Test Suite Catalog Report
 | Gateway | Check | Status | Details |
 |---|---|---|---|
 | **Pass 0.5** | Secret, File/Path, Env & Graph Scanner | ✅ Passed | 0 exposed tokens/JWTs, forbidden files, Trojan Source / zero-width chars across \`.mts\`/\`.cts\`/\`.jsx\` & committed \`.husky/\` hooks, undocumented \`process.env.*\` vars across \`src/\`, \`scripts/\`, \`public/sw.js\`, & root JS/TS configs, or transitive client->server leaks |
-| **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Single-Pass Full-Tree \`npm audit --json\` + Lockfile SRI + Offline \`GPL\`/\`AGPL\` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (\`validateSqlSchemaSecurity\`) + \`.husky/pre-commit\` & \`.husky/pre-push\` Static Verification + \`sast-validators.js\` AST Suite + ${securityRuleCount}-Rule AST & Request-Taint verification across \`src/\`, \`scripts/**/*.{js,cjs}\`, \`public/sw.js\`, & root JS/TS configs |
-| **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (\`tsc --noEmit\`) 0 errors |
-| **Pass 2** | MSW Server & Queries | ✅ Passed | Zero-spawn verification from Pass 3 \`coverage/test-results.json\` across \`src/hooks/queries\` & \`src/app/api\` |
+| **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Single-Pass Full-Tree \`npm audit --json\` + Lockfile SRI + Offline \`GPL\`/\`AGPL\` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (\`validateSqlSchemaSecurity\`) + \`.husky/pre-commit\` (plus optional \`.husky/pre-push\`) Static Verification + \`sast-validators.js\` AST Suite + ${securityRuleCount}-Rule AST & Request-Taint verification across \`src/\`, \`scripts/**/*.{js,cjs}\`, \`public/sw.js\`, & root JS/TS configs |
+| **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (\`next typegen && tsc --noEmit\`) 0 errors |
+| **Pass 2** | MSW Server & Queries | ✅ Passed | Zero-spawn verification from Pass 3 \`coverage/test-results.json\` across \`src/hooks/queries\`, \`src/app/api\`, \`src/app/auth/callback\`, \`src/app/covers\`, & \`src/app/og\` (with on-disk suite-count parity) |
 | **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ${isCoverageThresholdMet ? '✅ Passed' : '❌ Failed'} | **${totalSuitesCount}/${totalSuitesCount} test suites passed** (${totalTestCount} tests); V8 floors: Lines $\\ge$ ${coverageThresholds.lines}%, Statements $\\ge$ ${coverageThresholds.statements}%, Functions $\\ge$ ${coverageThresholds.functions}%, Branches $\\ge$ ${coverageThresholds.branches}% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent \`docs/ARCHITECTURE.md\`, \`docs/architecture/*.md\`, \`docs/CODEBASE_MAP.md\`, \`SECURITY.md\` (\`<!-- BEGIN:security-architecture -->\`), \`docs/GUTENBERG_PARSER.md\`, \`docs/SYSTEM_CONTRACTS.md\`, \`docs/contracts/*.md\`, \`CHANGELOG.md\`, \`ROADMAP.md\`, & \`docs/QUALITY_AUDIT_REPORT.md\` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | ${adrCount} sequential ADRs, ${REQUIRED_GOVERNANCE_DOCS.length} governance docs, circular \`SECURITY.md\` & dynamic legal/erasure parity (\`auditLegalDocumentationParity\`), 0 broken Mermaid diagrams, ${PROTECTED_CONTRACTED_MODULES.length} Tier-1..Tier-4 \`@scope\`/\`@invariant\` contracts + bidirectional \`SYSTEM_CONTRACTS.md\` parity, 0 stale doc/workflow paths or orphan lookup keys (${GENERATOR_LOOKUP_MAP_COUNT} maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |

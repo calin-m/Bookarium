@@ -579,8 +579,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                       data-testid="navbar-hover-sign-out-button"
                       onClick={async () => {
                         setIsAccountMenuOpen(false);
-                        await signOut();
-                        router.push(ROUTES.HOME);
+                        try {
+                          await signOut();
+                        } catch {
+                          // Local client state is cleared in signOut()'s finally block
+                        } finally {
+                          router.push(ROUTES.HOME);
+                        }
                       }}
                       className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer mt-0.5"
                     >

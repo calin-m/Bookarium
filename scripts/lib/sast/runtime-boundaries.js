@@ -1354,6 +1354,18 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
           'src/lib/country-resolver.ts must gate "x-bookarium-country" reads behind "allowProxyHeader" so stateless routes ignore spoofed client headers.'
         );
       }
+      let hasAnonymousProxyMapping = false;
+      visitAstNodes(ast, (node) => {
+        const strVal = getAstStringLiteralValue(node);
+        if (strVal === 'T1' || strVal === 'A1' || strVal === 'A2') {
+          hasAnonymousProxyMapping = true;
+        }
+      });
+      if (hasCfIpCountry && !hasAnonymousProxyMapping) {
+        violations.push(
+          'src/lib/country-resolver.ts must explicitly map anonymous/Tor Edge geo codes (T1, A1, A2) to "XX" (LIFE_70) so they never fail open to "US".'
+        );
+      }
     }
   }
 
@@ -1373,18 +1385,27 @@ function validateProxyAndAuthHardeningAst(sources = {}) {
       let hasVercelGate = false;
       let hasTrustCloudflareGate = false;
       let hasTrustXRealIpGate = false;
+      let hasTrustedProxyHopsGate = false;
+      let hasForwardedHostRead = false;
       visitAstNodes(ast, (node) => {
         const strVal = getAstStringLiteralValue(node);
         if (strVal === 'x-vercel-forwarded-for') hasVercelForwardedFor = true;
         if (strVal === 'cf-connecting-ip') hasCfConnectingIp = true;
         if (strVal === 'x-real-ip') hasXRealIp = true;
+        if (strVal === 'x-forwarded-host') hasForwardedHostRead = true;
         if (node.type === 'MemberExpression' && isProcessEnvMemberExpr(node.object)) {
           const propName = getMemberPropertyName(node);
           if (propName === 'VERCEL') hasVercelGate = true;
           if (propName === 'TRUST_CLOUDFLARE_HEADERS') hasTrustCloudflareGate = true;
           if (propName === 'TRUST_X_REAL_IP') hasTrustXRealIpGate = true;
+          if (propName === 'TRUSTED_PROXY_HOPS') hasTrustedProxyHopsGate = true;
         }
       });
+      if (hasForwardedHostRead && (!hasVercelGate || !hasTrustedProxyHopsGate)) {
+        violations.push(
+          'src/lib/api-utils.ts must gate "x-forwarded-host" origin resolution behind process.env.VERCEL === "1" or explicit TRUSTED_PROXY_HOPS.'
+        );
+      }
       if (hasVercelForwardedFor && !hasVercelGate) {
         violations.push(
           'src/lib/api-utils.ts must gate "x-vercel-forwarded-for" reads behind process.env.VERCEL === "1".'

@@ -118,9 +118,9 @@
 
 - **Intended Scope (`@scope`)**: Store-connected Account Security adapter invoking `useAccountSecurityActions` over `useAuthStore` (`useShallow`), rendering both presentational `<AccountSecuritySection />` and `<AccountDeleteModal />`, exposing imperative `refreshSessions()` via `forwardRef`/`useImperativeHandle`, and bridging modal-open and session-refreshing state back to `account/page.tsx`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Keep `AccountSecuritySection` purely presentational without altering its 46-prop contract, isolate all security store selectors and `AccountDeleteModal` mounting inside this connector, and notify `onModalOpenChange` and `onRefreshingSessionsChange` strictly via `useEffect`.
+  - Keep `AccountSecuritySection` purely presentational without altering its 54-prop contract, isolate all security store selectors, `onGlobalSignOutError` forwarding, and `AccountDeleteModal` mounting inside this connector, and notify `onModalOpenChange` and `onRefreshingSessionsChange` strictly via `useEffect`.
 - **Design Rationale (`@rationale`)**:
-  - Mirrors `ConnectedAccountPreferencesSection` to eliminate 46-prop drilling in `account/page.tsx` while keeping `AccountSecuritySection.test.tsx` 100% untouched.
+  - Mirrors `ConnectedAccountPreferencesSection` to eliminate 54-prop drilling in `account/page.tsx` while keeping `AccountSecuritySection.test.tsx` 100% untouched.
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-072](../decisions/adr-066-079.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
@@ -166,9 +166,9 @@
 
 - **Intended Scope (`@scope`)**: Shared Cloudflare Turnstile Managed CAPTCHA widget wrapper for authentication, resend verification, and account password-reset forms.
 - **Behavioral Invariants (`@invariant`)**:
-  - Render zero external scripts, containers, or UI overhead when `getTurnstileSiteKey()` is blank or `active` is false, forward the per-request `useCspNonce()` token onto `<Script>` for strict `'nonce-...' 'strict-dynamic'` CSP compliance, isolate per-mount widget lifecycles via `removeTurnstileInstance`, and clear tokens deterministically on reset/expiration/error callbacks.
+  - Render zero external scripts, containers, or UI overhead when `getTurnstileSiteKey()` is blank or `active` is false, load `challenges.cloudflare.com/turnstile/v0/api.js` via Next.js `<Script strategy="lazyOnload">` (skipping `ReactDOM.preload` so zero un-nonced `<link rel="preload">` tags are injected while remaining trusted automatically under `'strict-dynamic'` without serializing plaintext CSP nonces into client RSC payloads), isolate per-mount widget lifecycles via `removeTurnstileInstance`, and clear tokens deterministically on reset/expiration/error callbacks.
 - **Design Rationale (`@rationale`)**:
-  - Keeping CAPTCHA rendering strictly optional, nonce-aware, and keyless-graceful preserves 100% zero-config local/offline usability while hardening public auth forms in production deployments.
+  - Keeping CAPTCHA rendering strictly optional and keyless-graceful preserves 100% zero-config local/offline usability while hardening public auth forms in production deployments without leaking CSP nonces or emitting preload violations.
 - **Governing Decisions (`@adr`)**: [ADR-022](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 8 runtime, 0 type-only ([`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/components/account/AccountDeleteModal.tsx`](../../src/components/account/AccountDeleteModal.tsx), [`src/components/account/AccountIdentityCard.tsx`](../../src/components/account/AccountIdentityCard.tsx), [`src/components/account/AccountPasswordFormCard.tsx`](../../src/components/account/AccountPasswordFormCard.tsx), …)
 - **Cross-Boundary Coupling**: Env Vars: `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
@@ -448,7 +448,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-055](../decisions/adr-036-065.md), [ADR-072](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 9 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/u/[username]/page.tsx`](<../../src/app/(app)/u/[username]/page.tsx>), [`src/app/(public)/copyright/page.tsx`](<../../src/app/(public)/copyright/page.tsx>), …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-auth-hint`
-- **Test Contract**: [`src/components/presentation/Navbar.test.tsx`](../../src/components/presentation/Navbar.test.tsx) (48 tests)
+- **Test Contract**: [`src/components/presentation/Navbar.test.tsx`](../../src/components/presentation/Navbar.test.tsx) (49 tests)
 
 #### [`src/components/profile/PublicProfileHeaderCard.tsx`](../../src/components/profile/PublicProfileHeaderCard.tsx)
 

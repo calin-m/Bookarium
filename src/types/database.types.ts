@@ -532,6 +532,10 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
+      cancel_account_deletion_challenge: {
+        Args: Record<string, never>;
+        Returns: void;
+      };
       delete_current_user: {
         Args: Record<string, never>;
         Returns: void;

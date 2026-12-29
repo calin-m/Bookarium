@@ -45,5 +45,16 @@ describe('scripts/lib/sast/runtime-boundaries', () => {
       `export async function getObj(url: string) { return fetch(url); }`
     );
     expect(r2Violations.length).toBeGreaterThan(0);
+
+    // Verify TRUSTED_PROXY_HOPS gating and T1/A1/A2 anonymous proxy checks
+    const countryViolations = runtime.validateProxyAndAuthHardeningAst({
+      countryResolverCode: `export function f(h: Headers) { return h.get('cf-ipcountry') && process.env.VERCEL && process.env.TRUST_CLOUDFLARE_HEADERS; }`,
+    });
+    expect(countryViolations.some((v: string) => /T1, A1, A2/.test(v))).toBe(true);
+
+    const apiOriginViolations = runtime.validateProxyAndAuthHardeningAst({
+      apiUtilsCode: `export function g(h: Headers) { return h.get('x-forwarded-host'); }`,
+    });
+    expect(apiOriginViolations.some((v: string) => /TRUSTED_PROXY_HOPS/.test(v))).toBe(true);
   });
 });

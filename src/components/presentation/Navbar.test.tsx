@@ -1119,6 +1119,27 @@ describe('Navbar component', () => {
         vi.useRealTimers();
       }
     });
+
+    it('CQ-3: still navigates home when signOut rejects from the account hover menu', async () => {
+      const { useAuthStore } = await import('@/stores/useAuthStore');
+      const signOutMock = vi.fn().mockRejectedValueOnce(new Error('Network fail'));
+      mockPush.mockClear();
+      useAuthStore.setState({
+        user: { id: 'u-signout-err', email: 'reader@bookarium.test' } as never,
+        signOut: signOutMock,
+      });
+
+      render(<Navbar activeView="account" />);
+      const accountBtn = screen.getByLabelText('User Account');
+      fireEvent.keyDown(accountBtn, { key: 'ArrowDown' });
+      const signOutItem = await screen.findByTestId('navbar-hover-sign-out-button');
+      fireEvent.click(signOutItem);
+
+      await waitFor(() => {
+        expect(signOutMock).toHaveBeenCalledTimes(1);
+        expect(mockPush).toHaveBeenCalledWith('/');
+      });
+    });
   });
 });
 

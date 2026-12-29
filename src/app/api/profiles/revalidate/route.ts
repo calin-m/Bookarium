@@ -1,7 +1,7 @@
 /**
  * @module src/app/api/profiles/revalidate/route
  * @scope Authenticated, same-origin POST route handler surgically evicting a scholar's own `/u/[username]` metadata LRU (`evictServerProfileCache`), Next.js Data Cache tags (`scholar-profile:<handle>`, `scholar-card:<handle>`), and layout path cache after public profile or visibility edits.
- * @invariant Reject disallowed query parameters (`400 no-store`), enforce `profileRevalidateRateLimiter` (`429`), require same-origin CSRF checks (`Sec-Fetch-Site !== 'cross-site'` and matching `Origin` when present -> `403 no-store`), return `503 no-store` when Supabase is unconfigured, require an authenticated Supabase session (`401 no-store`), derive the primary handle strictly from `supabase.rpc('get_own_profile')` (never trusting arbitrary client handles), allow at most one validated optional `previousUsername` from a bounded JSON body (`<= 2048` bytes) for handle renames, purge at most 2 handles via `evictServerProfileCache`, `revalidateTag(tag, { expire: 0 })`, and `revalidatePath('/u/<handle>', 'layout')`, and always respond `no-store` with `same-origin` CORP headers.
+ * @invariant Reject disallowed query parameters (`400 no-store`), enforce `profileRevalidateRateLimiter` (`429`), require strict same-origin CSRF checks via `isSameOriginBrowserRequest` (rejecting `cross-site`, `same-site`, and headerless requests -> `403 no-store`) and `Content-Type: application/json` (`415 no-store`), return `503 no-store` when Supabase is unconfigured, require an authenticated Supabase session (`401 no-store`), derive the primary handle strictly from `supabase.rpc('get_own_profile')` (never trusting arbitrary client handles), allow at most one validated optional `previousUsername` from a bounded JSON body (`<= 2048` bytes) only when `previousUsername === ownHandle` or `supabase.rpc('get_public_profile_by_username')` confirms no active public scholar owns that handle (failing closed on RPC errors or live owners), purge at most 2 handles via `evictServerProfileCache`, `revalidateTag(tag, { expire: 0 })`, and `revalidatePath('/u/<handle>', 'layout')`, and always respond `no-store` with `same-origin` CORP headers.
  * @rationale Surgical per-handle invalidation ensures public sanctuary visibility toggles (`is_public = false`), bio edits, and handle renames propagate immediately without flushing unrelated scholars' caches or introducing unauthenticated purge abuse.
  * @adr ADR-022, ADR-033, ADR-080, ADR-086
  */
@@ -15,7 +15,9 @@ import {
   createRateLimitErrorResponse,
   getRateLimitClientKey,
   hasUnexpectedQueryParams,
+  isSameOriginBrowserRequest,
 } from '@/lib/api-utils';
+import { resolveCanonicalAuthOrigin } from '@/lib/redirect-sanitizer';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createClient } from '@/lib/supabase/server';
 import {
@@ -27,37 +29,10 @@ import { evictServerProfileCache } from '@/app/(app)/u/[username]/profile-layout
 const ALLOWED_REVALIDATE_QUERY_KEYS = new Set<string>();
 const MAX_BODY_BYTES = 2048;
 
-function isSameOriginRequest(request: NextRequest): boolean {
-  const secFetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase();
-  if (secFetchSite === 'cross-site') {
-    return false;
-  }
-
-  const originHeader = request.headers.get('origin')?.trim();
-  if (!originHeader) {
-    return true;
-  }
-
-  try {
-    const parsedOrigin = new URL(originHeader).origin;
-    const requestUrlOrigin = new URL(request.url).origin;
-    const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
-    const hostHeader = forwardedHost || request.headers.get('host')?.trim();
-    if (parsedOrigin === requestUrlOrigin) {
-      return true;
-    }
-    if (hostHeader) {
-      const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
-      const expectedProto =
-        forwardedProto === 'http' || forwardedProto === 'https'
-          ? forwardedProto
-          : new URL(request.url).protocol.replace(/:$/, '');
-      return parsedOrigin === `${expectedProto}://${hostHeader}`;
-    }
-    return false;
-  } catch {
-    return false;
-  }
+function isJsonContentType(request: NextRequest): boolean {
+  const raw = request.headers.get('content-type') || '';
+  const mime = raw.split(';')[0]?.trim().toLowerCase();
+  return mime === 'application/json';
 }
 
 async function readOptionalPreviousUsername(request: NextRequest): Promise<string | null> {
@@ -93,8 +68,17 @@ export async function POST(request: NextRequest) {
     return createRateLimitErrorResponse(rateLimit);
   }
 
-  if (!isSameOriginRequest(request)) {
+  const canonicalOrigin = resolveCanonicalAuthOrigin(new URL(request.url).origin);
+  if (
+    !isSameOriginBrowserRequest(request, {
+      additionalAllowedOrigins: [canonicalOrigin],
+    })
+  ) {
     return createNoStoreErrorResponse('Cross-origin profile revalidation is forbidden.', 403);
+  }
+
+  if (!isJsonContentType(request)) {
+    return createNoStoreErrorResponse('Content-Type must be application/json.', 415);
   }
 
   if (!isSupabaseConfigured()) {
@@ -113,11 +97,7 @@ export async function POST(request: NextRequest) {
     }
 
     const handles = new Set<string>();
-    const previousUsername = await readOptionalPreviousUsername(request);
-    if (previousUsername) {
-      handles.add(previousUsername);
-    }
-
+    let ownHandle: string | null = null;
     if (typeof supabase.rpc === 'function') {
       const { data: ownProfileData } = await supabase.rpc('get_own_profile');
       const ownRow = Array.isArray(ownProfileData) ? ownProfileData[0] : ownProfileData;
@@ -126,10 +106,32 @@ export async function POST(request: NextRequest) {
         if (typeof rawHandle === 'string') {
           const normalized = normalizeScholarHandle(rawHandle);
           if (isValidScholarHandle(normalized)) {
-            handles.add(normalized);
+            ownHandle = normalized;
           }
         }
       }
+    }
+
+    const previousUsername = await readOptionalPreviousUsername(request);
+    if (previousUsername && previousUsername !== ownHandle && typeof supabase.rpc === 'function') {
+      try {
+        const { data: prevData, error: prevErr } = await supabase.rpc(
+          'get_public_profile_by_username',
+          { target_username: previousUsername }
+        );
+        const hasLivePublicOwner = Array.isArray(prevData)
+          ? prevData.length > 0
+          : Boolean(prevData);
+        if (!prevErr && !hasLivePublicOwner) {
+          handles.add(previousUsername);
+        }
+      } catch {
+        // Fail closed when ownership verification RPC fails
+      }
+    }
+
+    if (ownHandle) {
+      handles.add(ownHandle);
     }
 
     const revalidated = Array.from(handles).slice(0, 2);

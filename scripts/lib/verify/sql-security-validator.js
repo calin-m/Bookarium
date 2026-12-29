@@ -468,7 +468,10 @@ function validateSqlSchemaSecurity(
       'trg_reader_circles_row_quota',
       'trg_symposium_sessions_row_quota',
       'trg_reader_circles_invite_rate_limit',
+      'trg_symposium_sessions_invite_rate_limit',
+      'trg_symposium_sessions_decline_cooldown',
       'trg_user_accolades_pinned_limit',
+      'trg_bookshelves_immutability_guard',
     ];
     for (const triggerName of mandatoryQuotaTriggers) {
       if (!cleanSql.includes(triggerName)) {
@@ -476,6 +479,11 @@ function validateSqlSchemaSecurity(
           `Missing per-user storage quota or rate-limit trigger "${triggerName}" in supabase/schema.sql.`
         );
       }
+    }
+    if (!cleanSql.includes('public.enforce_bookshelf_immutability')) {
+      rlsViolations.push(
+        'Missing bookshelf immutability guard function public.enforce_bookshelf_immutability() in supabase/schema.sql.'
+      );
     }
     const mandatoryCeilingConstraints = [
       'chk_profiles_bio_length',
@@ -512,6 +520,11 @@ function validateSqlSchemaSecurity(
         'Account deletion must enforce server-side request_account_deletion_challenge() and deletion_requested_at binding inside public.delete_current_user() (M-7).'
       );
     }
+    if (!cleanSql.includes('public.cancel_account_deletion_challenge')) {
+      rlsViolations.push(
+        'Missing server-side deletion cancellation RPC public.cancel_account_deletion_challenge() in supabase/schema.sql.'
+      );
+    }
     if (!cleanSql.includes('public.get_public_profile_by_username')) {
       rlsViolations.push(
         'Missing indexed public profile lookup RPC public.get_public_profile_by_username(TEXT) in supabase/schema.sql (M-11).'
@@ -529,13 +542,13 @@ function validateSqlSchemaSecurity(
       ['trg_symposium_sessions_row_quota', 'symposium_sessions'],
     ];
     for (const [triggerName, tableName] of quotaTriggerTables) {
-      const afterInsertRe = new RegExp(
-        `CREATE\\s+TRIGGER\\s+${triggerName}\\s+AFTER\\s+INSERT\\s+ON\\s+public\\.${tableName}\\b`,
+      const statementTriggerRe = new RegExp(
+        `CREATE\\s+TRIGGER\\s+${triggerName}\\s+AFTER\\s+INSERT\\s+ON\\s+public\\.${tableName}\\s+REFERENCING\\s+NEW\\s+TABLE\\s+AS\\s+inserted_rows\\s+FOR\\s+EACH\\s+STATEMENT\\b`,
         'i'
       );
-      if (!afterInsertRe.test(cleanSql)) {
+      if (!statementTriggerRe.test(cleanSql)) {
         rlsViolations.push(
-          `Quota trigger "${triggerName}" on public.${tableName} must fire AFTER INSERT (avoiding BEFORE INSERT advisory locks and EXISTS probes on ON CONFLICT DO UPDATE).`
+          `Quota trigger "${triggerName}" on public.${tableName} must fire AFTER INSERT REFERENCING NEW TABLE AS inserted_rows FOR EACH STATEMENT (O(N) transition-table enforcement without O(N^2) FOR EACH ROW overhead).`
         );
       }
     }

@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Mon, 28 Dec 2026 21:28:40 GMT  
+**Last Generated**: Tue, 29 Dec 2026 19:14:09 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 465 passed  
-**Total Verified Tests**: 3933 passed  
+**Total Verified Tests**: 3955 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -14,10 +14,10 @@
 | Gateway | Check | Status | Details |
 |---|---|---|---|
 | **Pass 0.5** | Secret, File/Path, Env & Graph Scanner | ✅ Passed | 0 exposed tokens/JWTs, forbidden files, Trojan Source / zero-width chars across `.mts`/`.cts`/`.jsx` & committed `.husky/` hooks, undocumented `process.env.*` vars across `src/`, `scripts/`, `public/sw.js`, & root JS/TS configs, or transitive client->server leaks |
-| **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Single-Pass Full-Tree `npm audit --json` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` & `.husky/pre-push` Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
-| **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`tsc --noEmit`) 0 errors |
-| **Pass 2** | MSW Server & Queries | ✅ Passed | Zero-spawn verification from Pass 3 `coverage/test-results.json` across `src/hooks/queries` & `src/app/api` |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **465/465 test suites passed** (3933 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Single-Pass Full-Tree `npm audit --json` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` (plus optional `.husky/pre-push`) Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
+| **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`next typegen && tsc --noEmit`) 0 errors |
+| **Pass 2** | MSW Server & Queries | ✅ Passed | Zero-spawn verification from Pass 3 `coverage/test-results.json` across `src/hooks/queries`, `src/app/api`, `src/app/auth/callback`, `src/app/covers`, & `src/app/og` (with on-disk suite-count parity) |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **465/465 test suites passed** (3955 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `docs/CODEBASE_MAP.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `docs/contracts/*.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 93 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 269 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (14 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.61%** (27746/28719) — *Target: $\ge$ 95%*
-- **Statements**: **95.3%** (29652/31112) — *Target: $\ge$ 95%*
-- **Functions**: **95.1%** (5574/5861) — *Target: $\ge$ 92%*
-- **Branches**: **87.76%** (27674/31532) — *Target: $\ge$ 85%*
+- **Lines**: **96.61%** (27898/28874) — *Target: $\ge$ 95%*
+- **Statements**: **95.31%** (29807/31272) — *Target: $\ge$ 95%*
+- **Functions**: **95.08%** (5592/5881) — *Target: $\ge$ 92%*
+- **Branches**: **87.79%** (27810/31676) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (465 Suites / 3933 Tests)
+## 🧪 Comprehensive Test Suite Catalog (465 Suites / 3955 Tests)
 
-### 🚀 App Routes & Pages (62 Suites · 357 Tests)
+### 🚀 App Routes & Pages (62 Suites · 364 Tests)
 
 <details>
 <summary><b><code>src/app/(app)/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -47,7 +47,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/(app)/account/page.test.tsx</code></b> (29 tests)</summary>
+<summary><b><code>src/app/(app)/account/page.test.tsx</code></b> (30 tests)</summary>
 
 - ✔ `renders guest prompt when unauthenticated and handles scroll to top via AccountBottomDock`
 - ✔ `renders Scholar Profile by default with serene identity ribbon, streak badge jump, and un-tabbed Habits & Accolades`
@@ -78,6 +78,7 @@
 - ✔ `handles generic collection view swipe navigation fallback from Account view`
 - ✔ `renders Clear All Local Data controls for online and offline guests and invokes clearGuestDeviceData on confirm`
 - ✔ `renders layout-matched workspace skeleton while auth session is hydrating`
+- ✔ `CQ-3: navigates home on identity sign-out rejection and redirects to partial warning on global sign-out failure`
 
 </details>
 
@@ -90,7 +91,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/(app)/auth/confirm-deletion/page.test.tsx</code></b> (7 tests)</summary>
+<summary><b><code>src/app/(app)/auth/confirm-deletion/page.test.tsx</code></b> (9 tests)</summary>
 
 - ✔ `renders loading state when isLoading is true`
 - ✔ `renders expired/invalid link state when unauthenticated`
@@ -99,6 +100,8 @@
 - ✔ `renders error message if deleteAccount fails`
 - ✔ `falls back to re-verification required when verifyDeletionSession rejects and surfaces resend errors`
 - ✔ `gates fresh verification resend behind Turnstile when NEXT_PUBLIC_TURNSTILE_SITE_KEY is configured`
+- ✔ `Batch C (SEC-12): calls cancel_account_deletion_challenge() on Cancel & Keep Account and still navigates if RPC fails`
+- ✔ `CQ-8: disables Delete while Cancel is in-flight and skips cancel RPC when offline`
 
 </details>
 
@@ -111,11 +114,12 @@
 </details>
 
 <details>
-<summary><b><code>src/app/(app)/auth/verify/page.test.tsx</code></b> (3 tests)</summary>
+<summary><b><code>src/app/(app)/auth/verify/page.test.tsx</code></b> (4 tests)</summary>
 
 - ✔ `renders a POST form to /auth/callback with hidden token_hash, type, and sanitized next inputs`
 - ✔ `renders contextual copy for account deletion, password recovery, email change, and magic links`
 - ✔ `renders invalid link fallback when token_hash or type is missing, unsupported, or oversized`
+- ✔ `Batch B (SEC-14): shows active-session warning for magiclink/email/signup/invite when an auth cookie exists`
 
 </details>
 
@@ -154,7 +158,7 @@
 - ✔ `should render Schema.org @graph JSON-LD script declaring WebSite and universal WebApplication entities`
 - ✔ `should gracefully handle cookie exception and fallback to US`
 - ✔ `should prefer trusted x-vercel-ip-country header over client-writable geo cookie`
-- ✔ `should read x-nonce header and forward cspNonce to Providers without throwing`
+- ✔ `should render children cleanly when x-nonce header is present without serializing it to Providers`
 - ✔ `should detect chunked Supabase OAuth session cookies (sb-*-auth-token.0) for SSR auth hint`
 
 </details>
@@ -543,7 +547,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/api/books/content/route.test.ts</code></b> (34 tests)</summary>
+<summary><b><code>src/app/api/books/content/route.test.ts</code></b> (35 tests)</summary>
 
 - ✔ `should return 429 when client exceeds rate limits`
 - ✔ `should return 400 if neither url nor id is provided`
@@ -561,6 +565,7 @@
 - ✔ `should return 502 if R2 storage requests fail or time out`
 - ✔ `routes cold text reads directly to private R2 without querying retired public.books.content`
 - ✔ `coalesces concurrent in-flight requests for the same bookId into a single R2 fetch`
+- ✔ `Batch B (SEC-8): isolates coalesced R2 text fetch from leader disconnect and aborts upstream only when all waiters disconnect`
 - ✔ `serves subsequent cross-jurisdiction requests from the server-side in-memory LRU cache and evicts oldest entries past capacity`
 - ✔ `streams directly from private Cloudflare R2 without querying books.content or contacting Project Gutenberg`
 - ✔ `rejects R2 HTML outage pages and oversized gzip payloads fail-closed with 502`
@@ -646,13 +651,14 @@
 </details>
 
 <details>
-<summary><b><code>src/app/api/profiles/revalidate/route.test.ts</code></b> (5 tests)</summary>
+<summary><b><code>src/app/api/profiles/revalidate/route.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `rejects unexpected query params with 400 and enforces rate limiting with 429`
-- ✔ `blocks cross-site Sec-Fetch-Site and mismatched Origin headers with 403`
+- ✔ `blocks cross-site Sec-Fetch-Site, same-site, mismatched Origin, headerless requests with 403, and non-JSON with 415`
 - ✔ `returns 503 when Supabase is unconfigured and 401 when unauthenticated`
-- ✔ `surgically evicts and revalidates caller handle and validated previousUsername only`
+- ✔ `surgically evicts and revalidates caller handle and vacated previousUsername only (blocks live-owner IDOR)`
 - ✔ `ignores malformed previousUsername payloads while still revalidating live handle`
+- ✔ `CQ-10: allows canonical SITE_CONFIG.SITE_URL origin behind self-hosted reverse proxies without TRUSTED_PROXY_HOPS`
 
 </details>
 
@@ -723,7 +729,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/providers.test.tsx</code></b> (22 tests)</summary>
+<summary><b><code>src/app/providers.test.tsx</code></b> (23 tests)</summary>
 
 - ✔ `should render children within QueryClientProvider`
 - ✔ `should call syncAllStoresWithCloud only after auth initialization finishes (!isLoading)`
@@ -739,14 +745,15 @@
 - ✔ `suppresses duplicate visibilitychange and auth-token-refreshed syncs within 5m cooldown or hidden tabs, and syncs again past 5m`
 - ✔ `reconciles server-side session origin on mount and validates active session on online, visibilitychange, and visible 10m polling`
 - ✔ `latches AuthModal mount on open, keeps exit-safe mount on close, and wraps children inside MotionConfig`
-- ✔ `propagates SSR cspNonce strictly in memory via useCspNonce()`
 - ✔ `does not auto-open foreign sign-in AuthModal over an already signed-in user session on ?auth_notice=`
 - ✔ `displays and dismisses account-deleted confirmation banner for ?account_deleted=true and clears registered QueryClient on auth teardown`
 - ✔ `filters automated navigator.webdriver analytics events via @vercel/analytics/next beforeSend`
+- ✔ `Batch A (SEC-1): sanitizeVercelTelemetryEvent drops /auth/* routes and strips sensitive auth params and hashes`
 - ✔ `defers syncAllStoresWithCloud while local store cleanup is active and handles bookarium:auth-token-refreshed`
 - ✔ `Batch B (F-06): renders and dismisses accessible alert banner on bookarium:storage-quota-exceeded`
 - ✔ `Batch C (F-13): short-circuits heavy runtime effects on /auth/verify`
 - ✔ `Batch C (F-13): opens AuthModal for ?auth=sign_in when signed out and cleans URL`
+- ✔ `CQ-3: displays and dismisses global-signout-partial-notice banner when redirected with ?auth_error=global_signout_partial`
 
 </details>
 
@@ -767,7 +774,7 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (66 Suites · 730 Tests)
+### 🎨 Catalog & Presentation (66 Suites · 731 Tests)
 
 <details>
 <summary><b><code>src/components/compendium/CompendiumAcademicCitations.test.tsx</code></b> (1 tests)</summary>
@@ -1665,7 +1672,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/Navbar.test.tsx</code></b> (48 tests)</summary>
+<summary><b><code>src/components/presentation/Navbar.test.tsx</code></b> (49 tests)</summary>
 
 - ✔ `should render brand and navigation items with responsive title classes`
 - ✔ `should fill highlighter icon when annotations are saved in notebook`
@@ -1715,6 +1722,7 @@
 - ✔ `supports Spacebar default prevention on brand, Primary navigation aria-current, and keyboard Account menu navigation`
 - ✔ `opens Account menu with ArrowDown, closes with Escape returning focus, and closes on outside blur`
 - ✔ `forwards optional onCompendiumClick, hover-debounced onPrefetchCompendium, and onAccountNavigate callbacks cleanly`
+- ✔ `CQ-3: still navigates home when signOut rejects from the account hover menu`
 
 </details>
 
@@ -2893,7 +2901,7 @@
 
 </details>
 
-### 🔐 Authentication, Security, Policy & SAST (26 Suites · 248 Tests)
+### 🔐 Authentication, Security, Policy & SAST (28 Suites · 258 Tests)
 
 <details>
 <summary><b><code>src/components/auth/AuthModal.test.tsx</code></b> (30 tests)</summary>
@@ -3258,15 +3266,16 @@
 </details>
 
 <details>
-<summary><b><code>scripts/lib/sast/supply-chain-and-workflows.test.ts</code></b> (2 tests)</summary>
+<summary><b><code>scripts/lib/sast/supply-chain-and-workflows.test.ts</code></b> (3 tests)</summary>
 
 - ✔ `flags banned lifecycle scripts and copyleft licenses in package/lockfile fixtures`
 - ✔ `flags unpinned actions and resolves live workflows directory by default`
+- ✔ `CQ-21: rejects commented or sibling-only head_repository guards on workflow_run checkout jobs`
 
 </details>
 
 <details>
-<summary><b><code>scripts/lib/sast-validators.test.ts</code></b> (28 tests)</summary>
+<summary><b><code>scripts/lib/sast-validators.test.ts</code></b> (30 tests)</summary>
 
 - ✔ `passes the repository next.config.ts without header or CSP violations`
 - ✔ `flags SAMEORIGIN clickjacking regression, ungated unsafe-eval, production script-src unsafe-inline, missing worker-src/object-src, missing (!isDev) HSTS guard, and syntax errors`
@@ -3275,6 +3284,8 @@
 - ✔ `catches missing permissions, pull_request_target write escalation, mutable @v4 uses:, and shell context injections`
 - ✔ `rejects zero-checkout workflows calling context-dependent gh CLI commands without GH_REPO or --repo`
 - ✔ `detects per-job zero-checkout gh gaps, bare always(), catalog-sync master/checksum regressions, release verify write-job scopes, and missing dependabot cooldown`
+- ✔ `accepts live repository .github/workflows/release.yml with workflow_run env bindings and job isolation`
+- ✔ `Batch B (SEC-9): flags workflow_run head_sha checkouts lacking head_repository.full_name == github.repository`
 - ✔ `validates real repo package.json / package-lock.json and rejects tampered lockfiles or lifecycle hooks`
 - ✔ `passes live public/sw.js and flags missing cross-origin, CACHE_URLS, auth, eval, or comment-spoofed guards`
 - ✔ `passes live repository config/client files and detects bracket, destructured, aliased, and client privilege leaks`
@@ -3299,7 +3310,26 @@
 
 </details>
 
-### ⚡ Zustand State Stores & Sync Engines (25 Suites · 420 Tests)
+<details>
+<summary><b><code>scripts/lib/verify/pass05-secret-scanner.test.ts</code></b> (4 tests)</summary>
+
+- ✔ `detects all 17 secret patterns using dynamically constructed synthetic tokens`
+- ✔ `flags service_role JWTs, Trojan Source BiDi chars, and zero-width/mid-file BOM in code files`
+- ✔ `validates .gitignore, tracked .env files, forbidden artifacts, root TS files, .env.example, and AST env parity`
+- ✔ `detects direct and 2-hop transitive client-to-server AST dependency leaks`
+
+</details>
+
+<details>
+<summary><b><code>scripts/lib/verify/sql-security-validator.test.ts</code></b> (3 tests)</summary>
+
+- ✔ `strips SQL comments safely and preserves dollar-quoted bodies`
+- ✔ `extracts SQL functions and flags missing RLS / search_path / REVOKE EXECUTE`
+- ✔ `validates live supabase/schema.sql Batch D unaccent, rate-limit, decline cooldown, and privacy guards`
+
+</details>
+
+### ⚡ Zustand State Stores & Sync Engines (25 Suites · 421 Tests)
 
 <details>
 <summary><b><code>src/lib/annotation-cloud-sync.test.ts</code></b> (11 tests)</summary>
@@ -3584,7 +3614,7 @@
 </details>
 
 <details>
-<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (69 tests)</summary>
+<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (70 tests)</summary>
 
 - ✔ `manages modal open, close, view, and statusMessage state transitions`
 - ✔ `handles signInWithPassword success and error states`
@@ -3655,6 +3685,7 @@
 - ✔ `prepareStoreForAuthenticatedUser wipes User A local stores before hydrating User B and coalesces concurrent cleanups`
 - ✔ `purges HTML and RSC Cache Storage entries on signOut while preserving static bundles and anonymous root shell`
 - ✔ `handles SESSION_VERIFIED BroadcastChannel updates and ignores malformed or self-originated broadcasts`
+- ✔ `Batch A (SEC-2, SEC-11, SEC-12): falls back to local signOut when global signOut returns an error or throws, clears customDefaultsUpdatedAt, and clears sessionsCache`
 
 </details>
 
@@ -3871,7 +3902,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (60 Suites · 667 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (60 Suites · 669 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -3925,7 +3956,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/api-utils.test.ts</code></b> (28 tests)</summary>
+<summary><b><code>src/lib/api-utils.test.ts</code></b> (29 tests)</summary>
 
 - ✔ `prioritizes x-vercel-forwarded-for only when running on Vercel and extracts rightmost hop`
 - ✔ `trusts cf-connecting-ip only outside Vercel when TRUST_CLOUDFLARE_HEADERS=true`
@@ -3955,6 +3986,7 @@
 - ✔ `trusts first x-forwarded-host value on Vercel for same-origin content asset verification`
 - ✔ `blocks disallowed scraper UAs with 403 private, no-store on proxy-excluded routes and /covers/*`
 - ✔ `supports bounded TRUSTED_PROXY_HOPS for non-Vercel x-forwarded-for selection and non-collapsing malformed rate-limit keys`
+- ✔ `Batch B (SEC-3, SEC-14): validates rightmost-hop resolveTrustedRequestOrigin and strict isSameOriginBrowserRequest`
 
 </details>
 
@@ -4231,7 +4263,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/country-resolver.test.ts</code></b> (18 tests)</summary>
+<summary><b><code>src/lib/country-resolver.test.ts</code></b> (19 tests)</summary>
 
 - ✔ `resolves European capitals to correct ISO country codes`
 - ✔ `resolves American and Asian timezones`
@@ -4251,6 +4283,7 @@
 - ✔ `defaults to US when zero signals exist in production`
 - ✔ `ignores spoofed cf-ipcountry when running on Vercel and supports allowCookieFallback: false`
 - ✔ `resolves SSR header and cookie stores cleanly via resolveCountryFromHeaderAndCookieStore`
+- ✔ `Batch B (SEC-7): maps anonymous/Tor proxy codes (T1, A1, A2) explicitly to XX (LIFE_70) instead of failing open to US`
 
 </details>
 
@@ -4900,7 +4933,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (59 Suites · 477 Tests)
+### 🔄 Hooks & React Query (59 Suites · 478 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (24 tests)</summary>
@@ -5325,11 +5358,12 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/useAccountSessionsManager.test.ts</code></b> (3 tests)</summary>
+<summary><b><code>src/hooks/useAccountSessionsManager.test.ts</code></b> (4 tests)</summary>
 
 - ✔ `loads sessions on security tab, resets on user change, and handles local/other/global/single revocations`
 - ✔ `reloads automatically on broadcast and auth-token-refreshed events and handles RPC failures`
 - ✔ `ignores slow sessions responses from a previous userId even when staying on the security tab`
+- ✔ `Batch A (SEC-2, SEC-12): surfaces error, skips onAfterSignOut, and evicts sessionsCache when signOut(global) rejects`
 
 </details>
 
@@ -5733,7 +5767,7 @@
 
 </details>
 
-### 🤖 CLI Ingestion, AST & Docs Pipelines (42 Suites · 273 Tests)
+### 🤖 CLI Ingestion, AST & Docs Pipelines (40 Suites · 273 Tests)
 
 <details>
 <summary><b><code>scripts/approval-gate.test.ts</code></b> (5 tests)</summary>
@@ -6045,50 +6079,46 @@
 </details>
 
 <details>
-<summary><b><code>scripts/lib/schema-workflow-parser.test.ts</code></b> (4 tests)</summary>
+<summary><b><code>scripts/lib/schema-workflow-parser.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `extracts tables, explicit per-table columns, indexes, triggers, functions, and delete_current_user targets`
 - ✔ `parses single workflows with multiple cron schedules alongside Dependabot config`
 - ✔ `extracts SQL function params (required, defaulted, nested precision) and RETURNS TABLE columns`
-- ✔ `parses all live non-TRIGGER RPCs in supabase/schema.sql cleanly`
+- ✔ `parses all live non-TRIGGER RPCs and statement-level quota triggers in supabase/schema.sql cleanly`
+- ✔ `parses REFERENCING NEW TABLE AS ... FOR EACH STATEMENT triggers alongside FOR EACH ROW triggers`
+- ✔ `CQ-22: parses zero-indented YAML block lists and strips trailing inline comments`
 
 </details>
 
 <details>
-<summary><b><code>scripts/lib/verify/live-server-probe.test.ts</code></b> (2 tests)</summary>
+<summary><b><code>scripts/lib/verify/live-server-probe.test.ts</code></b> (3 tests)</summary>
 
 - ✔ `allocates a free loopback port and sends HTTP probes to 127.0.0.1`
 - ✔ `returns promptly from stopChildProcessGracefully when child already exited`
+- ✔ `clears NEXT_PUBLIC_SITE_URL for loopback probing and avoids duplicate cross-site cover probes`
 
 </details>
 
 <details>
-<summary><b><code>scripts/lib/verify/pass05-secret-scanner.test.ts</code></b> (4 tests)</summary>
-
-- ✔ `detects all 17 secret patterns using dynamically constructed synthetic tokens`
-- ✔ `flags service_role JWTs, Trojan Source BiDi chars, and zero-width/mid-file BOM in code files`
-- ✔ `validates .gitignore, tracked .env files, forbidden artifacts, root TS files, .env.example, and AST env parity`
-- ✔ `detects direct and 2-hop transitive client-to-server AST dependency leaks`
-
-</details>
-
-<details>
-<summary><b><code>scripts/lib/verify/pass5-docs-and-architecture.test.ts</code></b> (4 tests)</summary>
+<summary><b><code>scripts/lib/verify/pass5-docs-and-architecture.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `counts nested .test.ts/.test.tsx suites while skipping node_modules and .next`
 - ✔ `returns structured violations and suite count from validateSemanticDocsAndArchitectureParity`
 - ✔ `ignores inline backticked mermaid code mentions when verifying architecture diagram counts`
 - ✔ `flags stale Service Worker version references in README.md and docs/INFRASTRUCTURE.md`
+- ✔ `enforces mandatory .husky/pre-commit parity and rejects --security-only in optional .husky/pre-push`
+- ✔ `skips .git directories inside countRepoTestSuites`
 
 </details>
 
 <details>
-<summary><b><code>scripts/lib/verify/pass5-release-and-freshness.test.ts</code></b> (4 tests)</summary>
+<summary><b><code>scripts/lib/verify/pass5-release-and-freshness.test.ts</code></b> (5 tests)</summary>
 
 - ✔ `compares SemVer strings accurately`
 - ✔ `handles non-git temp directories gracefully in freshness & release gates`
 - ✔ `allows ## [Unreleased] above SemVer header, full-changelog ADR citation across MINOR bumps, and no hardcoded patch strings in workflow/issue template`
 - ✔ `downgrades Gate 7 changelog drift to advisory when advisoryOnly is true`
+- ✔ `flags edits inside decomposed scripts/lib/sast/ as behavioral freshness drift`
 
 </details>
 
@@ -6097,15 +6127,6 @@
 
 - ✔ `flags missing governance docs, missing co-located tests, and SQL<->TS table drift`
 - ✔ `exposes validateGraphContractsAndTouchpoints cleanly`
-
-</details>
-
-<details>
-<summary><b><code>scripts/lib/verify/sql-security-validator.test.ts</code></b> (3 tests)</summary>
-
-- ✔ `strips SQL comments safely and preserves dollar-quoted bodies`
-- ✔ `extracts SQL functions and flags missing RLS / search_path / REVOKE EXECUTE`
-- ✔ `validates live supabase/schema.sql Batch D unaccent, rate-limit, decline cooldown, and privacy guards`
 
 </details>
 
@@ -6120,7 +6141,7 @@
 </details>
 
 <details>
-<summary><b><code>scripts/plan-impact.test.ts</code></b> (7 tests)</summary>
+<summary><b><code>scripts/plan-impact.test.ts</code></b> (8 tests)</summary>
 
 - ✔ `parses CLI flags, deduplicates normalized paths, and flags invalid targets`
 - ✔ `normalizes relative paths and rejects traversal, absolute, and drive-prefixed paths`
@@ -6129,6 +6150,7 @@
 - ✔ `discovers Stage 4a/4c hits, CODEBASE_MAP metadata, @adr tags, and co-located tests in an isolated fixture`
 - ✔ `smoke-tests live repo resolution for scripts/plan-impact.js, T2 ci.yml artifacts, and exempt modules`
 - ✔ `prefers scripts/lib/verify/pass5-schema-and-graph.js over scripts/verify-build.js for STANDALONE_RUNNER_SCRIPTS`
+- ✔ `classifies decomposed scripts/lib/{verify,sast,architecture}/ and approval-gate.js as T4`
 
 </details>
 

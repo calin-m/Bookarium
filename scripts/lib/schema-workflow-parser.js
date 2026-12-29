@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/schema-workflow-parser
- * @scope Deterministic PostgreSQL DDL (`extractSqlSchemaEntities` with per-table column catalogs) and GitHub Actions YAML workflow (`extractWorkflowTriggerBranches`, `parseSingleWorkflowYaml`, `extractWorkflowSpecCatalog` returning all `crons`) parsers extracted from `scripts/lib/ast-parser.js`.
- * @invariant Extract SQL tables, explicit per-table `tableColumns` sets, indexes, triggers, functions via balanced parenthesis scanning (including per-function `params` `{ name, hasDefault }` and `RETURNS TABLE` `returnColumns`), and `delete_current_user` cascade tables cleanly from `supabase/schema.sql`; extract every `on.schedule` cron entry (`crons` alongside legacy `cron`), permissions, timeouts, secrets, and SHA-pinned actions across `.github/workflows/*.yml`.
+ * @scope Deterministic PostgreSQL DDL (`extractSqlSchemaEntities` with per-table column catalogs) and GitHub Actions YAML workflow (`extractWorkflowTriggerBranches`, `parseSingleWorkflowYaml`, `extractWorkflowSpecCatalog` returning all `crons`, `push`/`pull_request` branches, and `workflow_run` workflows/branches) parsers extracted from `scripts/lib/ast-parser.js`.
+ * @invariant Extract SQL tables, explicit per-table `tableColumns` sets, indexes, triggers (both `FOR EACH ROW` and `REFERENCING ... FOR EACH STATEMENT` transition-table triggers), functions via balanced parenthesis scanning (including per-function `params` `{ name, hasDefault }` and `RETURNS TABLE` `returnColumns`), and `delete_current_user` cascade tables cleanly from `supabase/schema.sql`; extract every `on.schedule` cron entry (`crons` alongside legacy `cron`), `on.workflow_run` (`workflowRunWorkflows`, `workflowRunBranches`), permissions, timeouts, secrets, and SHA-pinned actions across `.github/workflows/*.yml`.
  * @rationale Moving non-Babel SQL DDL and YAML workflow scanners out of `ast-parser.js` into a standalone helper cuts monolith size while consolidating schema column extraction and multi-cron parsing across generators and verifiers.
  * @adr ADR-081
  */
@@ -163,7 +163,7 @@ function extractSqlSchemaEntities(schemaSql) {
   const triggers = [];
   const triggersByFunction = new Map();
   const triggerRegex =
-    /CREATE\s+TRIGGER\s+(\w+)\s+[\s\S]*?ON\s+([\w.]+)\s+FOR\s+EACH\s+ROW(?:\s+WHEN\s*\([\s\S]*?\))?\s+EXECUTE\s+FUNCTION\s+public\.(\w+)\s*\([^)]*\)\s*;/gi;
+    /CREATE\s+TRIGGER\s+(\w+)\s+[\s\S]*?ON\s+([\w.]+)(?:\s+REFERENCING(?:\s+(?:NEW|OLD)\s+TABLE\s+AS\s+\w+)+)?\s+FOR\s+EACH\s+(?:ROW|STATEMENT)(?:\s+WHEN\s*\([\s\S]*?\))?\s+EXECUTE\s+FUNCTION\s+public\.(\w+)\s*\([^)]*\)\s*;/gi;
   let trgMatch;
   while ((trgMatch = triggerRegex.exec(content)) !== null) {
     const trgName = trgMatch[1];
@@ -247,6 +247,22 @@ function extractSqlSchemaEntities(schemaSql) {
 /**
  * Extracts branch names from an inline (`branches: [main]`) or multi-line YAML trigger block.
  */
+function stripInlineYamlComment(value) {
+  let inSingle = false;
+  let inDouble = false;
+  for (let idx = 0; idx < value.length; idx++) {
+    const ch = value[idx];
+    if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+    } else if (ch === '"' && !inSingle && value[idx - 1] !== '\\') {
+      inDouble = !inDouble;
+    } else if (ch === '#' && !inSingle && !inDouble && (idx === 0 || /\s/.test(value[idx - 1]))) {
+      return value.slice(0, idx).trim();
+    }
+  }
+  return value.trim();
+}
+
 function extractWorkflowTriggerBranches(wfText) {
   const lines = String(wfText || '').split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
@@ -266,8 +282,8 @@ function extractWorkflowTriggerBranches(wfText) {
         const nextLine = lines[j];
         if (!nextLine.trim() || nextLine.trim().startsWith('#')) continue;
         const itemMatch = nextLine.match(/^(\s*)-\s+(.+?)\s*$/);
-        if (itemMatch && itemMatch[1].length > baseIndent) {
-          const branchName = itemMatch[2].replace(/\s+#.*$/, '').replace(/^['"]|['"]$/g, '').trim();
+        if (itemMatch && itemMatch[1].length >= baseIndent) {
+          const branchName = stripInlineYamlComment(itemMatch[2]).replace(/^['"]|['"]$/g, '').trim();
           if (branchName) collected.push(branchName);
           continue;
         }
@@ -316,7 +332,28 @@ function parseSingleWorkflowYaml(wfFile, wfText) {
   let pushBranches = [];
   let pushTags = [];
   let pullRequestBranches = [];
+  let workflowRunWorkflows = [];
+  let workflowRunBranches = [];
   const dispatchInputs = [];
+
+  const parseInlineOrBlockList = (lineText, startIdx, listIndent) => {
+    const inlineMatch = lineText.match(/^[a-z0-9_-]+:\s*\[([^\]]+)\]/i);
+    if (inlineMatch) {
+      return inlineMatch[1].split(',').map((item) => cleanVal(item)).filter(Boolean);
+    }
+    const items = [];
+    for (let j = startIdx + 1; j < lines.length; j++) {
+      const nl = lines[j];
+      const nlTrimmed = nl.trim();
+      if (!nlTrimmed || nlTrimmed.startsWith('#')) continue;
+      const nlIndent = nl.search(/\S/);
+      const isListItem = /^-\s+/.test(nlTrimmed);
+      if (nlIndent < listIndent || (nlIndent === listIndent && !isListItem)) break;
+      const itemMatch = nlTrimmed.match(/^-\s+(.+?)\s*$/);
+      if (itemMatch) items.push(cleanVal(stripInlineYamlComment(itemMatch[1])));
+    }
+    return items;
+  };
 
   let inOnBlock = false;
   let currentOnSub = '';
@@ -334,7 +371,7 @@ function parseSingleWorkflowYaml(wfFile, wfText) {
     if (!inOnBlock) continue;
 
     if (indent === 2) {
-      const subMatch = trimmed.match(/^(schedule|push|pull_request|workflow_dispatch):\s*(?:#.*)?$/);
+      const subMatch = trimmed.match(/^(schedule|push|pull_request|workflow_run|workflow_dispatch):\s*(?:#.*)?$/);
       currentOnSub = subMatch ? subMatch[1] : '';
       if (currentOnSub === 'workflow_dispatch') hasWorkflowDispatch = true;
       continue;
@@ -347,21 +384,16 @@ function parseSingleWorkflowYaml(wfFile, wfText) {
       if (trimmed.startsWith('branches:')) {
         pushBranches = extractWorkflowTriggerBranches(lines.slice(i).join('\n'));
       } else if (trimmed.startsWith('tags:')) {
-        const inlineTags = trimmed.match(/^tags:\s*\[([^\]]+)\]/);
-        if (inlineTags) {
-          pushTags = inlineTags[1].split(',').map((t) => cleanVal(t)).filter(Boolean);
-        } else {
-          for (let j = i + 1; j < lines.length; j++) {
-            const nl = lines[j];
-            if (!nl.trim() || nl.trim().startsWith('#')) continue;
-            if (nl.search(/\S/) <= indent) break;
-            const tm = nl.trim().match(/^-\s+(.+?)\s*$/);
-            if (tm) pushTags.push(cleanVal(tm[1]));
-          }
-        }
+        pushTags = parseInlineOrBlockList(trimmed, i, indent);
       }
     } else if (currentOnSub === 'pull_request' && trimmed.startsWith('branches:')) {
       pullRequestBranches = extractWorkflowTriggerBranches(lines.slice(i).join('\n'));
+    } else if (currentOnSub === 'workflow_run') {
+      if (trimmed.startsWith('workflows:')) {
+        workflowRunWorkflows = parseInlineOrBlockList(trimmed, i, indent);
+      } else if (trimmed.startsWith('branches:')) {
+        workflowRunBranches = parseInlineOrBlockList(trimmed, i, indent);
+      }
     } else if (currentOnSub === 'workflow_dispatch' && indent === 6) {
       const inpMatch = trimmed.match(/^([a-z0-9_-]+):\s*$/i);
       if (inpMatch) {
@@ -458,6 +490,8 @@ function parseSingleWorkflowYaml(wfFile, wfText) {
     pushBranches,
     pushTags,
     pullRequestBranches,
+    workflowRunWorkflows,
+    workflowRunBranches,
     dispatchInputs,
     topPermissions,
     jobPermissions,

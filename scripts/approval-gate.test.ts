@@ -32,7 +32,7 @@ function writeValidFixture(root: string): void {
     '.agents/hooks.json',
     JSON.stringify({
       preCommit: ['npm run gate:approve'],
-      prePush: ['npm test'],
+      prePush: [],
       postBuild: ['npm run verify'],
     })
   );
@@ -42,6 +42,8 @@ function writeValidFixture(root: string): void {
     JSON.stringify({
       scripts: {
         'gate:approve': 'node scripts/approval-gate.js',
+        typecheck: 'next typegen && tsc --noEmit',
+        lint: 'eslint . --max-warnings 0',
         test: 'vitest run',
         verify: 'node scripts/verify-build.js',
       },
@@ -50,12 +52,7 @@ function writeValidFixture(root: string): void {
   writeFixtureFile(
     root,
     '.husky/pre-commit',
-    'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\n'
-  );
-  writeFixtureFile(
-    root,
-    '.husky/pre-push',
-    'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js\n'
+    'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\nnpm run typecheck\nnpm run lint\n'
   );
 }
 
@@ -71,31 +68,44 @@ describe('scripts/approval-gate', () => {
     it('accepts valid single-line chained and multi-line set -e hooks', () => {
       expect(
         validatePreCommitHookContent(
-          'node scripts/approval-gate.js && node scripts/verify-build.js'
+          'node scripts/approval-gate.js && node scripts/verify-build.js && npm run typecheck && npm run lint'
         )
       ).toEqual([]);
 
       expect(
         validatePreCommitHookContent(
-          '#!/usr/bin/env sh\n# Pre-commit checks\nset -e\nnpm run gate:approve\nnpm run verify\n'
+          '#!/usr/bin/env sh\n# Pre-commit checks\nset -e\nnpm run gate:approve\nnpm run verify\nnpm run typecheck\nnpm run lint\n'
         )
       ).toEqual([]);
 
       expect(
         validatePreCommitHookContent(
-          'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\n'
+          'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\nnpm run typecheck\nnpm run lint\n'
         )
       ).toEqual([]);
 
       expect(
         validatePreCommitHookContent(
-          'set -e\nnpm run gate:approve\nnpm run security:audit\n'
+          'set -e\nnpm run gate:approve\nnpm run security:audit\nnpm run typecheck\nnpm run lint\n'
         )
       ).toEqual([]);
 
       expect(
         validatePreCommitHookContent(
-          'set -eu\nnode ./scripts/approval-gate.js 2>&1\nnode ./scripts/verify-build.js\n'
+          'set -eu\nnode ./scripts/approval-gate.js 2>&1\nnode ./scripts/verify-build.js\nnpm run typecheck\nnpm run lint\n'
+        )
+      ).toEqual([]);
+
+      // CQ-13: set -e && cmd on line 0 of multi-line hook and set -o errexit are accepted
+      expect(
+        validatePreCommitHookContent(
+          'set -e && node scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\nnpm run typecheck\nnpm run lint\n'
+        )
+      ).toEqual([]);
+
+      expect(
+        validatePreCommitHookContent(
+          'set -o errexit\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\nnpm run typecheck\nnpm run lint\n'
         )
       ).toEqual([]);
     });
@@ -159,6 +169,13 @@ describe('scripts/approval-gate', () => {
         ).some((v: string) => v.includes('set -e'))
       ).toBe(true);
 
+      // CQ-13: npm run typecheck / lint before set -e must be rejected
+      expect(
+        validatePreCommitHookContent(
+          'npm run typecheck\nset -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\nnpm run lint\n'
+        ).some((v: string) => v.includes('set -e'))
+      ).toBe(true);
+
       expect(
         validatePreCommitHookContent('node scripts/approval-gate.js').some((v: string) =>
           v.includes('both scripts/approval-gate.js and scripts/verify-build.js')
@@ -169,6 +186,50 @@ describe('scripts/approval-gate', () => {
         validatePreCommitHookContent('node scripts/verify-build.js').some((v: string) =>
           v.includes('both scripts/approval-gate.js and scripts/verify-build.js')
         )
+      ).toBe(true);
+
+      expect(
+        validatePreCommitHookContent(
+          'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\nnpm run lint\n'
+        ).some((v: string) => v.includes('npm run typecheck'))
+      ).toBe(true);
+
+      expect(
+        validatePreCommitHookContent(
+          'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\nnpm run typecheck\n'
+        ).some((v: string) => v.includes('npm run lint'))
+      ).toBe(true);
+
+      // Batch B (SEC-15): reject single pipe, set +o errexit, bare exit, exit 00, command substitution, and unknown segments
+      expect(
+        validatePreCommitHookContent(
+          'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only | cat\nnpm run typecheck\nnpm run lint\n'
+        ).some((v: string) => v.includes('pipe'))
+      ).toBe(true);
+      expect(
+        validatePreCommitHookContent(
+          'set +o errexit\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\nnpm run typecheck\nnpm run lint\n'
+        ).some((v: string) => v.includes('set +o errexit'))
+      ).toBe(true);
+      expect(
+        validatePreCommitHookContent(
+          'set -e\nexit\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\nnpm run typecheck\nnpm run lint\n'
+        ).some((v: string) => v.includes('exit'))
+      ).toBe(true);
+      expect(
+        validatePreCommitHookContent(
+          'set -e\nexit 00\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\nnpm run typecheck\nnpm run lint\n'
+        ).some((v: string) => v.includes('exit'))
+      ).toBe(true);
+      expect(
+        validatePreCommitHookContent(
+          'set -e\n$(echo node scripts/approval-gate.js)\nnode scripts/verify-build.js --security-only\nnpm run typecheck\nnpm run lint\n'
+        ).some((v: string) => v.includes('command substitution'))
+      ).toBe(true);
+      expect(
+        validatePreCommitHookContent(
+          'set -e\necho bypass\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\nnpm run typecheck\nnpm run lint\n'
+        ).some((v: string) => v.includes('unrecognized command segment'))
       ).toBe(true);
     });
   });
@@ -252,7 +313,17 @@ describe('scripts/approval-gate', () => {
         JSON.stringify({ preCommit: ['npm test'], prePush: [] })
       );
       writeFixtureFile(missingStageDir, 'package.json', JSON.stringify({ scripts: { test: 'vitest run' } }));
-      expectExit1(() => verifyApprovalGate(missingStageDir), 'missing required non-empty "prePush"');
+      expectExit1(() => verifyApprovalGate(missingStageDir), 'missing required non-empty "postBuild"');
+
+      // Invalid optional prePush stage type
+      const badPrePushTypeDir = makeFixture();
+      writeValidFixture(badPrePushTypeDir);
+      writeFixtureFile(
+        badPrePushTypeDir,
+        '.agents/hooks.json',
+        JSON.stringify({ preCommit: ['npm test'], prePush: 'npm test', postBuild: ['npm run verify'] })
+      );
+      expectExit1(() => verifyApprovalGate(badPrePushTypeDir), 'optional stage "prePush" must be an array');
 
       // Disallowed command
       const badCmdDir = makeFixture();
@@ -262,7 +333,7 @@ describe('scripts/approval-gate', () => {
         '.agents/hooks.json',
         JSON.stringify({
           preCommit: ['node evil.js'],
-          prePush: ['npm test'],
+          prePush: [],
           postBuild: ['npm run verify'],
         })
       );
@@ -276,7 +347,7 @@ describe('scripts/approval-gate', () => {
         '.agents/hooks.json',
         JSON.stringify({
           preCommit: ['npm run nonexistent'],
-          prePush: ['npm test'],
+          prePush: [],
           postBuild: ['npm run verify'],
         })
       );
@@ -288,13 +359,7 @@ describe('scripts/approval-gate', () => {
       fs.rmSync(path.join(noHookDir, '.husky', 'pre-commit'));
       expectExit1(() => verifyApprovalGate(noHookDir), 'Missing mandatory .husky/pre-commit');
 
-      // Missing .husky/pre-push
-      const noPushHookDir = makeFixture();
-      writeValidFixture(noPushHookDir);
-      fs.rmSync(path.join(noPushHookDir, '.husky', 'pre-push'));
-      expectExit1(() => verifyApprovalGate(noPushHookDir), 'Missing mandatory .husky/pre-push');
-
-      // Weakened .husky/pre-push (--security-only forbidden)
+      // Optional .husky/pre-push is validated when present (--security-only forbidden)
       const weakPushHookDir = makeFixture();
       writeValidFixture(weakPushHookDir);
       writeFixtureFile(

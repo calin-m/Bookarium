@@ -186,4 +186,58 @@ describe('useAccountSessionsManager', () => {
     });
     expect(result.current.sessions).toEqual([otherSession]);
   });
+
+  it('Batch A (SEC-2, SEC-12): surfaces error, skips onAfterSignOut, and evicts sessionsCache when signOut(global) rejects', async () => {
+    const listActiveSessions = vi.fn().mockResolvedValue({
+      sessions: [currentSession, otherSession],
+      error: null,
+    });
+    const signOut = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Signed out locally; global revoke failed'));
+    const onAfterSignOut = vi.fn();
+    const onGlobalSignOutError = vi.fn();
+
+    const { result } = renderHook(() =>
+      useAccountSessionsManager({
+        userId: 'user-sec2',
+        activeTab: 'security',
+        isOffline: false,
+        isPreviewMode: false,
+        signOut,
+        listActiveSessions,
+        onAfterSignOut,
+        onGlobalSignOutError,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.hasLoadedSessions).toBe(true);
+    });
+    expect(listActiveSessions).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await result.current.handleSignOutAllDevices();
+    });
+
+    expect(signOut).toHaveBeenCalledWith('global');
+    expect(result.current.sessionsError).toBe('Signed out locally; global revoke failed');
+    expect(onGlobalSignOutError).toHaveBeenCalledWith('Signed out locally; global revoke failed');
+    expect(onAfterSignOut).not.toHaveBeenCalled();
+
+    // Cache was evicted on failure, so a non-bypass reload hits listActiveSessions again
+    const { result: reloaded } = renderHook(() =>
+      useAccountSessionsManager({
+        userId: 'user-sec2',
+        activeTab: 'security',
+        isOffline: false,
+        isPreviewMode: false,
+        listActiveSessions,
+      })
+    );
+    await waitFor(() => {
+      expect(reloaded.current.hasLoadedSessions).toBe(true);
+    });
+    expect(listActiveSessions).toHaveBeenCalledTimes(2);
+  });
 });

@@ -18,7 +18,7 @@ Run `npm.cmd run plan:impact -- <planned-files>` first to generate exact `T1`–
   - `scripts/generate-architecture-matrix.js` (`scriptMetaMap`, lookup maps) + `CODEBASE_MAP.md` (`scripts/lib/architecture/doc-syncers.js`)
   - `TIER_1`..`TIER_4` in `scripts/lib/ast-parser.js` if cross-boundary or security-critical
 - [ ] **T2 — New or Sharded Generated Doc / Artifact**:
-  - `.github/workflows/ci.yml` (`git diff --exit-code`) + `.husky/pre-push` (`verify-build.js`)
+  - `.github/workflows/ci.yml` (`git diff --exit-code`) + `.husky/pre-commit` (`approval-gate.js` + `verify-build.js --security-only`)
   - `scripts/verify-build.js` (`Pass 4` + `Pass 5`) + `scripts/generate-architecture-matrix.js` (`livingDocs`)
   - `README.md` (Living Docs table + `docs:sync`), `docs/PIPELINE_GUIDE.md`, `docs/GITHUB_ACTIONS.md`, `.github/pull_request_template.md`, `.agents/AGENTS.md`
 - [ ] **T3 — New / Changed `package.json` Script or Dependency**:

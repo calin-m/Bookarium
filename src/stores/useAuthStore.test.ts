@@ -2735,5 +2735,121 @@ describe('useAuthStore', () => {
         vi.useRealTimers();
       }
     });
+
+    it('Batch A (SEC-2, SEC-11, SEC-12): falls back to local signOut when global signOut returns an error or throws, clears customDefaultsUpdatedAt, and clears sessionsCache', async () => {
+      const { usePreferencesStore } = await import('@/stores/usePreferencesStore');
+      const sessionsMod = await import('@/hooks/useAccountSessionsManager');
+      const clearSessionsSpy = vi.spyOn(sessionsMod, 'clearAccountSessionsCache');
+
+      try {
+        // 1. signOut('global') resolving { error } triggers fallback { scope: 'local' }, throws, and clears shared-device state
+        useAuthStore.setState({
+          user: { id: 'u-sec2-err', email: 'sec2@bookarium.test' } as never,
+          profile: { id: 'u-sec2-err', display_name: 'Sec2' } as never,
+        });
+        usePreferencesStore.getState().setPreferencesUpdatedAt('2026-12-26T10:00:00.000Z');
+        usePreferencesStore.getState().setCustomDefaults({
+          theme: 'sepia',
+          stickyScrollEnabled: false,
+          fontFamily: 'serif',
+          fontSize: 18,
+          lineHeight: 1.75,
+          brightness: 100,
+          readingMode: 'paginated',
+          columnWidth: 'wide',
+          spoilerShieldEnabled: true,
+          speechRate: 1,
+          speechAutoPageAdvance: true,
+          speechHighlightEnabled: true,
+          bookshelfViewMode: 'shelf',
+          catalogViewMode: 'grid',
+          catalogPageSize: 12,
+          compendiumBrowseMode: 'pagination',
+          compendiumPageSize: 24,
+        });
+        usePreferencesStore.getState().setCustomDefaultsUpdatedAt('2026-12-26T10:05:00.000Z');
+
+        mockSignOut.mockClear();
+        mockSignOut
+          .mockResolvedValueOnce({ error: { message: '503 Service Unavailable' } })
+          .mockResolvedValueOnce({ error: null });
+
+        await expect(useAuthStore.getState().signOut('global')).rejects.toThrow(
+          'Signed out on this browser, but failed to revoke sessions on other devices: 503 Service Unavailable'
+        );
+        expect(mockSignOut).toHaveBeenNthCalledWith(1, { scope: 'global' });
+        expect(mockSignOut).toHaveBeenNthCalledWith(2, { scope: 'local' });
+        expect(useAuthStore.getState().user).toBeNull();
+        expect(usePreferencesStore.getState().preferencesUpdatedAt).toBeNull();
+        expect(usePreferencesStore.getState().customDefaults).toBeNull();
+        expect(usePreferencesStore.getState().customDefaultsUpdatedAt).toBeNull();
+        expect(clearSessionsSpy).toHaveBeenCalled();
+
+        // 2. signOut('global') throwing triggers fallback { scope: 'local' } and clears local state
+        useAuthStore.setState({
+          user: { id: 'u-sec2-throw', email: 'sec2@bookarium.test' } as never,
+        });
+        mockSignOut.mockClear();
+        mockSignOut
+          .mockRejectedValueOnce(new Error('Network down'))
+          .mockResolvedValueOnce({ error: null });
+
+        await expect(useAuthStore.getState().signOut('global')).rejects.toThrow(
+          'Signed out on this browser, but failed to revoke sessions on other devices: Network down'
+        );
+        expect(mockSignOut).toHaveBeenNthCalledWith(1, { scope: 'global' });
+        expect(mockSignOut).toHaveBeenNthCalledWith(2, { scope: 'local' });
+        expect(useAuthStore.getState().user).toBeNull();
+
+        // 3. signOut('local') clears customDefaultsUpdatedAt and sessionsCache
+        useAuthStore.setState({
+          user: { id: 'u-sec11', email: 'sec11@bookarium.test' } as never,
+        });
+        usePreferencesStore.getState().setCustomDefaultsUpdatedAt('2026-12-26T11:00:00.000Z');
+        clearSessionsSpy.mockClear();
+        mockSignOut.mockClear();
+        mockSignOut.mockResolvedValueOnce({ error: null });
+
+        await useAuthStore.getState().signOut('local');
+        expect(mockSignOut).toHaveBeenCalledTimes(1);
+        expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
+        expect(usePreferencesStore.getState().customDefaultsUpdatedAt).toBeNull();
+        expect(clearSessionsSpy).toHaveBeenCalledTimes(1);
+
+        // 4. deleteAccount() falls back to { scope: 'local' } when { scope: 'global' } resolves { error }
+        useAuthStore.setState({
+          user: { id: 'u-del-err', email: 'del@bookarium.test' } as never,
+        });
+        mockRpc.mockResolvedValueOnce({ data: null, error: null });
+        mockSignOut.mockClear();
+        mockSignOut
+          .mockResolvedValueOnce({ error: { message: '429 Too Many Requests' } })
+          .mockResolvedValueOnce({ error: null });
+
+        const delErrRes = await useAuthStore.getState().deleteAccount();
+        expect(delErrRes.error).toBeNull();
+        expect(mockSignOut).toHaveBeenNthCalledWith(1, { scope: 'global' });
+        expect(mockSignOut).toHaveBeenNthCalledWith(2, { scope: 'local' });
+        expect(useAuthStore.getState().user).toBeNull();
+
+        // 5. deleteAccount() falls back to { scope: 'local' } when { scope: 'global' } throws
+        useAuthStore.setState({
+          user: { id: 'u-del-throw', email: 'del@bookarium.test' } as never,
+        });
+        mockRpc.mockResolvedValueOnce({ data: null, error: null });
+        mockSignOut.mockClear();
+        mockSignOut
+          .mockRejectedValueOnce(new Error('Global logout failed'))
+          .mockResolvedValueOnce({ error: null });
+
+        const delThrowRes = await useAuthStore.getState().deleteAccount();
+        expect(delThrowRes.error).toBeNull();
+        expect(mockSignOut).toHaveBeenNthCalledWith(1, { scope: 'global' });
+        expect(mockSignOut).toHaveBeenNthCalledWith(2, { scope: 'local' });
+        expect(useAuthStore.getState().user).toBeNull();
+      } finally {
+        clearSessionsSpy.mockRestore();
+      }
+    });
   });
 });

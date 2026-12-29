@@ -60,4 +60,38 @@ describe('scripts/lib/sast/supply-chain-and-workflows', () => {
     const liveViolations = supply.validateGitHubWorkflowSecurity();
     expect(liveViolations).toEqual([]);
   });
+
+  it('CQ-21: rejects commented or sibling-only head_repository guards on workflow_run checkout jobs', () => {
+    const dir = makeTmpDir();
+    const wfDir = path.join(dir, '.github', 'workflows');
+    fs.mkdirSync(wfDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(wfDir, 'wr.yml'),
+      [
+        'name: WR',
+        'on:',
+        '  workflow_run:',
+        '    workflows: ["CI"]',
+        '    types: [completed]',
+        'permissions:',
+        '  contents: read',
+        'jobs:',
+        '  safe:',
+        '    if: github.event.workflow_run.head_repository.full_name == github.repository',
+        '    runs-on: ubuntu-latest',
+        '    steps:',
+        '      - run: echo ok',
+        '  checkout:',
+        '    # github.event.workflow_run.head_repository.full_name == github.repository',
+        '    runs-on: ubuntu-latest',
+        '    steps:',
+        '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+        '        with:',
+        '          ref: ${{ github.event.workflow_run.head_sha }}',
+        '          persist-credentials: false',
+      ].join('\n')
+    );
+    const violations = supply.validateGitHubWorkflowSecurity(wfDir, dir);
+    expect(violations.some((v: string) => v.includes('checkout') && v.includes('head_repository'))).toBe(true);
+  });
 });

@@ -3,8 +3,8 @@
 /**
  * @module src/components/account/ConnectedAccountSecuritySection
  * @scope Store-connected Account Security adapter invoking `useAccountSecurityActions` over `useAuthStore` (`useShallow`), rendering both presentational `<AccountSecuritySection />` and `<AccountDeleteModal />`, exposing imperative `refreshSessions()` via `forwardRef`/`useImperativeHandle`, and bridging modal-open and session-refreshing state back to `account/page.tsx`.
- * @invariant Keep `AccountSecuritySection` purely presentational without altering its 46-prop contract, isolate all security store selectors and `AccountDeleteModal` mounting inside this connector, and notify `onModalOpenChange` and `onRefreshingSessionsChange` strictly via `useEffect`.
- * @rationale Mirrors `ConnectedAccountPreferencesSection` to eliminate 46-prop drilling in `account/page.tsx` while keeping `AccountSecuritySection.test.tsx` 100% untouched.
+ * @invariant Keep `AccountSecuritySection` purely presentational without altering its 54-prop contract, isolate all security store selectors, `onGlobalSignOutError` forwarding, and `AccountDeleteModal` mounting inside this connector, and notify `onModalOpenChange` and `onRefreshingSessionsChange` strictly via `useEffect`.
+ * @rationale Mirrors `ConnectedAccountPreferencesSection` to eliminate 54-prop drilling in `account/page.tsx` while keeping `AccountSecuritySection.test.tsx` 100% untouched.
  * @adr ADR-005, ADR-072, ADR-086
  */
 
@@ -28,6 +28,7 @@ export interface ConnectedAccountSecuritySectionProps {
   isOffline: boolean;
   isPreviewMode: boolean;
   onAfterSignOut: () => void;
+  onGlobalSignOutError?: (message: string) => void;
   onModalOpenChange?: (isOpen: boolean) => void;
   onRefreshingSessionsChange?: (isLoading: boolean) => void;
 }
@@ -44,6 +45,7 @@ export const ConnectedAccountSecuritySection = React.forwardRef<
     isOffline,
     isPreviewMode,
     onAfterSignOut,
+    onGlobalSignOutError,
     onModalOpenChange,
     onRefreshingSessionsChange,
   },
@@ -99,6 +101,7 @@ export const ConnectedAccountSecuritySection = React.forwardRef<
     listActiveSessions,
     revokeSession,
     onAfterSignOut,
+    onGlobalSignOutError,
   });
 
   const { refreshActiveSessions } = actions;

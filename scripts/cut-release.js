@@ -2,7 +2,7 @@
  * @module scripts/cut-release
  * @scope Deterministic SemVer release-cut CLI rolling `UNRELEASED` entries in `scripts/generate-changelog.js` into `ACTIVE_RELEASES[0]`, archiving overflow entries into `scripts/data/releases-archive.json`, and synchronizing the 6 versioned release files via `generate-changelog.js`.
  * @invariant Fail closed on empty `UNRELEASED`, validate explicit/inferred SemVer bump (`--auto`/`patch`/`minor`/`major`) and strict ISO dates (`YYYY-MM-DD`), never execute `git` subprocesses (`Rule 5`), and write strictly to hardcoded `scripts/generate-changelog.js` and `scripts/data/releases-archive.json` paths (zero dynamic CLI path writes).
- * @rationale Separating day-to-day `[Unreleased]` accumulation from intentional SemVer release cuts eliminates phantom patch bumps while letting guarded CI (`release.yml`) automatically tag and publish real releases on `master` push.
+ * @rationale Separating day-to-day `[Unreleased]` accumulation from intentional SemVer release cuts eliminates phantom patch bumps while letting guarded CI (`release.yml`) automatically tag and publish real releases after `CI Pipeline` passes on `master` (`workflow_run`).
  * @adr ADR-079
  */
 
@@ -360,7 +360,7 @@ function runCutReleaseCli(argv = process.argv.slice(2)) {
   console.log(`✔ [SUCCESS] Cut release v${nextVersion} (${resolvedBump}, ${bulletCount} bullets, archived ${result.archivedCount}).`);
   console.log('Next steps:');
   console.log('  1. Run: npm run docs:sync:fast');
-  console.log('  2. Commit and push to master — release.yml will automatically verify, tag, and publish v' + nextVersion + '.');
+  console.log('  2. Commit and push to master — CI Pipeline verifies and release.yml automatically tags and publishes v' + nextVersion + '.');
 }
 
 if (require.main === module) {

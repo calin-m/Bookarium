@@ -330,7 +330,6 @@ function generateContractsCorpus() {
   const adrRelLinkMap = new Map(
     decisionsCorpus.adrs.map((entry) => [entry.id, entry.relPath.replace(/^docs\//, '')])
   );
-  const formatHubAdrLink = (adr) => `[${adr}](${adrRelLinkMap.get(adr) || 'DECISIONS.md'})`;
   const formatSliceAdrLink = (adr) => `[${adr}](../${adrRelLinkMap.get(adr) || 'DECISIONS.md'})`;
   const lines = [];
 
@@ -540,7 +539,6 @@ function generateContractsCorpus() {
     );
   }
   // Keep helper referenced cleanly for hub-level ADR badges if added later
-  void formatHubAdrLink;
   lines.push('');
 
   // Pending Priority Queue across remaining unannotated modules

@@ -135,7 +135,7 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     },
     DEV_COUNTRY: {
       scope: 'Edge Proxy & Server Route Development Override',
-      fallback: 'Production uses Vercel Edge `x-vercel-ip-country` header (or `cf-ipcountry` when `VERCEL !== "1"` and `TRUST_CLOUDFLARE_HEADERS="true"`) -> `bookarium-geo-country` cookie -> IANA timezone inference -> `US` default.',
+      fallback: 'Production uses `x-vercel-ip-country` (when `VERCEL === "1"`) or `cf-ipcountry` (when `VERCEL !== "1"` and `TRUST_CLOUDFLARE_HEADERS="true"`, mapping `T1`/`A1`/`A2` explicitly to `"XX"` `LIFE_70`) -> `bookarium-geo-country` cookie -> `US` default (IANA timezone inference is strictly dev-only).',
       purpose: 'ISO 3166-1 alpha-2 country override (`US`, `GB`, `DE`, `MX`, `ES`) for local testing of multi-jurisdictional copyright rules (`Life+70`, `Life+80`, `Life+100`).',
     },
     TRUST_CLOUDFLARE_HEADERS: {
@@ -150,8 +150,8 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     },
     TRUSTED_PROXY_HOPS: {
       scope: 'Optional Multi-Hop Reverse-Proxy Depth (Non-Vercel Deployments)',
-      fallback: 'Default unset (`1`): reads the rightmost `x-forwarded-for` entry in `getClientIp()` outside Vercel.',
-      purpose: 'Positive integer (`1..10`) selecting the Nth-from-right trusted `x-forwarded-for` hop outside Vercel (`VERCEL !== "1"`) so multi-hop reverse proxies cannot have client IPs spoofed via header prepending.',
+      fallback: 'Default unset (`1`): reads the rightmost `x-forwarded-for` entry in `getClientIp()` and ignores `x-forwarded-host`/`x-forwarded-proto` in `resolveTrustedRequestOrigin()` outside Vercel.',
+      purpose: 'Positive integer (`1..10`) selecting the Nth-from-right trusted `x-forwarded-for` / `x-forwarded-host` / `x-forwarded-proto` hop outside Vercel (`VERCEL !== "1"`) across both `getClientIp()` and `resolveTrustedRequestOrigin()` same-origin CSRF validation (`POST /auth/callback`, `POST /api/profiles/revalidate`).',
     },
     GUTENBERG_CONTACT_EMAIL: {
       scope: 'CLI Catalog, Translation & Config Pipelines (Optional)',

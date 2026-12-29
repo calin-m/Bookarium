@@ -73,7 +73,12 @@ function validateWorkingTreeFreshness(
         !isNewFile &&
         (isProductionCode ||
           /^scripts\/generate-.*\.js$/.test(cleanPath) ||
-          cleanPath === 'scripts/eslint-rules/bookarium-security.js' ||
+          cleanPath.startsWith('scripts/eslint-rules/') ||
+          cleanPath.startsWith('scripts/lib/sast/') ||
+          cleanPath.startsWith('scripts/lib/verify/') ||
+          cleanPath.startsWith('scripts/lib/architecture/') ||
+          cleanPath.startsWith('scripts/lib/catalog/') ||
+          cleanPath.startsWith('scripts/lib/quotes/') ||
           cleanPath === 'scripts/lib/sast-validators.js' ||
           cleanPath === 'scripts/sync-gutenberg-catalog.js')
       ) {
@@ -174,6 +179,8 @@ function validateReleaseAndParityGates(rootDir, { decisionsCorpus }) {
   const pkgJsonPath = path.join(rootDir, 'package.json');
   const schemaPath = path.join(rootDir, 'supabase', 'schema.sql');
   const validAdrSet = decisionsCorpus?.validAdrSet || new Set();
+  const archivedAdrSet = decisionsCorpus?.archivedAdrSet || new Set();
+  const retiredAdrSet = decisionsCorpus?.retiredAdrSet || new Set();
   // 8. SemVer Release Parity, [Unreleased] Validation, Full-Changelog Latest-ADR Sync & Anti-Bloat Checks
   // compareSemVer imported at module scope
 
@@ -239,7 +246,7 @@ function validateReleaseAndParityGates(rootDir, { decisionsCorpus }) {
 
         const cleanDepVer = (raw) => String(raw || '').replace(/^[~^>=<\s]+/, '').trim();
         const expectedBadgeTokens = [
-          { label: 'Next.js', token: `badge/Next.js-${cleanDepVer(pkgMeta.dependencies?.next)}%20(Turbopack)` },
+          { label: 'Next.js', token: `badge/Next.js-${cleanDepVer(pkgMeta.dependencies?.next)}%20(Webpack)` },
           { label: 'React', token: `badge/React-${cleanDepVer(pkgMeta.dependencies?.react)}-blue` },
           { label: 'TypeScript', token: `badge/TypeScript-${cleanDepVer(pkgMeta.devDependencies?.typescript)}-3178C6` },
           { label: 'Tailwind CSS', token: `badge/Tailwind%20CSS-${cleanDepVer(pkgMeta.devDependencies?.tailwindcss)}-38B2AC` },
@@ -458,6 +465,10 @@ function validateReleaseAndParityGates(rootDir, { decisionsCorpus }) {
               if (validAdrSet.size > 0 && !validAdrSet.has(adrId)) {
                 docViolations.push(
                   `Unknown CHANGELOG ADR reference "${adrId}" in [Unreleased] of scripts/generate-changelog.js (not found in docs/DECISIONS.md).`
+                );
+              } else if (archivedAdrSet.has(adrId) || retiredAdrSet.has(adrId)) {
+                docViolations.push(
+                  `Archived/retired CHANGELOG ADR reference "${adrId}" in [Unreleased] of scripts/generate-changelog.js (cite the active superseding ADR instead).`
                 );
               }
             }

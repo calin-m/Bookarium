@@ -118,4 +118,53 @@ describe('scripts/lib/verify/pass5-docs-and-architecture', () => {
       res.docViolations.some((v: string) => v.includes('docs/INFRASTRUCTURE.md') && v.includes('v10'))
     ).toBe(true);
   });
+
+  it('enforces mandatory .husky/pre-commit parity and rejects --security-only in optional .husky/pre-push', () => {
+    const dir = makeTmpDir();
+    fs.mkdirSync(path.join(dir, '.github', 'workflows'), { recursive: true });
+    fs.mkdirSync(path.join(dir, '.husky'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'docs', 'architecture'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'docs', 'ARCHITECTURE.md'), '# Architecture\n', 'utf8');
+    fs.writeFileSync(
+      path.join(dir, '.github', 'workflows', 'ci.yml'),
+      'name: CI\non:\n  push:\n    branches: [master]\njobs:\n  validate:\n    steps:\n      - run: |\n          git diff --exit-code -- \\\n            docs/ARCHITECTURE.md\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'GITHUB_ACTIONS.md'),
+      '# Actions\n`ci.yml`\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'PIPELINE_GUIDE.md'),
+      '<!-- BEGIN:ci-workflow-steps -->\n- step\n<!-- END:ci-workflow-steps -->\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, '.husky', 'pre-commit'),
+      'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\nnpm run typecheck\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, '.husky', 'pre-push'),
+      'set -e\nnode scripts/approval-gate.js\nnode scripts/verify-build.js --security-only\n',
+      'utf8'
+    );
+
+    const res = pass5Docs.validateSemanticDocsAndArchitectureParity(dir);
+    expect(
+      res.docViolations.some((v: string) => v.includes('.husky/pre-commit') && v.includes('npm run lint'))
+    ).toBe(true);
+    expect(
+      res.docViolations.some((v: string) => v.includes('.husky/pre-push') && v.includes('--security-only'))
+    ).toBe(true);
+  });
+
+  it('skips .git directories inside countRepoTestSuites', () => {
+    const dir = makeTmpDir();
+    fs.mkdirSync(path.join(dir, 'src', '.git'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'real.test.ts'), '// real\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'src', '.git', 'ignored.test.ts'), '// ignored\n', 'utf8');
+    expect(pass5Docs.countRepoTestSuites(path.join(dir, 'src'))).toBe(1);
+  });
 });

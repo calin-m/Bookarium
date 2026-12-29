@@ -25,7 +25,7 @@ If you discover a potential security vulnerability or sensitive data leak, pleas
 
 Before opening a PR, familiarize yourself with Bookarium's state and rendering paradigms:
 
-- **Framework**: Next.js 16 (App Router, Turbopack production builds / `--webpack` local dev and Pass 7 verification across Windows & Linux CI).
+- **Framework**: Next.js 16 (App Router, `--webpack` production builds, local dev, and Pass 7 verification across Windows & Linux CI).
 - **Remote Data Fetching**: TanStack React Query (`useBooks`, `useFeaturedQuotes`, `useQuoteEnrichedBooks`, `useBookContent`, `useRichBookArchive`, `useBookTranslations`).
 - **Local-First State Management**: 10 Zustand stores (`useBookshelfStore`, `useReaderStore`, `useAuthStore`, `useFellowshipStore`, `useAnnotationStore`, `useAccoladesStore`, `useHabitsStore`, `useJurisdictionStore`, `usePreferencesStore`, `useThemeStore`).
 - **Background Threading**: Web Workers (`src/workers/gutenberg.worker.ts`, `useGutenbergParserWorker.ts`) offloading chapter regex splitting and pagination spread math.
@@ -85,7 +85,7 @@ npm run typecheck
 # ESLint analysis
 npm run lint
 
-# Pre-commit & pre-push approval & hook manifest check
+# Pre-commit approval & hook manifest check
 npm run gate:approve
 
 # Read-only change-impact manifest for planning / post-edit sweeps
@@ -99,7 +99,7 @@ npm run docs:sync
 npm run docs:sync:fast
 ```
 
-### Full Pre-Push / CI Verification:
+### Full Local / CI Verification:
 ```bash
 npm run verify
 ```

@@ -1,8 +1,8 @@
 /**
  * @module src/app/(app)/layout
- * @scope Next.js App Router dynamic root HTML layout for interactive and authenticated routes (`(app)`), hydrating SSR jurisdiction (`resolveCountryFromHeaderAndCookieStore`), theme class (`light`/`dark`/`sepia`), auth hint state (`SUPABASE_AUTH_COOKIE_PATTERN`), per-request CSP nonce (`x-nonce`), JSON-LD structured metadata, and persistent `<AppShellChromeProvider />` wrapping route transitions without client flash.
- * @invariant Read SSR headers/cookies defensively inside `try/catch` (delegating country precedence to `resolveCountryFromHeaderAndCookieStore`, auth cookie checks to `SUPABASE_AUTH_COOKIE_PATTERN`, alongside `CSP_NONCE_HEADER`, `STORAGE_KEYS.THEME`, and `STORAGE_KEYS.AUTH_HINT`) without requiring external secrets during build or offline rendering, bind `HOME_TITLE`/`HOME_DESCRIPTION` and `/og/site.png` (`summary_large_image`), emit `Organization` + `WebSite` + `WebApplication` JSON-LD `@id` links, and forward hydrated props cleanly into `Providers` wrapping `AppShellChromeProvider`.
- * @rationale Computing country, theme class, optimistic auth hints, and per-request CSP nonces on the server eliminates first-paint theme flicker, incorrect guest/jurisdiction states, and strict-CSP third-party script blocking across interactive `(app)` routes while `(public)` discovery hubs and legal documents compile separately as 24h Edge-cached ISR or build-time static HTML.
+ * @scope Next.js App Router dynamic root HTML layout for interactive and authenticated routes (`(app)`), hydrating SSR jurisdiction (`resolveCountryFromHeaderAndCookieStore`), theme class (`light`/`dark`/`sepia`), auth hint state (`SUPABASE_AUTH_COOKIE_PATTERN`), JSON-LD structured metadata, and persistent `<AppShellChromeProvider />` wrapping route transitions without client flash.
+ * @invariant Read SSR headers/cookies defensively inside `try/catch` (delegating country precedence to `resolveCountryFromHeaderAndCookieStore`, auth cookie checks to `SUPABASE_AUTH_COOKIE_PATTERN`, alongside `STORAGE_KEYS.THEME` and `STORAGE_KEYS.AUTH_HINT`) without requiring external secrets during build or offline rendering or serializing raw CSP nonces into the RSC payload, bind `HOME_TITLE`/`HOME_DESCRIPTION` and `/og/site.png` (`summary_large_image`), emit `Organization` + `WebSite` + `WebApplication` JSON-LD `@id` links, and forward hydrated props cleanly into `Providers` wrapping `AppShellChromeProvider`.
+ * @rationale Computing country, theme class, and optimistic auth hints on the server eliminates first-paint theme flicker and incorrect guest/jurisdiction states across interactive `(app)` routes while `src/proxy.ts` enforces per-request CSP headers and `(public)` discovery hubs and legal documents compile separately as 24h Edge-cached ISR or build-time static HTML.
  * @adr ADR-005, ADR-015, ADR-022, ADR-036, ADR-042, ADR-086, ADR-090, ADR-092
  */
 
@@ -19,7 +19,7 @@ import {
   resolveCountryFromHeaderAndCookieStore,
 } from '@/lib/country-resolver';
 import { SUPABASE_AUTH_COOKIE_PATTERN } from '@/lib/supabase/client';
-import { CSP_NONCE_HEADER, serializeJsonLd } from '@/lib/csp';
+import { serializeJsonLd } from '@/lib/csp';
 import type { AppTheme } from '@/stores/useThemeStore';
 import '../globals.css';
 
@@ -186,15 +186,10 @@ export default async function RootLayout({
   let initialCountry = 'US';
   let initialTheme: AppTheme = 'light';
   let initialIsAuthenticated = false;
-  let cspNonce: string | undefined;
 
   try {
     const cookieStore = await cookies();
     const headerStore = await headers();
-    const rawNonce = headerStore.get(CSP_NONCE_HEADER);
-    if (rawNonce && rawNonce.trim()) {
-      cspNonce = rawNonce.trim();
-    }
     const geoCookieCountry = cookieStore.get(GEO_COOKIE_NAME)?.value;
     initialCountry = resolveCountryFromHeaderAndCookieStore(headerStore, geoCookieCountry);
 
@@ -242,7 +237,6 @@ export default async function RootLayout({
           initialCountry={initialCountry}
           initialTheme={initialTheme}
           initialIsAuthenticated={initialIsAuthenticated}
-          cspNonce={cspNonce}
         >
           <AppShellChromeProvider>{children}</AppShellChromeProvider>
         </Providers>

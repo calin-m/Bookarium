@@ -2,9 +2,9 @@
 
 /**
  * @module src/app/providers
- * @scope Client runtime provider orchestrating TanStack Query defaults, global Framer Motion `MotionConfig` accessibility, per-request `CspNonceContext` propagation, synchronous jurisdiction/theme initialization, auth notice consumption, online/focus/interval session validity polling, automation-filtered `@vercel/analytics/next` telemetry, and multi-store cloud sync triggers.
- * @invariant Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, expose the per-request SSR CSP nonce strictly in memory via `CspNonceContext` (`useCspNonce`), short-circuit heavy client runtime effects (`initializeAuth`, `subscribeCrossTabPreferencesSync`, `syncAllStoresWithCloud`, reconnect/visibility/heartbeat listeners, `<ServiceWorkerRegister />`, `<GlobalTitleTooltip />`, `<SpeedInsights />`) on the transient `/auth/verify` interstitial while preserving `<CspNonceContext.Provider>`, `<QueryClientProvider>`, `<MotionConfig>`, and `<Analytics />`, register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, subscribe to read-only cross-tab preference sync via `subscribeCrossTabPreferencesSync()` and `STORAGE_QUOTA_EXCEEDED_EVENT` (rendering a dismissible `role="alert"` `storage-quota-warning-notice` banner when local storage stays full after emergency compaction), wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, configure `QueryClient` with `refetchOnWindowFocus: false` and `refetchOnReconnect: false`, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS = 300_000ms` forwarded as `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `lastSyncTimeRef`), sequence `online` reconnects through `verifyActiveSessionValidity({ minCooldownMs: ONLINE_SESSION_CHECK_COOLDOWN_MS })` (`15_000ms`) before invoking `syncAllStoresWithCloud`, gate `bookarium:auth-token-refreshed` syncs behind visible-tab and `VISIBILITY_SYNC_COOLDOWN_MS`, trigger `verifyActiveSessionValidity` on `visibilitychange` (`visible`) and visible-tab `SESSION_HEARTBEAT_INTERVAL_MS` (`600_000ms`) intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), filter out headless `navigator.webdriver` sessions inside `@vercel/analytics/next` and `@vercel/speed-insights/next` (`sampleRate={0.1}`) `beforeSend`, and consume one-time `auth=sign_in` / `auth_notice` / `auth_error` / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing a dismissible `account-deleted-notice` confirmation banner for unauthenticated redirects from `/auth/confirm-deletion`).
- * @rationale Consolidating session lifecycle listeners, token-refresh events (`bookarium:auth-token-refreshed`), CSP nonce distribution, and reconnect outbox synchronization in a single client boundary keeps Zustand stores decoupled from DOM/window listeners.
+ * @scope Client runtime provider orchestrating TanStack Query defaults, global Framer Motion `MotionConfig` accessibility, synchronous jurisdiction/theme initialization, auth notice consumption, online/focus/interval session validity polling, automation-filtered `@vercel/analytics/next` telemetry, and multi-store cloud sync triggers.
+ * @invariant Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, never accept or serialize raw SSR CSP nonces into client RSC payloads, short-circuit heavy client runtime effects (`initializeAuth`, `subscribeCrossTabPreferencesSync`, `syncAllStoresWithCloud`, reconnect/visibility/heartbeat listeners, `<ServiceWorkerRegister />`, `<GlobalTitleTooltip />`, `<Analytics />`, `<SpeedInsights />`) on the transient `/auth/verify` interstitial while preserving `<QueryClientProvider>` and `<MotionConfig>`, register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, subscribe to read-only cross-tab preference sync via `subscribeCrossTabPreferencesSync()` and `STORAGE_QUOTA_EXCEEDED_EVENT` (rendering a dismissible `role="alert"` `storage-quota-warning-notice` banner when local storage stays full after emergency compaction), wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, configure `QueryClient` with `refetchOnWindowFocus: false` and `refetchOnReconnect: false`, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS = 300_000ms` forwarded as `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `lastSyncTimeRef`), sequence `online` reconnects through `verifyActiveSessionValidity({ minCooldownMs: ONLINE_SESSION_CHECK_COOLDOWN_MS })` (`15_000ms`) before invoking `syncAllStoresWithCloud`, gate `bookarium:auth-token-refreshed` syncs behind visible-tab and `VISIBILITY_SYNC_COOLDOWN_MS`, trigger `verifyActiveSessionValidity` on `visibilitychange` (`visible`) and visible-tab `SESSION_HEARTBEAT_INTERVAL_MS` (`600_000ms`) intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), sanitize `@vercel/analytics/next` and `@vercel/speed-insights/next` (`sampleRate={0.1}`) events via `sanitizeVercelTelemetryEvent` (dropping headless `navigator.webdriver` sessions and case-insensitive `/auth` / `/auth/*` routes while stripping sensitive auth query/hash tokens case-insensitively), and consume one-time `auth=sign_in` / `auth_notice` / `auth_error` (`verification_failed`, `oauth_failed`, `global_signout_partial`) / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing dismissible `account-deleted-notice` and `global-signout-partial-notice` banners for unauthenticated redirects).
+ * @rationale Consolidating session lifecycle listeners, token-refresh events (`bookarium:auth-token-refreshed`), and reconnect outbox synchronization in a single client boundary keeps Zustand stores decoupled from DOM/window listeners while keeping per-request CSP nonces strictly server-side.
  * @adr ADR-005, ADR-022, ADR-069, ADR-072, ADR-080, ADR-086
  */
 
@@ -36,17 +36,67 @@ const AuthModal = dynamic(
 );
 
 export const AuthHintContext = React.createContext<boolean>(false);
-export const CspNonceContext = React.createContext<string | undefined>(undefined);
 export const VISIBILITY_SYNC_COOLDOWN_MS = 300_000;
 export const ONLINE_SESSION_CHECK_COOLDOWN_MS = 15_000;
 export const SESSION_HEARTBEAT_INTERVAL_MS = 600_000;
 
-export function useAuthHint(): boolean {
-  return React.useContext(AuthHintContext);
+const SENSITIVE_TELEMETRY_QUERY_PARAMS = new Set<string>([
+  'token_hash',
+  'token',
+  'code',
+  'type',
+  'next',
+  'access_token',
+  'refresh_token',
+]);
+
+const SENSITIVE_TELEMETRY_HASH_PATTERN =
+  /(?:^|[#&?])(?:token_hash|token|access_token|refresh_token|id_token|provider_token|provider_refresh_token|code)=/i;
+
+export function sanitizeVercelTelemetryEvent<T extends { url: string }>(event: T): T | null {
+  if (typeof navigator !== 'undefined' && navigator.webdriver) {
+    return null;
+  }
+
+  const baseOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://bookarium.local';
+
+  let parsed: URL;
+  try {
+    parsed = new URL(event.url, baseOrigin);
+  } catch {
+    return null;
+  }
+
+  const normalizedPathname = parsed.pathname.toLowerCase();
+  if (normalizedPathname === '/auth' || normalizedPathname.startsWith('/auth/')) {
+    return null;
+  }
+
+  let mutated = false;
+  const keysToDelete: string[] = [];
+  for (const key of parsed.searchParams.keys()) {
+    if (SENSITIVE_TELEMETRY_QUERY_PARAMS.has(key.toLowerCase())) {
+      keysToDelete.push(key);
+    }
+  }
+  for (const key of new Set(keysToDelete)) {
+    parsed.searchParams.delete(key);
+    mutated = true;
+  }
+
+  if (parsed.hash && SENSITIVE_TELEMETRY_HASH_PATTERN.test(parsed.hash)) {
+    parsed.hash = '';
+    mutated = true;
+  }
+
+  return mutated ? { ...event, url: parsed.toString() } : event;
 }
 
-export function useCspNonce(): string | undefined {
-  return React.useContext(CspNonceContext);
+export function useAuthHint(): boolean {
+  return React.useContext(AuthHintContext);
 }
 
 export interface ProvidersProps {
@@ -54,7 +104,6 @@ export interface ProvidersProps {
   initialCountry?: string;
   initialTheme?: AppTheme;
   initialIsAuthenticated?: boolean;
-  cspNonce?: string;
 }
 
 export function Providers({
@@ -62,7 +111,6 @@ export function Providers({
   initialCountry,
   initialTheme,
   initialIsAuthenticated = false,
-  cspNonce,
 }: ProvidersProps) {
   if (initialCountry) {
     initializeJurisdiction(initialCountry);
@@ -102,12 +150,14 @@ export function Providers({
   const isAuthModalOpen = useAuthStore((s) => s.isAuthModalOpen);
   const [hasOpenedAuthModal, setHasOpenedAuthModal] = useState(isAuthModalOpen);
   const [accountDeletedNoticeVisible, setAccountDeletedNoticeVisible] = useState(false);
+  const [globalSignOutPartialNoticeVisible, setGlobalSignOutPartialNoticeVisible] = useState(false);
   const [storageQuotaWarningVisible, setStorageQuotaWarningVisible] = useState(false);
   if (isAuthModalOpen && !hasOpenedAuthModal) {
     setHasOpenedAuthModal(true);
   }
   const lastSyncTimeRef = useRef<number>(0);
   const showAccountDeletedBanner = accountDeletedNoticeVisible && !user?.id;
+  const showGlobalSignOutPartialBanner = globalSignOutPartialNoticeVisible && !user?.id;
 
   useEffect(() => {
     return registerQueryClientClearer(() => {
@@ -205,6 +255,13 @@ export function Providers({
         setError(
           'Google sign-in was cancelled or could not be completed. Please try again or sign in with email.'
         );
+      }
+      params.delete('auth_error');
+    } else if (authError === 'global_signout_partial') {
+      if (!hasSignedInUser) {
+        queueMicrotask(() => {
+          setGlobalSignOutPartialNoticeVisible(true);
+        });
       }
       params.delete('auth_error');
     }
@@ -309,8 +366,7 @@ export function Providers({
   }, [isLightweightAuthInterstitial, isLoading, user?.id, verifyActiveSessionValidity]);
 
   return (
-    <CspNonceContext.Provider value={cspNonce}>
-      <AuthHintContext.Provider value={initialIsAuthenticated}>
+    <AuthHintContext.Provider value={initialIsAuthenticated}>
         <QueryClientProvider client={queryClient}>
           <MotionConfig reducedMotion="user">
             {!isLightweightAuthInterstitial && <ServiceWorkerRegister />}
@@ -333,6 +389,30 @@ export function Providers({
                   type="button"
                   onClick={() => setStorageQuotaWarningVisible(false)}
                   aria-label="Dismiss storage warning"
+                  className="text-muted-foreground hover:text-foreground transition-colors p-1 -m-1 rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+            {showGlobalSignOutPartialBanner && (
+              <div
+                role="alert"
+                aria-live="assertive"
+                data-testid="global-signout-partial-notice"
+                className="fixed bottom-4 right-4 z-50 max-w-md bg-card border border-warning/50 text-foreground rounded-2xl p-4 shadow-lg flex items-start gap-3"
+              >
+                <AlertTriangle className="w-5 h-5 text-warning shrink-0 mt-0.5" />
+                <div className="flex-1 space-y-1 text-xs font-sans">
+                  <p className="font-semibold text-foreground">Signed Out on This Browser Only</p>
+                  <p className="text-muted-foreground leading-relaxed">
+                    Your session on this browser has been cleared, but we could not revoke sessions on your other devices. Sign in again and retry &ldquo;Sign Out All Devices&rdquo; from Account Security.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGlobalSignOutPartialNoticeVisible(false)}
+                  aria-label="Dismiss global sign-out warning"
                   className="text-muted-foreground hover:text-foreground transition-colors p-1 -m-1 rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -364,23 +444,18 @@ export function Providers({
             )}
             {children}
             {!isLightweightAuthInterstitial && hasOpenedAuthModal && <AuthModal />}
-            <Analytics
-              beforeSend={(event) =>
-                typeof navigator !== 'undefined' && navigator.webdriver ? null : event
-              }
-            />
+            {!isLightweightAuthInterstitial && (
+              <Analytics beforeSend={sanitizeVercelTelemetryEvent} />
+            )}
             {!isLightweightAuthInterstitial && (
               <SpeedInsights
                 sampleRate={0.1}
-                beforeSend={(event) =>
-                  typeof navigator !== 'undefined' && navigator.webdriver ? null : event
-                }
+                beforeSend={sanitizeVercelTelemetryEvent}
               />
             )}
           </MotionConfig>
         </QueryClientProvider>
       </AuthHintContext.Provider>
-    </CspNonceContext.Provider>
   );
 }
 

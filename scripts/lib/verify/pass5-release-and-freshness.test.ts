@@ -119,4 +119,23 @@ describe('scripts/lib/verify/pass5-release-and-freshness', () => {
     const strictViolations = pass5Rel.validateWorkingTreeFreshness(dir, { advisoryOnly: false });
     expect(strictViolations.some((v: string) => v.includes('Multi-batch drift guard'))).toBe(true);
   });
+
+  it('flags edits inside decomposed scripts/lib/sast/ as behavioral freshness drift', () => {
+    const dir = makeTmpDir();
+    execFileSync('git', ['init'], { cwd: dir, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir, stdio: 'ignore' });
+    fs.mkdirSync(path.join(dir, 'scripts', 'lib', 'sast'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'scripts', 'lib', 'sast', 'demo.js'), 'module.exports = {};\n');
+    execFileSync('git', ['add', '.'], { cwd: dir, stdio: 'ignore' });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: dir, stdio: 'ignore' });
+    fs.writeFileSync(path.join(dir, 'scripts', 'lib', 'sast', 'demo.js'), 'module.exports = { a: 1 };\n');
+
+    const advisories: string[] = [];
+    pass5Rel.validateWorkingTreeFreshness(dir, {
+      advisoryOnly: true,
+      onAdvisory: (m: string) => advisories.push(m),
+    });
+    expect(advisories.some((m) => m.includes('Existing production modules were modified'))).toBe(true);
+  });
 });

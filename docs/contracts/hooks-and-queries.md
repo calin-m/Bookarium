@@ -263,7 +263,7 @@
 - **Intended Scope (`@scope`)**: Headless Account Security controller managing current-password verified updates, reusable `useEmailVerificationResend`, OAuth identity linking/unlinking, and deletion requests while delegating multi-device sessions to `useAccountSessionsManager`.
 - **Behavioral Invariants (`@invariant`)**:
   - Guard OAuth unlinking behind `canUnlinkGoogle` (`hasGoogleIdentity && hasPasswordIdentity`), enforce `MIN_PASSWORD_LENGTH` (`8` chars) plus `currentPassword` and progressive Supabase `reauthenticate()` nonce verification (`reauthNonce` when `reauthentication_needed` occurs) on password updates, and delegate multi-device session loading, cross-tab synchronization (`BroadcastChannel('bookarium-sessions-sync')`, `bookarium:auth-token-refreshed`), and revocation cleanly to `useAccountSessionsManager`.
-  - Clean up feedback-dismiss timers (`resendSuccessTimerRef`, `passwordSuccessTimerRef`, `identitySuccessTimerRef`) alongside cooldown intervals on unmount and avoid updating unmounted state via `isMountedRef`.
+  - Clean up feedback-dismiss timers (`resendSuccessTimerRef`, `passwordSuccessTimerRef`, `identitySuccessTimerRef`) alongside cooldown intervals on unmount, guard post-await updates inside `useEmailVerificationResend`, password-update/reauth, and unlink-identity handlers via `isMountedRef`, and forward optional `onGlobalSignOutError` cleanly to `useAccountSessionsManager`.
 - **Design Rationale (`@rationale`)**:
   - Centralizing OWASP re-authentication, cooldowns, feedback timers, and identity invariants while isolating session orchestration in `useAccountSessionsManager` keeps security components purely presentational.
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-072](../decisions/adr-066-079.md), [ADR-073](../decisions/adr-066-079.md)
@@ -279,9 +279,9 @@
 - **Design Rationale (`@rationale`)**:
   - Separating session lifecycle orchestration from password, identity, and deletion controls keeps both `useAccountSecurityActions` and `useAccountSessionsManager` focused, readable, and independently testable.
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-072](../decisions/adr-066-079.md), [ADR-073](../decisions/adr-066-079.md)
-- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/hooks/useAccountSecurityActions.ts`](../../src/hooks/useAccountSecurityActions.ts))
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/hooks/useAccountSecurityActions.ts`](../../src/hooks/useAccountSecurityActions.ts), [`src/stores/useAuthStore.ts`](../../src/stores/useAuthStore.ts))
 - **Cross-Boundary Coupling**: Signals: emits `BroadcastChannel:bookarium-sessions-sync`; listens `BroadcastChannel:bookarium-sessions-sync`, `CustomEvent:bookarium:auth-token-refreshed`
-- **Test Contract**: [`src/hooks/useAccountSessionsManager.test.ts`](../../src/hooks/useAccountSessionsManager.test.ts) (3 tests)
+- **Test Contract**: [`src/hooks/useAccountSessionsManager.test.ts`](../../src/hooks/useAccountSessionsManager.test.ts) (4 tests)
 
 #### [`src/hooks/useAmbientDockScrollState.ts`](../../src/hooks/useAmbientDockScrollState.ts)
 

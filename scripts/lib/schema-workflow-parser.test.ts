@@ -190,12 +190,22 @@ RETURNS BOOLEAN LANGUAGE sql AS $$ SELECT true; $$;
     ]);
   });
 
-  it('parses all live non-TRIGGER RPCs in supabase/schema.sql cleanly', () => {
+  it('parses all live non-TRIGGER RPCs and statement-level quota triggers in supabase/schema.sql cleanly', () => {
     const schemaPath = path.resolve(process.cwd(), 'supabase', 'schema.sql');
     const sql = fs.readFileSync(schemaPath, 'utf8');
     const entities = schemaWorkflowParser.extractSqlSchemaEntities(sql);
     const rpcs = entities.functions.filter((fn: { returnType: string }) => fn.returnType !== 'TRIGGER');
-    expect(rpcs).toHaveLength(10);
+    expect(rpcs).toHaveLength(11);
+    expect(rpcs.some((fn: { rawName: string }) => fn.rawName === 'cancel_account_deletion_challenge')).toBe(true);
+    expect(
+      entities.functions.some((fn: { rawName: string }) => fn.rawName === 'enforce_bookshelf_immutability')
+    ).toBe(true);
+    expect(
+      entities.triggers.filter((t: { functionName: string }) => t.functionName === 'enforce_user_row_quota')
+    ).toHaveLength(9);
+    expect(
+      entities.triggers.some((t: { name: string }) => t.name === 'trg_bookshelves_immutability_guard')
+    ).toBe(true);
 
     const facetRpc = rpcs.find((fn: { rawName: string }) => fn.rawName === 'query_books_by_facet');
     expect(facetRpc?.params).toHaveLength(10);
@@ -205,5 +215,38 @@ RETURNS BOOLEAN LANGUAGE sql AS $$ SELECT true; $$;
     const revokeRpc = rpcs.find((fn: { rawName: string }) => fn.rawName === 'revoke_user_session');
     expect(revokeRpc?.params).toEqual([{ name: 'target_session_id', hasDefault: false }]);
     expect(revokeRpc?.returnColumns).toBeNull();
+  });
+
+  it('parses REFERENCING NEW TABLE AS ... FOR EACH STATEMENT triggers alongside FOR EACH ROW triggers', () => {
+    const sampleSql = `
+CREATE TRIGGER trg_items_quota
+  AFTER INSERT ON public.bookshelf_items
+  REFERENCING NEW TABLE AS inserted_rows
+  FOR EACH STATEMENT
+  EXECUTE FUNCTION public.enforce_user_row_quota('2000');
+`;
+    const entities = schemaWorkflowParser.extractSqlSchemaEntities(sampleSql);
+    expect(entities.triggers).toEqual([
+      { name: 'trg_items_quota', table: 'public.bookshelf_items', functionName: 'enforce_user_row_quota' },
+    ]);
+  });
+
+  it('CQ-22: parses zero-indented YAML block lists and strips trailing inline comments', () => {
+    const yaml = [
+      'name: Zero Indent',
+      'on:',
+      '  push:',
+      '    branches:',
+      '    - main # primary branch',
+      '    - "release" # quoted value',
+      'permissions:',
+      '  contents: read',
+      'jobs:',
+      '  test:',
+      '    steps:',
+      '      - run: echo ok',
+    ].join('\n');
+    const parsed = schemaWorkflowParser.parseSingleWorkflowYaml('zero.yml', yaml);
+    expect(parsed.pushBranches).toEqual(['main', 'release']);
   });
 });

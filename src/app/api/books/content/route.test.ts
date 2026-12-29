@@ -490,6 +490,113 @@ describe('GET /api/books/content', () => {
       fetchSpy.mockRestore();
     });
 
+    it('Batch B (SEC-8): isolates coalesced R2 text fetch from leader disconnect and aborts upstream only when all waiters disconnect', async () => {
+      stubR2Credentials();
+      const gzipped = zlib.gzipSync(Buffer.from(sampleBookText, 'utf8'));
+      let releaseFetch!: () => void;
+      const fetchGate = new Promise<void>((resolve) => {
+        releaseFetch = resolve;
+      });
+      let capturedSignal: AbortSignal | undefined;
+      const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (_input, init) => {
+        capturedSignal = init?.signal as AbortSignal | undefined;
+        await fetchGate;
+        if (capturedSignal?.aborted) {
+          throw new Error('Upstream aborted');
+        }
+        return new Response(new Uint8Array(gzipped), {
+          status: 200,
+          headers: { 'Content-Type': 'application/gzip' },
+        });
+      });
+
+      try {
+        // 1. Leader aborts while waiter stays connected -> waiter still receives 200 OK
+        const ac1 = new AbortController();
+        const ac2 = new AbortController();
+        const req1 = new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+          signal: ac1.signal,
+        });
+        const req2 = new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+          signal: ac2.signal,
+        });
+        const p1 = GET(req1);
+        await vi.waitFor(() => expect(capturedSignal).toBeDefined());
+        const p2 = GET(req2);
+        await Promise.resolve();
+        await Promise.resolve();
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        expect(capturedSignal?.aborted).toBe(false);
+        ac1.abort();
+        const res1 = await p1;
+        expect(res1.status).toBe(502);
+        expect(capturedSignal?.aborted).toBe(false);
+
+        releaseFetch();
+        const res2 = await p2;
+        expect(res2.status).toBe(200);
+        expect(await res2.text()).toContain('Pride and Prejudice');
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+        // 2. When the sole/final waiter aborts before upstream settles, internal controller aborts
+        const ac3 = new AbortController();
+        let capturedSignal2: AbortSignal | undefined;
+        fetchSpy.mockImplementationOnce(async (_input, init) => {
+          capturedSignal2 = init?.signal as AbortSignal | undefined;
+          await new Promise<void>(() => {});
+          throw new Error('unreachable');
+        });
+        const req3 = new NextRequest('http://localhost:3000/api/books/content?id=84', {
+          signal: ac3.signal,
+        });
+        const p3 = GET(req3);
+        await vi.waitFor(() => expect(capturedSignal2).toBeDefined());
+        expect(capturedSignal2?.aborted).toBe(false);
+        ac3.abort();
+        const res3 = await p3;
+        expect(res3.status).toBe(502);
+        expect(capturedSignal2?.aborted).toBe(true);
+
+        // 3. When the sole waiter aborts after fetch resolves (during decompression), resolved stream is cancelled cleanly (CQ-9)
+        const ac4 = new AbortController();
+        let cancelCalled = false;
+        const slowStream = new ReadableStream<Uint8Array>({
+          start() {},
+          cancel() {
+            cancelCalled = true;
+          },
+        });
+        const r2ClientMod = await import('@/lib/r2-client');
+        let resolveR2!: (value: {
+          status: 'ok';
+          stream: ReadableStream<Uint8Array>;
+          contentLength: null;
+        }) => void;
+        const r2Spy = vi.spyOn(r2ClientMod, 'fetchR2BookTextStream').mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              resolveR2 = resolve;
+            })
+        );
+        try {
+          const req4 = new NextRequest('http://localhost:3000/api/books/content?id=2701', {
+            signal: ac4.signal,
+          });
+          const p4 = GET(req4);
+          await vi.waitFor(() => expect(r2Spy).toHaveBeenCalledTimes(1));
+          ac4.abort();
+          const res4 = await p4;
+          expect(res4.status).toBe(502);
+          resolveR2({ status: 'ok', stream: slowStream, contentLength: null });
+          await vi.waitFor(() => expect(cancelCalled).toBe(true));
+        } finally {
+          r2Spy.mockRestore();
+        }
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
     it('serves subsequent cross-jurisdiction requests from the server-side in-memory LRU cache and evicts oldest entries past capacity', async () => {
       stubR2Credentials();
       const gzipped = zlib.gzipSync(Buffer.from(sampleBookText, 'utf8'));

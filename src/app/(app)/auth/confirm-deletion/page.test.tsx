@@ -3,6 +3,8 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import ConfirmDeletionPage from './page';
 import { useAuthStore } from '@/stores/useAuthStore';
+import * as supabaseClient from '@/lib/supabase/client';
+import { ROUTES } from '@/config/routes';
 
 const mockPush = vi.fn();
 vi.mock('next/navigation', () => ({
@@ -182,6 +184,99 @@ describe('ConfirmDeletionPage', () => {
     const sendBtn = screen.getByRole('button', { name: /Send Verification Email/i });
     expect(sendBtn).toBeDisabled();
     expect(mockRequestDeletion).not.toHaveBeenCalled();
+  });
+
+  it('Batch C (SEC-12): calls cancel_account_deletion_challenge() on Cancel & Keep Account and still navigates if RPC fails', async () => {
+    const isCfgSpy = vi.spyOn(supabaseClient, 'isSupabaseConfigured').mockReturnValue(true);
+    const rpcMock = vi
+      .fn()
+      .mockResolvedValueOnce({ data: null, error: null })
+      .mockRejectedValueOnce(new Error('Offline'));
+    vi.spyOn(supabaseClient, 'createClient').mockReturnValue({
+      rpc: rpcMock,
+    } as unknown as ReturnType<typeof supabaseClient.createClient>);
+    vi.spyOn(useAuthStore.getState(), 'verifyDeletionSession').mockResolvedValue(true);
+
+    useAuthStore.setState({
+      user: { id: 'u-del-cancel', email: 'cancel@bookarium.test' } as any,
+      isLoading: false,
+    });
+
+    const { unmount } = render(<ConfirmDeletionPage />);
+    const cancelBtn = await screen.findByRole('button', { name: /Cancel & Keep Account/i });
+    fireEvent.click(cancelBtn);
+    await waitFor(() => {
+      expect(rpcMock).toHaveBeenCalledWith('cancel_account_deletion_challenge');
+      expect(mockPush).toHaveBeenCalledWith(ROUTES.ACCOUNT);
+    });
+    unmount();
+
+    mockPush.mockClear();
+    render(<ConfirmDeletionPage />);
+    const cancelBtn2 = await screen.findByRole('button', { name: /Cancel & Keep Account/i });
+    fireEvent.click(cancelBtn2);
+    await waitFor(() => {
+      expect(rpcMock).toHaveBeenCalledTimes(2);
+      expect(mockPush).toHaveBeenCalledWith(ROUTES.ACCOUNT);
+    });
+    isCfgSpy.mockRestore();
+  });
+
+  it('CQ-8: disables Delete while Cancel is in-flight and skips cancel RPC when offline', async () => {
+    const isCfgSpy = vi.spyOn(supabaseClient, 'isSupabaseConfigured').mockReturnValue(true);
+    let resolveRpc!: () => void;
+    const rpcMock = vi.fn(
+      () =>
+        new Promise<{ data: null; error: null }>((resolve) => {
+          resolveRpc = () => resolve({ data: null, error: null });
+        })
+    );
+    vi.spyOn(supabaseClient, 'createClient').mockReturnValue({
+      rpc: rpcMock,
+    } as unknown as ReturnType<typeof supabaseClient.createClient>);
+    vi.spyOn(useAuthStore.getState(), 'verifyDeletionSession').mockResolvedValue(true);
+    const deleteSpy = vi.spyOn(useAuthStore.getState(), 'deleteAccount');
+
+    useAuthStore.setState({
+      user: { id: 'u-del-race', email: 'race@bookarium.test' } as any,
+      isLoading: false,
+    });
+
+    const { unmount } = render(<ConfirmDeletionPage />);
+    const cancelBtn = await screen.findByRole('button', { name: /Cancel & Keep Account/i });
+    const deleteBtn = screen.getByRole('button', { name: /Permanently Delete Account/i });
+    fireEvent.click(cancelBtn);
+    await waitFor(() => {
+      expect(deleteBtn).toBeDisabled();
+    });
+    fireEvent.click(deleteBtn);
+    expect(deleteSpy).not.toHaveBeenCalled();
+    resolveRpc();
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith(ROUTES.ACCOUNT);
+    });
+    unmount();
+
+    // Offline skips RPC completely and navigates back to /account
+    const onLineDescriptor = Object.getOwnPropertyDescriptor(window.navigator, 'onLine');
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+    mockPush.mockClear();
+    rpcMock.mockClear();
+    try {
+      render(<ConfirmDeletionPage />);
+      const offlineCancelBtn = await screen.findByRole('button', { name: /Cancel & Keep Account/i });
+      fireEvent.click(offlineCancelBtn);
+      await waitFor(() => {
+        expect(mockPush).toHaveBeenCalledWith(ROUTES.ACCOUNT);
+      });
+      expect(rpcMock).not.toHaveBeenCalled();
+    } finally {
+      if (onLineDescriptor) {
+        Object.defineProperty(window.navigator, 'onLine', onLineDescriptor);
+      }
+      isCfgSpy.mockRestore();
+      deleteSpy.mockRestore();
+    }
   });
 });
 

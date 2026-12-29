@@ -23,6 +23,7 @@ const {
   parseRdfCatalogSignalsStream,
   parseRdfDownloadCountsStream,
   parseCsvArchiveFile,
+  assertAllowedOfficialPgFeedUrl,
   resolveOfficialPgFeedUrl,
   resolveCatalogFeedSource,
   fetchFeedViaOfficialHttps,
@@ -1650,6 +1651,142 @@ describe('sync-gutenberg-catalog parser', () => {
             fetchFn: vi.fn().mockResolvedValue(makeStreamResponse(new Uint8Array(), 503)),
           })
         ).rejects.toThrow(/HTTP 503/);
+
+        // Batch B (SEC-10): manual redirect validation allows allowlisted HTTPS redirects (<= 3 hops)
+        expect(() =>
+          assertAllowedOfficialPgFeedUrl('https://aleph.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz')
+        ).not.toThrow();
+        expect(() =>
+          assertAllowedOfficialPgFeedUrl('https://evil.example/pg_catalog.csv.gz')
+        ).toThrow(/disallowed official PG feed host/);
+        expect(() =>
+          assertAllowedOfficialPgFeedUrl('http://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz')
+        ).toThrow(/non-HTTPS/);
+        expect(() =>
+          assertAllowedOfficialPgFeedUrl('https://user:pass@www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz')
+        ).toThrow(/credentialed/);
+        expect(() =>
+          assertAllowedOfficialPgFeedUrl('https://www.gutenberg.org:8443/cache/epub/feeds/pg_catalog.csv.gz')
+        ).toThrow(/custom-port/);
+
+        const redirectFetch = vi
+          .fn()
+          .mockResolvedValueOnce({
+            status: 302,
+            headers: new Headers({
+              location: 'https://ftp.ibiblio.org/pub/docs/books/gutenberg/cache/epub/feeds/pg_catalog.csv.gz',
+            }),
+            body: { cancel: vi.fn().mockResolvedValue(undefined) },
+          })
+          .mockResolvedValueOnce(
+            makeStreamResponse(
+              gzPayload,
+              200,
+              {
+                'content-length': String(gzPayload.length),
+              },
+              'https://ftp.ibiblio.org/pub/docs/books/gutenberg/cache/epub/feeds/pg_catalog.csv.gz'
+            )
+          );
+        const redirectMeta = await fetchFeedViaOfficialHttps({
+          fileName: 'pg_catalog.csv.gz',
+          destDir: tmpDir,
+          fetchFn: redirectFetch,
+        });
+        expect(redirectMeta.archiveSha256).toBe(expectedSha);
+        expect(redirectMeta.host).toBe('ftp.ibiblio.org');
+        expect(redirectMeta.url).toBe(
+          'https://ftp.ibiblio.org/pub/docs/books/gutenberg/cache/epub/feeds/pg_catalog.csv.gz'
+        );
+        expect(redirectFetch.mock.calls[0]?.[1]).toMatchObject({ redirect: 'manual' });
+        expect(redirectFetch).toHaveBeenCalledTimes(2);
+
+        // CQ-14: 304 fails closed & cancels body; oversized Content-Length cancels body; malformed Location fails cleanly
+        const bodyCancel304 = vi.fn().mockResolvedValue(undefined);
+        await expect(
+          fetchFeedViaOfficialHttps({
+            fileName: 'pg_catalog.csv.gz',
+            destDir: tmpDir,
+            fetchFn: vi.fn().mockResolvedValueOnce({
+              status: 304,
+              headers: new Headers(),
+              body: { cancel: bodyCancel304 },
+            }),
+          })
+        ).rejects.toThrow(/HTTP 304/);
+        expect(bodyCancel304).toHaveBeenCalledTimes(1);
+
+        const bodyCancelOversized = vi.fn().mockResolvedValue(undefined);
+        await expect(
+          fetchFeedViaOfficialHttps({
+            fileName: 'pg_catalog.csv.gz',
+            destDir: tmpDir,
+            maxBytes: 10,
+            fetchFn: vi.fn().mockResolvedValueOnce({
+              status: 200,
+              headers: new Headers({ 'content-length': '9999' }),
+              body: { cancel: bodyCancelOversized },
+            }),
+          })
+        ).rejects.toThrow(/exceeds max size/);
+        expect(bodyCancelOversized).toHaveBeenCalledTimes(1);
+
+        await expect(
+          fetchFeedViaOfficialHttps({
+            fileName: 'pg_catalog.csv.gz',
+            destDir: tmpDir,
+            fetchFn: vi.fn().mockResolvedValueOnce({
+              status: 302,
+              headers: new Headers({ location: 'http://[::invalid' }),
+              body: { cancel: vi.fn().mockResolvedValue(undefined) },
+            }),
+          })
+        ).rejects.toThrow(/malformed Location header/);
+
+        // Off-allowlist redirect rejected before following
+        const badHostFetch = vi.fn().mockResolvedValueOnce({
+          status: 302,
+          headers: new Headers({ location: 'https://attacker.example/evil.gz' }),
+          body: { cancel: vi.fn().mockResolvedValue(undefined) },
+        });
+        await expect(
+          fetchFeedViaOfficialHttps({
+            fileName: 'pg_catalog.csv.gz',
+            destDir: tmpDir,
+            fetchFn: badHostFetch,
+          })
+        ).rejects.toThrow(/disallowed official PG feed host/);
+        expect(badHostFetch).toHaveBeenCalledTimes(1);
+
+        // Missing Location header rejected
+        await expect(
+          fetchFeedViaOfficialHttps({
+            fileName: 'pg_catalog.csv.gz',
+            destDir: tmpDir,
+            fetchFn: vi.fn().mockResolvedValueOnce({
+              status: 302,
+              headers: new Headers(),
+              body: null,
+            }),
+          })
+        ).rejects.toThrow(/without Location header/);
+
+        // Redirect loop > 3 hops rejected
+        const loopFetch = vi.fn().mockImplementation(async () => ({
+          status: 302,
+          headers: new Headers({
+            location: 'https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz',
+          }),
+          body: { cancel: vi.fn().mockResolvedValue(undefined) },
+        }));
+        await expect(
+          fetchFeedViaOfficialHttps({
+            fileName: 'pg_catalog.csv.gz',
+            destDir: tmpDir,
+            fetchFn: loopFetch,
+          })
+        ).rejects.toThrow(/exceeded maximum redirects/);
+        expect(loopFetch).toHaveBeenCalledTimes(4);
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
       }
