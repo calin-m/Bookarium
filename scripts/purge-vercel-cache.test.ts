@@ -120,19 +120,50 @@ describe('purge-vercel-cache pipeline', () => {
     }
   });
 
-  it('emits a GitHub Actions warning when skipping purge on refs/heads/master without credentials', async () => {
+  it('emits a GitHub Actions warning when skipping purge on refs/heads/master without credentials and isolates ambient process.env', async () => {
     const prevActions = process.env.GITHUB_ACTIONS;
     const prevRef = process.env.GITHUB_REF;
     process.env.GITHUB_ACTIONS = 'true';
     process.env.GITHUB_REF = 'refs/heads/master';
-    const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
     try {
-      const res = await purgeCache.purgeVercelEdgeCache(
+      // Injected empty env isolates tests from ambient master CI variables
+      const isolatedLogger = { log: vi.fn(), error: vi.fn() };
+      const isolatedRes = await purgeCache.purgeVercelEdgeCache(
         { tags: ['catalog'] },
-        { env: {}, logger, stepSummaryPath: '' }
+        { env: {}, logger: isolatedLogger, stepSummaryPath: '' }
       );
-      expect(res.skipped).toBe(true);
-      expect(logger.warn).toHaveBeenCalledWith(
+      expect(isolatedRes.skipped).toBe(true);
+      expect(isolatedLogger.log).not.toHaveBeenCalledWith(
+        expect.stringContaining('::warning::Skipping Vercel Edge cache purge on master')
+      );
+
+      // Explicit master CI env calls logger.warn when provided
+      const warnLogger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const warnRes = await purgeCache.purgeVercelEdgeCache(
+        { tags: ['catalog'] },
+        {
+          env: { GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/master' },
+          logger: warnLogger,
+          stepSummaryPath: '',
+        }
+      );
+      expect(warnRes.skipped).toBe(true);
+      expect(warnLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('::warning::Skipping Vercel Edge cache purge on master')
+      );
+
+      // Explicit master CI env falls back gracefully to logger.log if logger.warn is absent
+      const fallbackLogger = { log: vi.fn(), error: vi.fn() };
+      const fallbackRes = await purgeCache.purgeVercelEdgeCache(
+        { tags: ['catalog'] },
+        {
+          env: { GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/master' },
+          logger: fallbackLogger,
+          stepSummaryPath: '',
+        }
+      );
+      expect(fallbackRes.skipped).toBe(true);
+      expect(fallbackLogger.log).toHaveBeenCalledWith(
         expect.stringContaining('::warning::Skipping Vercel Edge cache purge on master')
       );
     } finally {

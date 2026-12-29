@@ -178,6 +178,8 @@ async function purgeVercelEdgeCache(customOptions = {}, deps = {}) {
     VERCEL_API_TOKEN: process.env.VERCEL_API_TOKEN,
     VERCEL_PROJECT_ID: process.env.VERCEL_PROJECT_ID,
     VERCEL_TEAM_ID: process.env.VERCEL_TEAM_ID,
+    GITHUB_ACTIONS: process.env.GITHUB_ACTIONS,
+    GITHUB_REF: process.env.GITHUB_REF,
   };
 
   const token = typeof env.VERCEL_API_TOKEN === 'string' ? env.VERCEL_API_TOKEN.trim() : '';
@@ -197,10 +199,12 @@ async function purgeVercelEdgeCache(customOptions = {}, deps = {}) {
     const details =
       'VERCEL_API_TOKEN or VERCEL_PROJECT_ID not configured — skipped cleanly.';
     if (
-      process.env.GITHUB_ACTIONS === 'true' &&
-      process.env.GITHUB_REF === 'refs/heads/master'
+      env.GITHUB_ACTIONS === 'true' &&
+      env.GITHUB_REF === 'refs/heads/master'
     ) {
-      logger.warn(
+      const warnFn =
+        typeof logger.warn === 'function' ? logger.warn.bind(logger) : logger.log.bind(logger);
+      warnFn(
         '::warning::Skipping Vercel Edge cache purge on master because VERCEL_API_TOKEN or VERCEL_PROJECT_ID is unset.'
       );
     }

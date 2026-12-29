@@ -1,6 +1,6 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Tue, 29 Dec 2026 19:14:09 GMT  
+**Last Generated**: Tue, 29 Dec 2026 19:49:23 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 465 passed  
 **Total Verified Tests**: 3955 passed  
@@ -28,9 +28,9 @@
 ## 📊 Code Coverage Metrics
 
 - **Lines**: **96.61%** (27898/28874) — *Target: $\ge$ 95%*
-- **Statements**: **95.31%** (29807/31272) — *Target: $\ge$ 95%*
+- **Statements**: **95.31%** (29806/31272) — *Target: $\ge$ 95%*
 - **Functions**: **95.08%** (5592/5881) — *Target: $\ge$ 92%*
-- **Branches**: **87.79%** (27810/31676) — *Target: $\ge$ 85%*
+- **Branches**: **87.79%** (27809/31676) — *Target: $\ge$ 85%*
 
 ---
 
@@ -6160,7 +6160,7 @@
 - ✔ `parses --tags, --target, --dry-run, and --max-retries flags with deduplication and validation`
 - ✔ `constructs canonical invalidate-by-tags (default) and dangerously-delete-by-tags (--hard-delete) URLs with optional teamId and rejects empty projectId`
 - ✔ `skips cleanly and writes step summary when Vercel credentials are unconfigured or --dry-run is active`
-- ✔ `emits a GitHub Actions warning when skipping purge on refs/heads/master without credentials`
+- ✔ `emits a GitHub Actions warning when skipping purge on refs/heads/master without credentials and isolates ambient process.env`
 - ✔ `sends authenticated POST requests to invalidate-by-tags by default (and batches > 16 tags) and retries transient 429/5xx errors`
 - ✔ `fails fast on non-retryable 401/403/404 responses, validates empty tags, and logs step summary failures safely`
 - ✔ `chunks requests at MAX_TAGS_PER_PURGE_REQUEST (16) and supports --hard-delete endpoint`
