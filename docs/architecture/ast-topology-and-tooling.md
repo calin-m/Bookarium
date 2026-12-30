@@ -1,7 +1,7 @@
 # Testing Pipeline, Repository Topology, AST Call Graph & Node Tooling — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-29`  
+> **Last Synchronized**: `2026-12-30`  
 > **Topology Health**: `415` Modules Analyzed • `2084` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
@@ -787,7 +787,7 @@ Bookarium executes on **Node.js `>=24.0.0`** with **npm `>=10.0.0`** (Node 24 LT
 | **`tailwindcss`** | `^4.3.5` | Development & AST Tooling | Utility-first CSS framework v4 with Oxide compiler engine. |
 | **`typescript`** | `^5.9.3` | Development & AST Tooling | Static type system verifying strict compile-time safety (zero any). |
 | **`vitest`** | `^5.1.2` | Development & AST Tooling | Fast Vite-native test runner executing all 465 unit and integration suites. |
-| **`minimatch@^11.0.0`** | `^11.0.10` | Supply-Chain Security Override | Supply-chain override upgrading transitive minimatch 11.x in eslint and @typescript-eslint/typescript-estree to ^11.0.10 to remediate GHSA-cf2h-pxjq-68xw (Dependabot #10). |
+| **`minimatch@^11.0.0`** | `^11.0.25` | Supply-Chain Security Override | Supply-chain override upgrading transitive minimatch 11.x in eslint and @typescript-eslint/typescript-estree to ^11.0.25 to remediate GHSA-cf2h-pxjq-68xw & GHSA-p9q2-3w37-w9wr (Dependabot #10). |
 | **`semver@^6.0.0`** | `^6.3.2` | Supply-Chain Security Override | Supply-chain override upgrading transitive semver 6.x in eslint-config-next dev dependencies (eslint-plugin-import, eslint-plugin-react, @babel/core, node-exports-info) to ^6.3.2 to remediate GHSA-rfgr-cjwv-66j6. |
 | **`semver@^7.0.0`** | `^7.8.6` | Supply-Chain Security Override | Supply-chain override upgrading transitive semver 7.x in is-bun-module (eslint-config-next dev tree) to ^7.8.6 to remediate GHSA-rfgr-cjwv-66j6. |
 

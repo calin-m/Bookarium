@@ -421,7 +421,7 @@ function extractNodeEcosystemCatalog(rootDirPath, totalSuites = 456) {
 
   const overridePurposeMap = {
     'minimatch@^11.0.0':
-      'Supply-chain override upgrading transitive minimatch 11.x in eslint and @typescript-eslint/typescript-estree to ^11.0.10 to remediate GHSA-cf2h-pxjq-68xw (Dependabot #10).',
+      'Supply-chain override upgrading transitive minimatch 11.x in eslint and @typescript-eslint/typescript-estree to ^11.0.25 to remediate GHSA-cf2h-pxjq-68xw & GHSA-p9q2-3w37-w9wr (Dependabot #10).',
     'semver@^6.0.0':
       'Supply-chain override upgrading transitive semver 6.x in eslint-config-next dev dependencies (eslint-plugin-import, eslint-plugin-react, @babel/core, node-exports-info) to ^6.3.2 to remediate GHSA-rfgr-cjwv-66j6.',
     'semver@^7.0.0':
@@ -1192,7 +1192,7 @@ function generateMarkdown() {
     'dependency-review.yml':
       'Pull Request supply-chain gate (`run-name: Dependency & License Review (PR #<n>)`, `pull_request` on `main`/`master`/`dev`, SHA-pinned actions, `permissions: contents: read`) running `actions/dependency-review-action` with `fail-on-severity: high` and `GPL`/`AGPL` license exclusions.',
     'release.yml':
-      'Least-privilege three-job GitHub Release publisher (triggered via `workflow_run` after `CI Pipeline` passes on `master` with `skip_verify=true`, plus `v*` tags and idempotent `workflow_dispatch`): read-only `check-release` (`5m`, job-level `head_repository.full_name == github.repository` guard, shallow checkout skipping already-tagged WIP pushes and duplicate dispatches in ~5s), read-only `verify` (`25m`, `fetch-depth: 0`, running `npm ci --ignore-scripts`, `npm run verify`, and `git diff --exit-code` on manual/tag runs, then generating the `SHA256` changelog artifact and `notes_sha256` output), and zero-checkout `publish` (`5m`, `contents: write`, `always() && !cancelled() && needs.verify.result == \'success\'`, verifying both `RELEASE_NOTES.md.sha256` and independent `needs.verify.outputs.notes_sha256`, and `softprops/action-gh-release` with explicit `make_latest: true`).',
+      'Least-privilege three-job GitHub Release publisher (triggered via `workflow_run` after `CI Pipeline` passes on `master` with `skip_verify=true`, plus `v*` tags and idempotent `workflow_dispatch`): read-only `check-release` (`5m`, job-level `head_repository.full_name == github.repository` guard, shallow checkout skipping already-tagged WIP pushes and duplicate dispatches in ~5s, pure POSIX `awk` `RELEASE_NOTES.md` extraction + `notes_sha256` artifact upload with zero repo code execution), read-only `verify` (`25m`, manual/tag runs only against immutable triggering `github.sha` with no dynamic `ref:` and no npm cache, `fetch-depth: 0`, running `npm ci --ignore-scripts`, `npm run verify`, and `git diff --exit-code`), and zero-checkout `publish` (`5m`, `contents: write`, `needs: [check-release, verify]`, `always() && !cancelled()`, verifying both `RELEASE_NOTES.md.sha256` and independent `needs.check-release.outputs.notes_sha256`, and `softprops/action-gh-release` with explicit `make_latest: true`).',
   };
 
   return buildArchitectureSlices({
