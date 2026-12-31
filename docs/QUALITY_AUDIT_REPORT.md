@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Thu, 31 Dec 2026 20:45:33 GMT  
+**Last Generated**: Thu, 31 Dec 2026 21:37:22 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 471 passed  
-**Total Verified Tests**: 4003 passed  
+**Total Verified Tests**: 4004 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Single-Pass Full-Tree `npm audit --json` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` (plus optional `.husky/pre-push`) Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`next typegen && tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Zero-spawn verification from Pass 3 `coverage/test-results.json` across `src/hooks/queries`, `src/app/api`, `src/app/auth/callback`, `src/app/covers`, & `src/app/og` (with on-disk suite-count parity) |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **471/471 test suites passed** (4003 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **471/471 test suites passed** (4004 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `docs/CODEBASE_MAP.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `docs/contracts/*.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 93 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 272 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (14 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -30,11 +30,11 @@
 - **Lines**: **96.58%** (28596/29606) — *Target: $\ge$ 95%*
 - **Statements**: **95.27%** (30539/32055) — *Target: $\ge$ 95%*
 - **Functions**: **95.03%** (5748/6048) — *Target: $\ge$ 92%*
-- **Branches**: **87.7%** (28672/32692) — *Target: $\ge$ 85%*
+- **Branches**: **87.7%** (28673/32692) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (471 Suites / 4003 Tests)
+## 🧪 Comprehensive Test Suite Catalog (471 Suites / 4004 Tests)
 
 ### 🚀 App Routes & Pages (62 Suites · 367 Tests)
 
@@ -5849,7 +5849,7 @@
 
 </details>
 
-### 🤖 CLI Ingestion, AST & Docs Pipelines (40 Suites · 275 Tests)
+### 🤖 CLI Ingestion, AST & Docs Pipelines (40 Suites · 276 Tests)
 
 <details>
 <summary><b><code>scripts/approval-gate.test.ts</code></b> (5 tests)</summary>
@@ -5940,11 +5940,12 @@
 </details>
 
 <details>
-<summary><b><code>scripts/lib/ast/architecture-catalogs.test.ts</code></b> (3 tests)</summary>
+<summary><b><code>scripts/lib/ast/architecture-catalogs.test.ts</code></b> (4 tests)</summary>
 
 - ✔ `extracts service worker metadata, worker roles, public assets, and env consumers`
 - ✔ `extracts test titles from source AST accurately`
 - ✔ `computes live nodeSuites and jsdomSuites dynamically from vitest.config.mts`
+- ✔ `computes layerBreakdown test counts from source AST on default includeLayerBreakdown`
 
 </details>
 

@@ -64,7 +64,10 @@ describe('scripts/lib/ast/architecture-catalogs', () => {
 
   it('computes live nodeSuites and jsdomSuites dynamically from vitest.config.mts', () => {
     const repoRoot = path.resolve(__dirname, '..', '..', '..');
-    const harness = catalogs.extractTestHarnessCatalog(path.join(repoRoot, 'src'), repoRoot);
+    const harness = catalogs.extractTestHarnessCatalog(path.join(repoRoot, 'src'), repoRoot, {
+      includeLayerBreakdown: false,
+    });
+    expect(harness.layerBreakdown).toEqual([]);
     expect(harness.nodeSuites).toBeGreaterThan(100);
     expect(harness.jsdomSuites).toBeGreaterThan(250);
     expect(harness.nodeSuites + harness.jsdomSuites).toBe(harness.totalSuites);
@@ -73,5 +76,22 @@ describe('scripts/lib/ast/architecture-catalogs', () => {
     expect(vitestEntry?.role).toContain(`\`jsdom\` 31 \`${harness.jsdomSuites}\` suites`);
     expect(vitestEntry?.role).not.toContain('`99`');
     expect(vitestEntry?.role).not.toContain('`255`');
+  });
+
+  it('computes layerBreakdown test counts from source AST on default includeLayerBreakdown', () => {
+    const dir = makeTmpDir();
+    const srcDir = path.join(dir, 'src');
+    fs.mkdirSync(path.join(srcDir, 'lib'), { recursive: true });
+    fs.writeFileSync(
+      path.join(srcDir, 'lib', 'sample.test.ts'),
+      `import { describe, it } from 'vitest';\ndescribe('s', () => { it('a', () => {}); it('b', () => {}); });\n`
+    );
+
+    const harness = catalogs.extractTestHarnessCatalog(srcDir, dir);
+    expect(harness.totalSuites).toBe(1);
+    const libLayer = harness.layerBreakdown.find(
+      (entry: { scope: string }) => entry.scope === '`src/lib/**/*.test.ts`'
+    );
+    expect(libLayer).toMatchObject({ suites: 1, tests: 2 });
   });
 });

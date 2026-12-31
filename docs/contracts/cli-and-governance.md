@@ -176,7 +176,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-081](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 2 runtime, 0 type-only ([`scripts/lib/ast-parser.js`](../../scripts/lib/ast-parser.js), [`scripts/lib/ast/cross-boundary-coupling.js`](../../scripts/lib/ast/cross-boundary-coupling.js))
 - **Cross-Boundary Coupling**: Helpers: `scripts/lib/ast/dependency-graph.js`, `scripts/lib/cli-common.js`
-- **Test Contract**: [`scripts/lib/ast/architecture-catalogs.test.ts`](../../scripts/lib/ast/architecture-catalogs.test.ts) (3 tests)
+- **Test Contract**: [`scripts/lib/ast/architecture-catalogs.test.ts`](../../scripts/lib/ast/architecture-catalogs.test.ts) (4 tests)
 
 #### [`scripts/lib/ast/contracts-catalog.js`](../../scripts/lib/ast/contracts-catalog.js) *(Tier-4 Protected)*
 

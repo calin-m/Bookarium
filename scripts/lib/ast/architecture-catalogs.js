@@ -695,7 +695,8 @@ function extractTestsFromSourceAst(content) {
   }
 }
 
-function extractTestHarnessCatalog(srcDir, rootDir) {
+function extractTestHarnessCatalog(srcDir, rootDir, options = {}) {
+  const { includeLayerBreakdown = true } = options;
   const harnessModules = [];
 
   const testSuites = [];
@@ -874,48 +875,51 @@ function extractTestHarnessCatalog(srcDir, rootDir) {
     },
   ];
 
-  let resultsMtimeMs = 0;
-  const liveSuiteCounts = new Map();
-  const testResultsPath = path.join(rootDir, 'coverage', 'test-results.json');
-  if (fs.existsSync(testResultsPath)) {
-    try {
-      resultsMtimeMs = fs.statSync(testResultsPath).mtimeMs;
-      const parsedResults = JSON.parse(fs.readFileSync(testResultsPath, 'utf-8'));
-      for (const tr of parsedResults?.testResults || []) {
-        if (!tr?.name || !Array.isArray(tr.assertionResults)) continue;
-        const relName = path.relative(rootDir, tr.name).replace(/\\/g, '/');
-        liveSuiteCounts.set(relName, tr.assertionResults.length);
+  let layerBreakdown = [];
+  if (includeLayerBreakdown) {
+    let resultsMtimeMs = 0;
+    const liveSuiteCounts = new Map();
+    const testResultsPath = path.join(rootDir, 'coverage', 'test-results.json');
+    if (fs.existsSync(testResultsPath)) {
+      try {
+        resultsMtimeMs = fs.statSync(testResultsPath).mtimeMs;
+        const parsedResults = JSON.parse(fs.readFileSync(testResultsPath, 'utf-8'));
+        for (const tr of parsedResults?.testResults || []) {
+          if (!tr?.name || !Array.isArray(tr.assertionResults)) continue;
+          const relName = path.relative(rootDir, tr.name).replace(/\\/g, '/');
+          liveSuiteCounts.set(relName, tr.assertionResults.length);
+        }
+      } catch {
+        liveSuiteCounts.clear();
       }
-    } catch {
-      liveSuiteCounts.clear();
     }
-  }
 
-  const layerBreakdown = layerDefs.map((def) => {
-    const matchedFiles = testSuites.filter(def.match);
-    let testCount = 0;
-    for (const rel of matchedFiles) {
-      const fullPath = path.join(rootDir, rel);
-      const liveCount = liveSuiteCounts.get(rel);
-      if (
-        typeof liveCount === 'number' &&
-        liveCount > 0 &&
-        resultsMtimeMs >= fs.statSync(fullPath).mtimeMs
-      ) {
-        testCount += liveCount;
-        continue;
+    layerBreakdown = layerDefs.map((def) => {
+      const matchedFiles = testSuites.filter(def.match);
+      let testCount = 0;
+      for (const rel of matchedFiles) {
+        const fullPath = path.join(rootDir, rel);
+        const liveCount = liveSuiteCounts.get(rel);
+        if (
+          typeof liveCount === 'number' &&
+          liveCount > 0 &&
+          resultsMtimeMs >= fs.statSync(fullPath).mtimeMs
+        ) {
+          testCount += liveCount;
+          continue;
+        }
+        const content = fs.readFileSync(fullPath, 'utf-8');
+        testCount += extractTestsFromSourceAst(content).length;
       }
-      const content = fs.readFileSync(fullPath, 'utf-8');
-      testCount += extractTestsFromSourceAst(content).length;
-    }
-    return {
-      layer: def.layer,
-      scope: def.scope,
-      suites: matchedFiles.length,
-      tests: testCount,
-      strategy: def.strategy,
-    };
-  });
+      return {
+        layer: def.layer,
+        scope: def.scope,
+        suites: matchedFiles.length,
+        tests: testCount,
+        strategy: def.strategy,
+      };
+    });
+  }
 
   return {
     harnessModules,
