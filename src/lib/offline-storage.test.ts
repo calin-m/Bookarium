@@ -44,13 +44,23 @@ describe('offline-storage (IndexedDB engine)', () => {
   const store = new Map<number, OfflineBookRecord>();
   const coverCacheStore = new Map<number, MockCoverCacheRecord>();
 
-  function createMockObjectStore<T extends { bookId: number }>(map: Map<number, T>) {
+  function createMockObjectStore<T extends { bookId: number }>(
+    map: Map<number, T>,
+    getActiveTxn?: () => {
+      oncomplete: (() => void) | null;
+      _trackStart: () => void;
+      _trackDone: () => void;
+    } | null
+  ) {
     return {
       put: vi.fn((record: T) => {
         const req: any = { onsuccess: null, onerror: null };
+        const txn = getActiveTxn?.() ?? null;
+        txn?._trackStart();
         setTimeout(() => {
           map.set(record.bookId, record);
           req.onsuccess?.();
+          txn?._trackDone();
         }, 0);
         return req;
       }),
@@ -62,20 +72,23 @@ describe('offline-storage (IndexedDB engine)', () => {
         }, 0);
         return req;
       }),
-      count: vi.fn((range: any) => {
+      count: vi.fn((range?: any) => {
         const req: any = { result: 0, onsuccess: null, onerror: null };
         setTimeout(() => {
-          const hasKey = map.has(range?._key ?? range);
-          req.result = hasKey ? 1 : 0;
+          req.result =
+            range === undefined ? map.size : map.has(range?._key ?? range) ? 1 : 0;
           req.onsuccess?.();
         }, 0);
         return req;
       }),
       delete: vi.fn((key: number) => {
         const req: any = { onsuccess: null, onerror: null };
+        const txn = getActiveTxn?.() ?? null;
+        txn?._trackStart();
         setTimeout(() => {
           map.delete(key);
           req.onsuccess?.();
+          txn?._trackDone();
         }, 0);
         return req;
       }),
@@ -118,9 +131,12 @@ describe('offline-storage (IndexedDB engine)', () => {
       }),
       clear: vi.fn(() => {
         const req: any = { onsuccess: null, onerror: null };
+        const txn = getActiveTxn?.() ?? null;
+        txn?._trackStart();
         setTimeout(() => {
           map.clear();
           req.onsuccess?.();
+          txn?._trackDone();
         }, 0);
         return req;
       }),
@@ -132,17 +148,37 @@ describe('offline-storage (IndexedDB engine)', () => {
     coverCacheStore.clear();
     resetCoverWarmState();
 
-    const bookObjectStore = createMockObjectStore(store);
-    const coverCacheObjectStore = createMockObjectStore(coverCacheStore);
+    let activeTxn: {
+      oncomplete: (() => void) | null;
+      onerror: (() => void) | null;
+      _trackStart: () => void;
+      _trackDone: () => void;
+    } | null = null;
+    const bookObjectStore = createMockObjectStore(store, () => activeTxn);
+    const coverCacheObjectStore = createMockObjectStore(coverCacheStore, () => activeTxn);
 
     const mockDB = {
-      transaction: vi.fn(() => ({
-        objectStore: vi.fn((name: string) =>
-          name === 'cover_cache' ? coverCacheObjectStore : bookObjectStore
-        ),
-        oncomplete: null as (() => void) | null,
-        onerror: null as (() => void) | null,
-      })),
+      transaction: vi.fn(() => {
+        let pending = 0;
+        const txn = {
+          objectStore: vi.fn((name: string) =>
+            name === 'cover_cache' ? coverCacheObjectStore : bookObjectStore
+          ),
+          oncomplete: null as (() => void) | null,
+          onerror: null as (() => void) | null,
+          _trackStart: () => {
+            pending += 1;
+          },
+          _trackDone: () => {
+            pending -= 1;
+            if (pending <= 0) {
+              txn.oncomplete?.();
+            }
+          },
+        };
+        activeTxn = txn;
+        return txn;
+      }),
       objectStoreNames: { contains: vi.fn(() => true) },
       createObjectStore: vi.fn(),
       close: vi.fn(),
@@ -386,6 +422,86 @@ describe('offline-storage (IndexedDB engine)', () => {
       expect(freed).toBeGreaterThanOrEqual(4000);
       expect(store.has(1)).toBe(false); // Old Book was evicted
       expect(store.has(2)).toBe(true);  // New Book remains
+    });
+
+    it('clears transient cover_cache before evicting user-downloaded offline_books and reuses singleton openDB()', async () => {
+      const { evictOldestBooksToFreeSpace, resetOfflineDbConnectionForTests, getOfflineBookIds } =
+        await import('./offline-storage');
+      const localBooks = new Map<number, { bookId: number; downloadedAt: string; byteSize: number }>([
+        [1, { bookId: 1, downloadedAt: '2025-01-01T00:00:00.000Z', byteSize: 5000 }],
+      ]);
+      const localCovers = new Map<number, { bookId: number; cachedAt: number; byteSize: number; blob: Blob }>([
+        [10, { bookId: 10, cachedAt: Date.now(), byteSize: 6000, blob: new Blob(['a'.repeat(6000)]) }],
+      ]);
+      const openSpy = vi.fn(() => {
+        const req = {
+          result: {
+            objectStoreNames: { contains: (n: string) => n === 'offline_books' || n === 'cover_cache' },
+            close: vi.fn(),
+            onversionchange: null as (() => void) | null,
+            onclose: null as (() => void) | null,
+            transaction: (names: string | string[]) => {
+              const allowed = Array.isArray(names) ? names : [names];
+              const txn = {
+                oncomplete: null as (() => void) | null,
+                onerror: null as (() => void) | null,
+                onabort: null as (() => void) | null,
+                objectStore: (name: string) => {
+                  const target: Map<number, unknown> =
+                    name === 'cover_cache' ? localCovers : localBooks;
+                  if (!allowed.includes(name)) throw new Error(`Missing ${name}`);
+                  return {
+                    getAllKeys: () => {
+                      const r = { result: Array.from(target.keys()), onsuccess: null as (() => void) | null, onerror: null };
+                      queueMicrotask(() => r.onsuccess?.());
+                      return r;
+                    },
+                    getAll: () => {
+                      const r = { result: Array.from(target.values()), onsuccess: null as (() => void) | null, onerror: null };
+                      queueMicrotask(() => r.onsuccess?.());
+                      return r;
+                    },
+                    clear: () => {
+                      target.clear();
+                      const r = { onsuccess: null as (() => void) | null, onerror: null };
+                      queueMicrotask(() => {
+                        r.onsuccess?.();
+                        txn.oncomplete?.();
+                      });
+                      return r;
+                    },
+                  };
+                },
+              };
+              return txn;
+            },
+          },
+          onsuccess: null as (() => void) | null,
+          onerror: null,
+          onupgradeneeded: null,
+          onblocked: null,
+        };
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      });
+      const prevIdb = window.indexedDB;
+      Object.defineProperty(window, 'indexedDB', {
+        configurable: true,
+        value: { open: openSpy },
+      });
+      resetOfflineDbConnectionForTests();
+
+      try {
+        expect(await getOfflineBookIds()).toEqual([1]);
+        const freed = await evictOldestBooksToFreeSpace(4000);
+        expect(freed).toBe(6000);
+        expect(localCovers.size).toBe(0);
+        expect(localBooks.has(1)).toBe(true); // User download preserved!
+        expect(openSpy).toHaveBeenCalledTimes(1); // Singleton connection reused
+      } finally {
+        resetOfflineDbConnectionForTests();
+        Object.defineProperty(window, 'indexedDB', { configurable: true, value: prevIdb });
+      }
     });
 
     it('returns null from getStorageQuota when storage API is unavailable or throws', async () => {

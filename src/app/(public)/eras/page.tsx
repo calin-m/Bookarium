@@ -15,6 +15,7 @@ import {
   ERA_HUBS,
   buildDiscoveryHubStructuredData,
   buildDiscoveryPageMetadata,
+  formatEraYearRange,
 } from '@/lib/seo-hubs';
 import { DiscoveryDirectoryShell } from '@/components/presentation/DiscoveryDirectoryShell';
 
@@ -71,7 +72,7 @@ export default function ErasDirectoryPage() {
                   className="p-5 rounded-xl border border-border bg-card hover:border-primary/60 transition-colors space-y-2 group"
                 >
                   <span className="text-[11px] font-mono uppercase tracking-wider text-primary block">
-                    {era.startYear}–{era.endYear}
+                    {formatEraYearRange(era.startYear, era.endYear)}
                   </span>
                   <span className="font-serif font-bold text-lg block group-hover:text-primary transition-colors">
                     {era.label}

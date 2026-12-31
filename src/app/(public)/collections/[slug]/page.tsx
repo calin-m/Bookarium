@@ -1,8 +1,8 @@
 /**
  * @module src/app/(public)/collections/[slug]/page
- * @scope 24h ISR indexable Server Component hub (`/collections/[slug]`) rendering popularity-ranked canonical `'US'` public-domain volumes for verified PG Reading Lists & Main Categories alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
- * @invariant Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` strictly against `resolveCollectionTaxonomyBySlug` (`notFound()` ahead of book queries), query `fetchCollectionHubBooks(item.raw_value, 'US', 1)` under 24h `unstable_cache`, guard page-1 `hasNextPage` against `MAX_HUB_PAGE`, and link `/collections/[slug]/page/2` when additional titles exist.
- * @rationale Serving canonical US public-domain lists under 24h Edge-cached ISR captures long-tail list-intent queries with zero per-hit Fluid CPU while `/read/[id]` and `/api/books/content` remain strict per-country `HTTP 451` gates.
+ * @scope 7d ISR indexable Server Component hub (`/collections/[slug]`) rendering popularity-ranked canonical `'US'` public-domain volumes for verified PG Reading Lists & Main Categories alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
+ * @invariant Export `revalidate = 604800`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` strictly against `resolveCollectionTaxonomyBySlug` (`notFound()` ahead of book queries), query `fetchCollectionHubBooks(item.raw_value, 'US', 1)` under 24h `unstable_cache`, guard page-1 `hasNextPage` against `MAX_HUB_PAGE`, and link `/collections/[slug]/page/2` when additional titles exist.
+ * @rationale Serving canonical US public-domain lists under 7d Edge-cached ISR captures long-tail list-intent queries with zero per-hit Fluid CPU while `/read/[id]` and `/api/books/content` remain strict per-country `HTTP 451` gates.
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-090, ADR-091, ADR-092
  */
 
@@ -16,6 +16,7 @@ import {
   buildDiscoveryHubStructuredData,
   buildDiscoveryPageMetadata,
   pickVerifiedAuthorsForBooks,
+  selectHubSiblingEntries,
 } from '@/lib/seo-hubs';
 import {
   SSR_HUB_BOOK_LIMIT,
@@ -26,7 +27,7 @@ import {
 import { DiscoveryHubView } from '@/components/presentation/DiscoveryHubView';
 
 export const dynamic = 'force-static';
-export const revalidate = 86400;
+export const revalidate = 604800;
 
 interface CollectionHubPageProps {
   params: Promise<{ slug: string }>;
@@ -86,7 +87,7 @@ export default async function CollectionHubPage({ params }: CollectionHubPagePro
     })),
   });
 
-  const siblingLinks = siblingTaxonomies.slice(0, 12).map((entry) => ({
+  const siblingLinks = selectHubSiblingEntries(siblingTaxonomies, taxonomy.slug, 12).map((entry) => ({
     href: ROUTES.COLLECTION(entry.slug),
     label: entry.label,
     isCurrent: entry.slug === taxonomy.slug,

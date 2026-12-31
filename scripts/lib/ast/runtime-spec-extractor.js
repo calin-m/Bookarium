@@ -663,7 +663,7 @@ function extractRuntimeSpecConstants(rootDirPath) {
   );
   const metadataCacheDecl = collectDeclaredAstValues(
     path.join(rootDirPath, 'src', 'app', 'api', 'books', 'content', 'metadata-cache.ts'),
-    ['CACHE_TTL_MS', 'MAX_CACHED_BOOKS', 'MAX_CACHEABLE_BOOK_CHARS']
+    ['CACHE_TTL_MS']
   );
   const boundedLruDecl = collectDeclaredAstValues(
     path.join(rootDirPath, 'src', 'lib', 'bounded-lru.ts'),
@@ -934,11 +934,10 @@ function extractRuntimeSpecConstants(rootDirPath) {
       maxBackfillIterations: supabaseProviderDecl.scalars.get('MAX_BACKFILL_ITERATIONS') ?? 5,
     },
     caches: {
-      metadataCacheTtlMs: metadataCacheDecl.scalars.get('CACHE_TTL_MS') ?? 86400000,
+      metadataCacheTtlMs: metadataCacheDecl.scalars.get('CACHE_TTL_MS') ?? 300000,
+      metadataCacheTtlMin: Math.round((metadataCacheDecl.scalars.get('CACHE_TTL_MS') ?? 300000) / 60000),
       maxMetadataCacheEntries:
         boundedLruDecl.scalars.get('MAX_SHARED_BOOK_METADATA_ENTRIES') ?? 1000,
-      maxCachedBooks: metadataCacheDecl.scalars.get('MAX_CACHED_BOOKS') ?? 20,
-      maxCacheableBookChars: metadataCacheDecl.scalars.get('MAX_CACHEABLE_BOOK_CHARS') ?? 1800000,
       maxCachedCovers: offlineStorageDecl.scalars.get('MAX_CACHED_COVERS') ?? 300,
       coverCacheTtlDays: Math.round((offlineStorageDecl.scalars.get('COVER_CACHE_TTL_MS') ?? 2592000000) / 86400000),
       offlineDbName: offlineStorageDecl.scalars.get('DB_NAME') ?? 'BookariumOfflineDB',
@@ -946,7 +945,8 @@ function extractRuntimeSpecConstants(rootDirPath) {
       maxPaginationCacheEntries: paginationDecl.scalars.get('MAX_PAGINATION_CACHE_ENTRIES') ?? 500,
       maxServerMetadataEntries: readerLayoutDecl.scalars.get('MAX_SERVER_METADATA_CACHE_ENTRIES') ?? 500,
       maxProfileCacheEntries: profileLayoutDecl.scalars.get('MAX_PROFILE_CACHE_ENTRIES') ?? 500,
-      profileCacheTtlMin: Math.round((profileLayoutDecl.scalars.get('PROFILE_CACHE_TTL_MS') ?? 300000) / 60000),
+      profileCacheTtlSec: Math.round((profileLayoutDecl.scalars.get('PROFILE_CACHE_TTL_MS') ?? 15000) / 1000),
+      profileCacheTtlMin: Math.round((profileLayoutDecl.scalars.get('PROFILE_CACHE_TTL_MS') ?? 15000) / 60000),
       maxExtractedPassages: passageShuffleDecl.scalars.get('MAX_EXTRACTED_PASSAGES_ENTRIES') ?? 100,
       extractedPassagesTtlDays: Math.round((passageShuffleDecl.scalars.get('EXTRACTED_PASSAGES_TTL_MS') ?? 2592000000) / 86400000),
       bookContentCacheTtlMin: Math.round((useBookContentDecl.scalars.get('BOOK_CONTENT_CACHE_TTL_MS') ?? 3600000) / 60000),

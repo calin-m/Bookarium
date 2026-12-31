@@ -3,7 +3,7 @@
  * @scope TanStack React Query hooks and fetchers for `/api/books` catalog search (`useBooks`),
  *        featured passage hydration (`useFeaturedQuotes`), popularity-ranked quote pools (`useQuoteEnrichedBooks`), and quote-pool cache teardown (`clearCachedQuotePool`).
  * @invariant Force `copyright=false` on every outbound `/api/books` request, canonicalize `useBooks` / `usePrefetchNextPage` query keys via `canonicalizeUseBooksParams` (sorting `ids`, dropping default `page: 1` and redundant `copyright: false`), forward TanStack Query `AbortSignal`s alongside a `15s` request controller on `fetchBooks` and `QUOTE_FETCH_TIMEOUT_MS` (`12s`) controllers on quote-pool / featured-quote fetches, never auto-retry `HTTP 504` / abort timeouts or `400`/`429` rejections, and re-filter returned books through `isBookPublicDomainInJurisdiction` unless `includeRestrictedMetadata` is requested.
- * @invariant Guard `useQuoteEnrichedBooks` with `bookarium-quote-enriched-books-v1` `localStorage` caching and `QUOTE_POOL_SETTLE_TIMEOUT_MS` (`1500ms`, skipped when warm cached books already exist) so UI quote consumers wait cleanly until `isPoolSettled` without swapping database text over fallback text in place; consult `bookarium-extracted-passages-v1` read-only (`>= 3` locally extracted passages) inside `fetchFeaturedQuotesMap` without writing server DB quotes back into `bookarium-extracted-passages-v1`, and expose `clearCachedQuotePool` for Rule 9 device teardown.
+ * @invariant Guard `useQuoteEnrichedBooks` with `bookarium-quote-enriched-books-v1` `localStorage` caching and `QUOTE_POOL_SETTLE_TIMEOUT_MS` (`1500ms`, skipped when warm cached books already exist) so UI quote consumers wait cleanly until `isPoolSettled` without swapping database text over fallback text in place; treat `>= 2` passages cached in `bookarium-quote-enriched-books-v1` as satisfied (`quotePoolSatisfiedIds`, matching `fetchQuoteEnrichedBooks`'s 2-spread cap) while still letting `bookarium-extracted-passages-v1` (`>= 3` locally extracted passages) upgrade read-only inside `fetchFeaturedQuotesMap` without writing server DB quotes back into `bookarium-extracted-passages-v1`, forward optional `includeQuotes` (`include_quotes=true`) in `fetchBooks` / `canonicalizeUseBooksParams` / `usePrefetchNextPage`, and expose `clearCachedQuotePool` for Rule 9 device teardown.
  * @rationale Client-side copyright filtering, deterministic quote sorting, and non-retrying timeout errors prevent regional/visual flash regressions and retry storms against timed-out catalog scans, while read-only passage reuse avoids redundant deep-quote requests without suppressing dynamic text extraction.
  * @adr ADR-004, ADR-036, ADR-038, ADR-080, ADR-086
  */
@@ -56,6 +56,7 @@ export interface UseBooksParams {
   sort?: 'popular' | 'descending' | 'ascending' | '';
   mimeType?: string;
   includeRestrictedMetadata?: boolean;
+  includeQuotes?: boolean;
 }
 
 export interface UseBooksOptions {
@@ -146,6 +147,9 @@ export async function fetchBooks(
 
   if (params.includeRestrictedMetadata) {
     searchParams.set('include_restricted_metadata', 'true');
+  }
+  if (params.includeQuotes) {
+    searchParams.set('include_quotes', 'true');
   }
   if (params.ids) {
     searchParams.set('ids', String(params.ids).trim());
@@ -298,6 +302,9 @@ export function canonicalizeUseBooksParams(params: UseBooksParams = {}): UseBook
   if (params.includeRestrictedMetadata) {
     normalized.includeRestrictedMetadata = true;
   }
+  if (params.includeQuotes) {
+    normalized.includeQuotes = true;
+  }
 
   return normalized;
 }
@@ -352,6 +359,7 @@ export function usePrefetchNextPage(
     sort,
     mimeType,
     includeRestrictedMetadata,
+    includeQuotes,
   } = params;
 
   const nextParams = React.useMemo<UseBooksParams>(() => {
@@ -369,6 +377,9 @@ export function usePrefetchNextPage(
     if (includeRestrictedMetadata !== undefined) {
       base.includeRestrictedMetadata = includeRestrictedMetadata;
     }
+    if (includeQuotes !== undefined) {
+      base.includeQuotes = includeQuotes;
+    }
     base.page = currentPage + 1;
     return canonicalizeUseBooksParams(base);
   }, [
@@ -383,6 +394,7 @@ export function usePrefetchNextPage(
     sort,
     mimeType,
     includeRestrictedMetadata,
+    includeQuotes,
     currentPage,
   ]);
 
@@ -435,6 +447,7 @@ export async function fetchFeaturedQuotesMap(
   }
 
   const quotesMap: Record<number, BookPassage[]> = {};
+  const quotePoolSatisfiedIds = new Set<number>();
   const cachedPool = readCachedQuoteEnrichedBooks(DEFAULT_QUOTE_POOL_LIMIT)?.books;
   if (Array.isArray(cachedPool) && cachedPool.length > 0) {
     const cachedById = new Map<number, BookPassage[]>();
@@ -449,6 +462,9 @@ export async function fetchFeaturedQuotesMap(
       const cachedPassages = cachedById.get(id);
       if (cachedPassages) {
         quotesMap[id] = cachedPassages;
+        if (cachedPassages.length >= 2) {
+          quotePoolSatisfiedIds.add(id);
+        }
       }
     }
   }
@@ -462,7 +478,9 @@ export async function fetchFeaturedQuotesMap(
     }
   }
 
-  const remainingIds = uniqueIds.filter((id) => (quotesMap[id]?.length ?? 0) < 3);
+  const remainingIds = uniqueIds.filter(
+    (id) => !quotePoolSatisfiedIds.has(id) && (quotesMap[id]?.length ?? 0) < 3
+  );
   if (remainingIds.length === 0 || !isSupabaseConfigured()) {
     return quotesMap;
   }

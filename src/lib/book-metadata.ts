@@ -3,9 +3,9 @@
  * @scope Canonical bibliographic identity normalization, placeholder guard predicates (`isPlaceholderAuthor`,
  *        `isPlaceholderTitle`), canonical SERP title/excerpt formatters (`formatReaderDocumentTitle`,
  *        `truncateTextAtWordBoundary`, `resolveBookOpeningSnippet`), multi-pool book & author-lifespan resolution utilities,
- *        and local copyright evaluation (`evaluateLocalBookCopyright`), plus UI lifespan formatting (`formatAuthorLifespan`) and hero-to-catalog normalization (`resolveFeaturedBookPayload`).
+ *        and local copyright evaluation (`evaluateLocalBookCopyright`), plus UI lifespan formatting (`formatAuthorLifespan`), hero-to-catalog normalization (`resolveFeaturedBookPayload`), and shared `book-content` cache helpers (`buildBookContentQueryKey`, `isCorruptedBinaryBookText`).
  * @invariant Identify generic fallback strings (`"Anonymous"`, `"Unknown Author"`, `"Classic Literature"`, `"Classic Masterwork"`, `"Volume #N"`, `"Gutenberg Volume #N"`) consistently so storage, sync, and ledger layers never overwrite authentic author metadata or titles with placeholders.
- * @invariant Resolve authentic title/author identity in priority order `FEATURED_HERO_BOOKS` / `currentBook` -> `booksData` -> `localBook` -> `extractedMeta` while cleaning raw Project Gutenberg title preambles (`cleanBookTitle`), preserve `' — Read Free Online | <siteName>'` within `MAX_READER_TITLE_LENGTH` inside `formatReaderDocumentTitle`, prioritize verified lifespan-bearing or non-placeholder records cleanly in `findBestBookInPools`, `deduplicateRichestBooksById`, and `resolveBestAuthorListFromPools`, and enforce fail-closed local jurisdiction evaluation (`evaluateLocalBookCopyright`) across both authors and translators ahead of local text/archive playback or client export.
+ * @invariant Resolve authentic title/author identity in priority order `FEATURED_HERO_BOOKS` / `currentBook` -> `booksData` -> `localBook` -> `extractedMeta` while cleaning raw Project Gutenberg title preambles (`cleanBookTitle`), preserve `' — Read Free Online | <siteName>'` within `MAX_READER_TITLE_LENGTH` inside `formatReaderDocumentTitle`, prioritize verified lifespan-bearing or non-placeholder records cleanly in `findBestBookInPools`, `deduplicateRichestBooksById`, and `resolveBestAuthorListFromPools`, build canonical jurisdiction-partitioned 4-tuple React Query keys via `buildBookContentQueryKey` alongside binary corruption detection via `isCorruptedBinaryBookText`, and enforce fail-closed local jurisdiction evaluation (`evaluateLocalBookCopyright`) across both authors and translators ahead of local text/archive playback or client export.
  * @rationale Consistent placeholder detection, SERP title-budget preservation, and shared local copyright verification across Reader, rich archives, Bookshelf, Exports, Cloud Sync, and IndexedDB prevent metadata loss, title truncation, and jurisdiction-bypass regressions without layer violations.
  * @adr ADR-016, ADR-070, ADR-074, ADR-089, ADR-090
  */
@@ -23,6 +23,7 @@ import { buildR2CoverUrl, formatAuthorNames, formatPrimarySubject } from '@/lib/
 import {
   isBookPublicDomainInJurisdiction,
   LegalRestrictionError,
+  normalizeCountryCode,
   parseLifespansFromName,
 } from '@/lib/copyright-engine';
 
@@ -904,4 +905,40 @@ export function resolveBookOpeningSnippet(bookId: number, bookData?: CatalogBook
   if (dbSnippet) return dbSnippet;
   const featuredFixture = FEATURED_HERO_BOOKS.find((b) => b.id === bookId);
   return featuredFixture?.openingLine || featuredFixture?.quoteExcerpt || '';
+}
+
+/**
+ * Canonical 4-tuple React Query key for unabridged plain-text book content shared across
+ * Reader hooks (`useBookContent`), offline downloads (`useOfflineBooks`), and exports (`book-export-runner`).
+ */
+export function buildBookContentQueryKey(
+  bookId: number | undefined,
+  effectiveCountry?: string | null,
+  contentUrl?: string
+) {
+  const canonicalUrlKey = bookId && bookId > 0 ? undefined : contentUrl;
+  return ['book-content', canonicalUrlKey, bookId, normalizeCountryCode(effectiveCountry)] as const;
+}
+
+/**
+ * Detects corrupted gzip/binary book payloads decoded as UTF-8 text without false-positiving on Unicode prose.
+ */
+export function isCorruptedBinaryBookText(text: string): boolean {
+  const sample = text.slice(0, 512);
+  if (!sample) return false;
+  if (sample.charCodeAt(0) === 0x1f) return true;
+
+  let replacementCount = 0;
+  let nulCount = 0;
+  for (let i = 0; i < sample.length; i += 1) {
+    const code = sample.charCodeAt(i);
+    if (code === 0xfffd) {
+      replacementCount += 1;
+    } else if (code === 0x00) {
+      nulCount += 1;
+      if (nulCount >= 3) return true;
+    }
+  }
+
+  return replacementCount >= 12 && replacementCount / sample.length >= 0.1;
 }

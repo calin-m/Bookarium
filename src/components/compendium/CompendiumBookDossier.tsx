@@ -3,7 +3,7 @@
 /**
  * @module src/components/compendium/CompendiumBookDossier
  * @scope Full-page inline bibliographic dossier (`CompendiumBookDossier`) for `/compendium?book=<ID>`, surfacing cover art, all available formats/actions (including lazy-loaded progress-free `<ReaderShareModal />`), clickable authors & translators, subjects & bookshelves, relational cross-language editions (`isOriginal`), lazy-loaded featured quotes, regional-conglomerate 4-rule Public Domain Passport (with `"Your Region"` pill, contributor death-year anchor, and collapsible `Covered Countries & Exceptions` chip breakdown), and 1-click MLA/APA/Chicago/BibTeX citations.
- * @invariant Render inline inside `/compendium`'s `max-w-7xl` `<main>` canvas (zero new SSR route, zero SEO cannibalization with `/read/[id]`, native document scroll on phones/tablets, sticky 2-column desktop rail), hydrate from `initialBook` or fetch `/api/books?ids=<id>&include_restricted_metadata=true`, keep `useBookCopyright` clearance enforced on `Read Online`/`Save Offline`/`Download Formats`, reuse `<ReaderShareModal allowProgressToggle={false} showSymposiumSection={false} />` lazy-loaded on Share click, guard `Escape` exit while Share or Formats drawers are open, disable noisy Tier-2 fallback search inside `useBookTranslations` (`enableFallbackSearch: false`), load `useFeaturedQuotes([book.id])` strictly while open, derive Passport regional groups directly from `getPassportRegionGroups()`, keep the country breakdown collapsed by default, and construct every navigation link via `ROUTES.*` or `encodeURIComponent`.
+ * @invariant Render inline inside `/compendium`'s `max-w-7xl` `<main>` canvas (zero new SSR route, zero SEO cannibalization with `/read/[id]`, native document scroll on phones/tablets, sticky 2-column desktop rail), hydrate from `initialBook` or fetch `/api/books?ids=<id>&include_restricted_metadata=true&include_quotes=true` in a single request (skipping `useFeaturedQuotes` whenever `Array.isArray(book.quotes)` is already present), keep `useBookCopyright` clearance enforced on `Read Online`/`Save Offline`/`Download Formats`, reuse `<ReaderShareModal allowProgressToggle={false} showSymposiumSection={false} />` lazy-loaded on Share click, guard `Escape` exit while Share or Formats drawers are open, disable noisy Tier-2 fallback search inside `useBookTranslations` (`enableFallbackSearch: false`), load `useFeaturedQuotes([book.id])` strictly while open when inline quotes are absent, delegate the 4-rule Public Domain Passport to `<CompendiumPublicDomainPassport />`, and construct every navigation link via `ROUTES.*` or `encodeURIComponent`.
  * @rationale Keeping deep bibliographic metadata, statutory copyright reasoning, translations, and scholarly citations in an on-demand dossier prevents cluttering main catalog cards and avoids minting redundant SSR pages.
  * @adr ADR-036, ADR-080, ADR-089, ADR-093
  */
@@ -28,6 +28,7 @@ import { buildR2CoverUrl, formatAuthorNames } from '@/lib/utils';
 import { CompendiumDossierActionRail } from '@/components/compendium/CompendiumDossierActionRail';
 import { CompendiumPublicDomainPassport } from '@/components/compendium/CompendiumPublicDomainPassport';
 import { CompendiumAcademicCitations } from '@/components/compendium/CompendiumAcademicCitations';
+import { Skeleton } from '@/components/ui/Skeleton';
 
 const DownloadDrawer = dynamic(
   () => import('@/components/presentation/DownloadDrawer').then((mod) => mod.DownloadDrawer),
@@ -76,6 +77,7 @@ export const CompendiumBookDossier: React.FC<CompendiumBookDossierProps> = ({
     {
       ids: bookId ?? undefined,
       includeRestrictedMetadata: true,
+      includeQuotes: true,
     },
     { enabled: shouldFetchBook }
   );
@@ -121,10 +123,15 @@ export const CompendiumBookDossier: React.FC<CompendiumBookDossierProps> = ({
     { enableFallbackSearch: false }
   );
 
+  const hasInlineQuotes = Boolean(book && Array.isArray(book.quotes));
   const { data: quotesMap, isLoading: isLoadingQuotes } = useFeaturedQuotes(
-    book && isOpen && !isNetworkOffline ? [book.id] : []
+    book && isOpen && !isNetworkOffline && !hasInlineQuotes ? [book.id] : []
   );
-  const passages = book ? quotesMap?.[book.id] ?? [] : [];
+  const passages = hasInlineQuotes
+    ? (book?.quotes ?? [])
+    : book
+      ? (quotesMap?.[book.id] ?? [])
+      : [];
 
   useEffect(() => {
     if (!isOpen) return;
@@ -176,8 +183,31 @@ export const CompendiumBookDossier: React.FC<CompendiumBookDossierProps> = ({
       </div>
 
       {!book && isFetchingBook ? (
-        <div className="py-20 text-center text-sm font-mono text-muted-foreground rounded-2xl border border-border bg-card">
-          Hydrating catalog record #{bookId}…
+        <div
+          role="status"
+          className="space-y-6 rounded-2xl border border-border bg-card p-5 sm:p-7 shadow-booksaw"
+        >
+          <span className="sr-only">Hydrating catalog record #{bookId}…</span>
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-2/3" />
+            <Skeleton className="h-4 w-1/3" />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] gap-6">
+            <div className="space-y-3">
+              <Skeleton className="aspect-[2/3] w-full rounded-xl" />
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-9 w-full" />
+            </div>
+            <div className="space-y-4">
+              <Skeleton className="h-4 w-32" />
+              <div className="flex flex-wrap gap-2">
+                <Skeleton className="h-7 w-28" />
+                <Skeleton className="h-7 w-32" />
+              </div>
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-24 w-full" />
+            </div>
+          </div>
         </div>
       ) : !book ? (
         <div className="py-20 text-center space-y-3 rounded-2xl border border-border bg-card">
@@ -185,7 +215,7 @@ export const CompendiumBookDossier: React.FC<CompendiumBookDossierProps> = ({
             Edition #{bookId} could not be loaded.
           </p>
           {isNetworkOffline && (
-            <p className="text-xs font-mono text-amber-700 dark:text-amber-400 inline-flex items-center gap-1.5">
+            <p className="text-xs font-mono text-amber-700 dark:text-amber-400 sepia:text-amber-300 inline-flex items-center gap-1.5">
               <WifiOff className="w-3.5 h-3.5" />
               Connect to the internet to inspect uncached volumes.
             </p>
@@ -238,9 +268,9 @@ export const CompendiumBookDossier: React.FC<CompendiumBookDossierProps> = ({
           <div className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-7 space-y-6 shadow-booksaw">
             {/* Contributors: Authors & Translators */}
             <section className="space-y-3">
-              <h3 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
+              <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
                 Contributors
-              </h3>
+              </h2>
               <div className="space-y-2">
                 <div className="flex flex-wrap gap-2">
                   {(book.authors?.length ? book.authors : [{ name: 'Anonymous' }]).map((author, idx) => {
@@ -322,9 +352,9 @@ export const CompendiumBookDossier: React.FC<CompendiumBookDossierProps> = ({
             {/* Subjects & Bookshelves */}
             {(book.subjects?.length > 0 || book.bookshelves?.length > 0) && (
               <section className="space-y-3 border-t border-border pt-4">
-                <h3 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
+                <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
                   Subjects & Archive Shelves
-                </h3>
+                </h2>
                 <div className="flex flex-wrap gap-1.5">
                   {book.subjects?.slice(0, 12).map((subject) => (
                     <Link
@@ -353,10 +383,10 @@ export const CompendiumBookDossier: React.FC<CompendiumBookDossierProps> = ({
             {/* Multilingual Editions */}
             {translations.length > 1 && (
               <section className="space-y-3 border-t border-border pt-4">
-                <h3 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold flex items-center gap-1.5">
+                <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold flex items-center gap-1.5">
                   <Globe className="w-3.5 h-3.5 text-primary" />
                   Multilingual Editions ({translations.length})
-                </h3>
+                </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
                   {translations.map((edition) => (
                     <button
@@ -373,7 +403,7 @@ export const CompendiumBookDossier: React.FC<CompendiumBookDossierProps> = ({
                       <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                         {edition.languageLabel}
                         {edition.isOriginal && (
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold">
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 sepia:text-emerald-300 font-semibold">
                             Original
                           </span>
                         )}
@@ -403,10 +433,10 @@ export const CompendiumBookDossier: React.FC<CompendiumBookDossierProps> = ({
             {/* Featured Quotes */}
             {(isLoadingQuotes || passages.length > 0) && (
               <section className="space-y-3 border-t border-border pt-4">
-                <h3 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold flex items-center gap-1.5">
+                <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold flex items-center gap-1.5">
                   <Quote className="w-3.5 h-3.5 text-primary" />
                   Featured Passages
-                </h3>
+                </h2>
                 {isLoadingQuotes ? (
                   <p className="text-xs font-mono text-muted-foreground">Loading passages…</p>
                 ) : (

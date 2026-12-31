@@ -6,7 +6,7 @@
  * @scope Browser IndexedDB persistence (`BookariumOfflineDB` / `offline_books` for both `.txt` prose and binary `epub`/`html_zip` `archiveBlob` payloads + bounded `cover_cache` LRU delegated via `createOfflineCoverCache` in `src/lib/offline-cover-cache.ts`), `OfflineStorageLimitError` device quota enforcement, batched change notifications (`withBatchedOfflineStorageNotifications`), Rule-9 cache reset listeners (`registerOfflineCacheResetListener`), and non-regressive author metadata healing.
  * @invariant Never overwrite authentic author metadata with placeholder names (`isPlaceholderAuthor`, e.g., `"Anonymous"`); heal missing contributor lifespans via `patchOfflineBookAuthors` and persist optional contributor `translators?: Author[]` alongside `authors`.
  * @invariant Store optional binary `archiveBlob?: Blob` alongside `contentFormat?: 'txt' | 'epub' | 'html_zip'` and optional catalog taxonomy metadata (`subjects?: string[]`, `bookshelves?: string[]`, `languages?: string[]`) cleanly in `offline_books`, enumerate metadata via `openCursor()` (`O(1)` peak text/archive RAM, falling back cleanly when `openCursor` is unavailable in mocks), propagate `contentFormat`, `translators`, `subjects`, `bookshelves`, `languages`, plus exact `usageBytes` across `getAllOfflineBooks()`, `getAllOfflineBookMetasAndUsage()`, and `getAllOfflineBookMetas()`, surface `isPersisted` and deduplicated `requestPersistentOfflineStorage()` (`navigator.storage.persist()`), and enforce explicit `maxStorageBytes` device limits (`OfflineStorageLimitError`) plus origin storage quota checks in `saveOfflineBook()` ahead of committing writes.
- * @invariant Delegate raster cover validation, `coverObjectUrlCache` MRU pinning, `cover_cache` LRU persistence capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`, single-transaction dual-store reads, and background cover warming to `src/lib/offline-cover-cache.ts` via explicit named facade exports; coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and revoke all cover `blob:` URLs while rethrowing any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
+ * @invariant Delegate raster cover validation, `coverObjectUrlCache` MRU pinning, `cover_cache` LRU persistence capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`, `clearCoverCache()`, single-transaction dual-store reads, and background cover warming to `src/lib/offline-cover-cache.ts` via explicit named facade exports; reuse a test-safe singleton `openDB()` connection (invalidated on `onversionchange`/`onclose`/swapped `window.indexedDB`); clear transient `cover_cache` before evicting user-downloaded `offline_books` inside `evictOldestBooksToFreeSpace()`; coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and revoke all cover `blob:` URLs while rethrowing any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
  * @rationale Keeping `offline_books` schema/quota lifecycle separate from dependency-injected cover LRU caching (`offline-cover-cache.ts`) preserves single-transaction IndexedDB reads, prevents circular imports, and guarantees unmounted hook caches wipe cleanly on Rule-9 account deletion or guest teardown.
  * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-082, ADR-086, ADR-089
  */
@@ -53,6 +53,11 @@ export const getOrCreateMemoryCoverUrl = coverCache.getOrCreateMemoryCoverUrl;
  * Persists a cover image Blob in the bounded `cover_cache` LRU IndexedDB store.
  */
 export const saveCachedCoverBlob = coverCache.saveCachedCoverBlob;
+
+/**
+ * Clears transient `cover_cache` entries (preserving pinned offline shelf covers) and returns freed bytes.
+ */
+export const clearCoverCache = coverCache.clearCoverCache;
 
 /**
  * Queues a deduplicated, concurrency-bounded background fetch to persist a cover Blob locally
@@ -249,17 +254,22 @@ export async function requestPersistentOfflineStorage(): Promise<boolean | null>
 }
 
 /**
- * Evicts least-recently downloaded books until targetBytesNeeded are freed.
+ * Clears transient `cover_cache` blobs first, then evicts least-recently downloaded `offline_books`
+ * only if additional space is still needed to satisfy `targetBytesNeeded`.
  */
 export async function evictOldestBooksToFreeSpace(targetBytesNeeded: number): Promise<number> {
   try {
+    let freedBytes = await coverCache.clearCoverCache();
+    if (freedBytes >= targetBytesNeeded) {
+      return freedBytes;
+    }
+
     const books = await getAllOfflineBooks();
-    if (books.length === 0) return 0;
+    if (books.length === 0) return freedBytes;
 
     // Sort by downloadedAt ascending (oldest first)
     books.sort((a, b) => new Date(a.downloadedAt).getTime() - new Date(b.downloadedAt).getTime());
 
-    let freedBytes = 0;
     for (const book of books) {
       if (freedBytes >= targetBytesNeeded) break;
       await removeOfflineBook(book.bookId);
@@ -271,13 +281,47 @@ export async function evictOldestBooksToFreeSpace(targetBytesNeeded: number): Pr
   }
 }
 
-function openDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof window === 'undefined' || !('indexedDB' in window)) {
-      return reject(new Error('IndexedDB is not available in this environment.'));
-    }
+let cachedDbInstance: IDBDatabase | null = null;
+let cachedDbPromise: Promise<IDBDatabase> | null = null;
+let cachedIndexedDbRef: IDBFactory | null = null;
 
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+/**
+ * Resets the cached singleton IndexedDB connection (for unit test isolation).
+ */
+export function resetOfflineDbConnectionForTests(): void {
+  if (cachedDbInstance) {
+    try {
+      cachedDbInstance.close?.();
+    } catch {
+      // Ignore close errors during test teardown
+    }
+  }
+  cachedDbInstance = null;
+  cachedDbPromise = null;
+  cachedIndexedDbRef = null;
+}
+
+function openDB(): Promise<IDBDatabase> {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) {
+    return Promise.reject(new Error('IndexedDB is not available in this environment.'));
+  }
+
+  const currentIndexedDb = window.indexedDB;
+  if (cachedIndexedDbRef !== currentIndexedDb) {
+    cachedDbInstance = null;
+    cachedDbPromise = null;
+    cachedIndexedDbRef = currentIndexedDb;
+  }
+
+  if (cachedDbInstance) {
+    return Promise.resolve(cachedDbInstance);
+  }
+  if (cachedDbPromise) {
+    return cachedDbPromise;
+  }
+
+  cachedDbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+    const request = currentIndexedDb.open(DB_NAME, DB_VERSION);
 
     request.onupgradeneeded = (event) => {
       const db = (event.target as IDBOpenDBRequest).result;
@@ -289,20 +333,48 @@ function openDB(): Promise<IDBDatabase> {
       }
     };
 
-    request.onblocked = () => reject(new Error('IndexedDB upgrade blocked by another open tab.'));
+    request.onblocked = () => {
+      if (cachedIndexedDbRef === currentIndexedDb) {
+        cachedDbInstance = null;
+        cachedDbPromise = null;
+      }
+      reject(new Error('IndexedDB upgrade blocked by another open tab.'));
+    };
     request.onsuccess = () => {
       const db = request.result;
+      if (cachedIndexedDbRef === currentIndexedDb) {
+        cachedDbInstance = db;
+        cachedDbPromise = null;
+      }
       db.onversionchange = () => {
+        if (cachedDbInstance === db) {
+          cachedDbInstance = null;
+          cachedDbPromise = null;
+        }
         try {
           db.close?.();
         } catch {
           // Ignore close errors during multi-tab version upgrades
         }
       };
+      db.onclose = () => {
+        if (cachedDbInstance === db) {
+          cachedDbInstance = null;
+          cachedDbPromise = null;
+        }
+      };
       resolve(db);
     };
-    request.onerror = () => reject(request.error || new Error('Failed to open IndexedDB.'));
+    request.onerror = () => {
+      if (cachedIndexedDbRef === currentIndexedDb) {
+        cachedDbInstance = null;
+        cachedDbPromise = null;
+      }
+      reject(request.error || new Error('Failed to open IndexedDB.'));
+    };
   });
+
+  return cachedDbPromise;
 }
 
 /**

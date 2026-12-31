@@ -86,6 +86,7 @@ describe('CompendiumAuthorStats', () => {
       'Stats reflect 2 exact works from the top 48 fetched for RO (10 total indexed volumes).'
     );
     expect(screen.getByText('70,000')).toBeInTheDocument();
+    expect(screen.getByText('In loaded sample')).toBeInTheDocument();
     expect(screen.getAllByText('#1')).toHaveLength(2);
 
     // View 1: Popularity rank badge & click-through to dossier (no pinned readout box)
@@ -153,10 +154,12 @@ describe('CompendiumAuthorStats', () => {
     );
     expect(screen.getByText('450,000')).toBeInTheDocument();
 
+    expect(screen.getByText('Across all indexed works')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('author-stats-pop-bar-8888'));
     expect(onSelectBookId).toHaveBeenCalledWith(8888);
 
     fireEvent.click(screen.getByTestId('author-stats-tab-formats'));
+    expect(screen.getByRole('heading', { level: 2, name: 'Authorship Split' })).toBeInTheDocument();
     const clearanceBars = screen.getByTestId('author-stats-clearance-bars');
     expect(clearanceBars).toHaveTextContent('290 cleared · 40 restricted · 330 total');
     expect(clearanceBars).toHaveTextContent('240 cleared · 90 restricted · 330 total');

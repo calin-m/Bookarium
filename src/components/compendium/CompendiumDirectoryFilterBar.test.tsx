@@ -58,6 +58,7 @@ describe('CompendiumDirectoryFilterBar', () => {
 
     const azBar = screen.getByLabelText('Filter authors by initial letter');
     expect(azBar).not.toHaveAttribute('data-no-swipe');
+    expect(azBar).toHaveClass('hidden', 'sm:flex');
     fireEvent.click(screen.getByRole('button', { name: 'A' }));
     expect(onSelectLetter).toHaveBeenCalledWith('A');
   });

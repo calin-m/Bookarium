@@ -3,7 +3,7 @@
 /**
  * @module src/components/compendium/CompendiumDirectoryFilterBar
  * @scope Inline search, minimum-books, historical-era, sort filter form (`data-testid="compendium-filter-form"`) and A–Z initial-letter jump bar for `/compendium` directory browsing.
- * @invariant Stage `draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, and `draftTaxonomySort` locally and sync from committed props during render via `prevInlineSync` (zero `setState`-in-`useEffect`), isolating keystrokes from the parent directory grid until `<form>` submit (`Filter` button or `Enter`); keep immediate clear on `Escape` and clear buttons; hide the form when `activeTab === 'eras'` and on `< 640px` mobile screens (`hidden sm:flex`) in favor of `CompendiumBottomDock` + `CompendiumFilterDrawer`; and omit `data-no-swipe` from the wrapped A–Z jump bar so horizontal view swipes stay uninterrupted.
+ * @invariant Stage `draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, and `draftTaxonomySort` locally and sync from committed props during render via `prevInlineSync` (zero `setState`-in-`useEffect`), isolating keystrokes from the parent directory grid until `<form>` submit (`Filter` button or `Enter`); keep immediate clear on `Escape` and clear buttons; hide the form when `activeTab === 'eras'` and on `< 640px` mobile screens (`hidden sm:flex`) in favor of `CompendiumBottomDock` + `CompendiumFilterDrawer`; hide the inline A–Z jump bar on `< 640px` mobile screens (`hidden sm:flex`) to avoid duplicating the drawer grid; and omit `data-no-swipe` from the wrapped A–Z jump bar so horizontal view swipes stay uninterrupted.
  * @rationale Isolating draft input state inside its own leaf component prevents typing in the Compendium filter box from re-rendering 48 author cards or timeline buckets on every keystroke.
  * @adr ADR-080, ADR-090, ADR-093
  */
@@ -167,11 +167,19 @@ export const CompendiumDirectoryFilterBar: React.FC<CompendiumDirectoryFilterBar
                 </span>
               ) : undefined
             }
-            placeholder={`Filter ${activeTab.replace('_', ' ')}…`}
-            aria-label={`Filter ${activeTab.replace('_', ' ')}`}
+            placeholder={
+              activeTab === 'timeline'
+                ? 'Filter dated authors…'
+                : `Filter ${activeTab.replace('_', ' ')}…`
+            }
+            aria-label={
+              activeTab === 'timeline'
+                ? 'Filter dated authors'
+                : `Filter ${activeTab.replace('_', ' ')}`
+            }
             className={`w-full h-9 pl-9 ${
               (query.trim() || activeFilterCount > 0) && activeTabCounts ? 'pr-24' : 'pr-8'
-            } text-xs font-sans rounded-lg border border-border bg-background hover:border-primary/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:text-muted-foreground/70 placeholder:truncate transition-all shadow-2xs`}
+            } text-xs font-sans rounded-lg border border-border bg-background hover:border-primary/40 focus:outline-hidden focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:text-muted-foreground/70 placeholder:truncate transition-all shadow-2xs`}
           />
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -196,7 +204,7 @@ export const CompendiumDirectoryFilterBar: React.FC<CompendiumDirectoryFilterBar
                   placeholder="Min books"
                   aria-label="Minimum books per author"
                   data-testid="compendium-min-books-input"
-                  className="w-full h-9 pl-3 pr-7 text-xs font-mono rounded-lg border border-border bg-background hover:border-primary/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:text-muted-foreground/70 transition-all shadow-2xs"
+                  className="w-full h-9 pl-3 pr-7 text-xs font-mono rounded-lg border border-border bg-background hover:border-primary/40 focus:outline-hidden focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:text-muted-foreground/70 transition-all shadow-2xs"
                 />
               </div>
             )}
@@ -271,7 +279,7 @@ export const CompendiumDirectoryFilterBar: React.FC<CompendiumDirectoryFilterBar
 
       {activeTab === 'authors' && (
         <div
-          className="flex flex-wrap items-center gap-1"
+          className="hidden sm:flex flex-wrap items-center gap-1"
           aria-label="Filter authors by initial letter"
         >
           <button

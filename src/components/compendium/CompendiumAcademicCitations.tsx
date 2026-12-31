@@ -48,9 +48,9 @@ export const CompendiumAcademicCitations: React.FC<CompendiumAcademicCitationsPr
   return (
     <section className="space-y-3 border-t border-border pt-4" data-testid="dossier-citations">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <h3 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
+        <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
           Academic Citations
-        </h3>
+        </h2>
         <div className="flex items-center gap-1">
           {CITATION_TABS.map((tab) => (
             <button

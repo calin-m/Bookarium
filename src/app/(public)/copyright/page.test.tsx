@@ -107,7 +107,12 @@ describe('CopyrightPage', () => {
     expect(screen.getByText(/<dcterms:rights>/i)).toBeInTheDocument();
     expect(screen.getByText(/Bookarium-Gatekeeper\/1\.0/i)).toBeInTheDocument();
     expect(screen.getByText(/optionally appending the operator's server-side contact email in CI when configured/i)).toBeInTheDocument();
-    expect(screen.getByText(/fallback archives, and OpenGraph cards/i)).toBeInTheDocument();
+    expect(screen.getByText(/s-maxage=604800/i)).toBeInTheDocument();
+    expect(screen.getByText(/for 7d plain texts and/i)).toBeInTheDocument();
+    expect(screen.getByText(/fallback archives with 1h browser/i)).toBeInTheDocument();
+    expect(screen.getByText(/max-age=3600/i)).toBeInTheDocument();
+    expect(screen.getByText(/s-maxage=86400/i)).toBeInTheDocument();
+    expect(screen.getByText(/for 24h OpenGraph cards/i)).toBeInTheDocument();
     expect(screen.getAllByText('.epub').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('.html.zip').length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(/aleph\.pglaf\.org/i)).not.toBeInTheDocument();

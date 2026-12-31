@@ -1,7 +1,7 @@
 /**
  * @module src/app/(public)/popular/page/[page]/page
- * @scope 24h ISR paginated slice (`/popular/page/[page]`, pages `2..MAX_HUB_PAGE`) extending most-popular canonical `'US'` public-domain rankings.
- * @invariant Export `dynamicParams = false`, `generateStaticParams` (`2..MAX_HUB_PAGE`), and `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate numeric `page <= MAX_HUB_PAGE` ahead of DB I/O (`notFound()`), permanently redirect `/popular/page/1` to `/popular`, project only matching `verifiedAuthors` via `pickVerifiedAuthorsForBooks`, and return `notFound()` when a page is empty.
+ * @scope 7d ISR paginated slice (`/popular/page/[page]`, pages `2..MAX_HUB_PAGE`) extending most-popular canonical `'US'` public-domain rankings.
+ * @invariant Export `dynamicParams = false`, `generateStaticParams` (`2..MAX_HUB_PAGE`), and `revalidate = 604800`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate numeric `page <= MAX_HUB_PAGE` ahead of DB I/O (`notFound()`), permanently redirect `/popular/page/1` to `/popular` (also handled at Edge via `next.config.ts` `308`), project only matching `verifiedAuthors` via `pickVerifiedAuthorsForBooks`, and return `notFound()` when a page is empty.
  * @rationale Bounded Edge-cached paginated slices distribute crawl discovery cleanly without exposing `?page=` query strings or incurring per-hit Fluid CPU.
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-091, ADR-092
  */
@@ -30,7 +30,7 @@ import { DiscoveryHubView } from '@/components/presentation/DiscoveryHubView';
 
 export const dynamic = 'force-static';
 export const dynamicParams = false;
-export const revalidate = 86400;
+export const revalidate = 604800;
 
 export function generateStaticParams(): Array<{ page: string }> {
   const params: Array<{ page: string }> = [];

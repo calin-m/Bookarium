@@ -55,6 +55,13 @@ describe('CompendiumDossierActionRail', () => {
 
     expect(screen.getByText('Plain Text (.txt) (Source)')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Read Online/i })).toHaveAttribute('href', '/read/1342');
+    expect(screen.getByTestId('dossier-share-btn-1342').className).toContain('rounded-lg');
+    expect(screen.getByTestId('dossier-offline-toggle-btn').className).toContain('rounded-lg');
+    expect(screen.getByTestId('dossier-favorite-btn').className).toContain('rounded-lg');
+    expect(screen.getByTestId('dossier-bookshelf-btn').className).toContain('rounded-lg');
+    expect(screen.getByTestId('dossier-favorite-btn')).toHaveAttribute('title', 'Add to favorites');
+    expect(screen.getByTestId('dossier-bookshelf-btn')).toHaveAttribute('title', 'Remove from bookshelf');
+
     fireEvent.click(screen.getByTestId('dossier-download-btn'));
     expect(onOpenFormats).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId('dossier-share-btn-1342'));

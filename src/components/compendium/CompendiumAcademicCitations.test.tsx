@@ -34,6 +34,7 @@ describe('CompendiumAcademicCitations', () => {
     render(<CompendiumAcademicCitations book={sampleBook} />);
 
     expect(screen.getByTestId('dossier-citations')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Academic Citations' })).toBeInTheDocument();
     expect(screen.getByText('MLA Citation')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'BibTeX' }));

@@ -588,7 +588,7 @@
 
 #### [`scripts/purge-vercel-cache.js`](../../scripts/purge-vercel-cache.js) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Post-ingestion and R2 CDN invalidation CLI purging tagged Vercel Edge Cache entries (`catalog`, `quotes`, `translations`, `covers`, `book-content`).
+- **Intended Scope (`@scope`)**: Post-ingestion and R2 CDN invalidation CLI purging tagged Vercel Edge Cache and Next.js Data Cache entries (`catalog`, `quotes`, `translations`, `covers`, `book-content`, `book-og`, `books-metadata`, `sitemap`, `taxonomies`, and surgical `book:<id>`/`cover:<id>` tags).
 - **Behavioral Invariants (`@invariant`)**:
   - Exit with status `0` cleanly (`skipped: true`) whenever `VERCEL_API_TOKEN` or `VERCEL_PROJECT_ID` is absent or `--dry-run` is active, so community forks and credential-free local runs never fail.
   - Allowlist cache tag formats strictly against `VALID_TAG_REGEX`, enforce `ALLOWED_PURGE_TARGETS` (`production` | `preview`), default to SWR `invalidate-by-tags` (opt-in `--hard-delete` for `dangerously-delete-by-tags`), chunk requests at `MAX_TAGS_PER_PURGE_REQUEST = 16`, apply bounded `Retry-After` / exponential retries (`<= 5` retries) on `429`/`5xx`, and log unified `H2` status markdown (`## 🧹 Vercel Edge Cache Purge`) to `$GITHUB_STEP_SUMMARY`.

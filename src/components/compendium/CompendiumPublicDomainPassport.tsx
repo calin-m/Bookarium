@@ -49,10 +49,10 @@ export const CompendiumPublicDomainPassport: React.FC<CompendiumPublicDomainPass
       data-testid="dossier-copyright-passport"
     >
       <div className="space-y-1">
-        <h3 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold flex items-center gap-1.5">
+        <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold flex items-center gap-1.5">
           <Scale className="w-3.5 h-3.5 text-primary" />
           Public Domain Passport
-        </h3>
+        </h2>
         {passport.latestDeathYear !== null && (
           <p
             className="text-[11px] font-mono text-muted-foreground"
@@ -68,7 +68,7 @@ export const CompendiumPublicDomainPassport: React.FC<CompendiumPublicDomainPass
       </div>
 
       {isRestricted && restrictionReason && (
-        <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5">
+        <p className="text-xs text-amber-700 dark:text-amber-400 sepia:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5">
           {restrictionReason}
         </p>
       )}

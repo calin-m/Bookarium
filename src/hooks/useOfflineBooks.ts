@@ -4,8 +4,8 @@
  * @module src/hooks/useOfflineBooks
  * @scope Client hook orchestrating IndexedDB offline book downloads (`.txt` prose and binary `.epub`/`.html.zip` `archiveBlob` bundles), device-local `offlineStorageLimitMb` quota checks (`offlineError` / `clearOfflineError`),
  *        background idle cover backfill, Rule-9 cache teardown (`registerOfflineCacheResetListener`), shared module-level external store synchronization, and lazy drawer pre-warming (`preloadReaderDrawers`).
- * @invariant Resolve and normalize offline authors across Bookshelf state and `FEATURED_HERO_BOOKS` via `resolveBestAuthorListFromPools` and `normalizeAuthorWithLifespans` (`book-metadata.ts`) before `saveOfflineBook` so offline records never regress to `"Anonymous"` or trigger false `HTTP 451` blocks; reject `contentFormat === 'none'` cleanly, fetch `.epub`/`.html.zip` binary blobs via same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` (`?type=epub|html_zip`), enforce `offlineStorageLimitMb` (`OfflineStorageLimitError` surfaced via `offlineError`/`useCallback`-stable `clearOfflineError`), and register `resetOfflineBooksCache` at module load via `registerOfflineCacheResetListener` so Rule-9 `clearAllOfflineBooks()` resets module-level snapshots cleanly while detaching `window` listeners only when `storeSubscribers.size === 0`.
- * @invariant Back all mounted `useOfflineBooks` consumers with one single module-level `useSyncExternalStore` snapshot (`offlineStoreSnapshot`, including exact `offlineBooksBytes` computed via single-pass `getAllOfflineBookMetasAndUsage()`), `O(1)` `Set<number>` lookup (`idSet.has`), coalesced initial `syncFromStorage` reads, reference-counted `0 -> 1` / `1 -> 0` `window` listeners (`OFFLINE_BOOKS_UPDATED_EVENT`, `OFFLINE_DOWNLOADING_EVENT`, re-attached defensively on subscription whenever unattached), and a once-per-session idle `getAllOfflineBooks()` cover backfill plus once-per-session conditional `/read/<id>` Service Worker shell warming (`warmReaderShellInServiceWorker`) when online with existing offline books; expose `requestPersistentStorage` and opportunistically invoke it after `saveOfflineBook` succeeds in `downloadBook`, pre-warm `BookReaderClient` + `preloadReaderDrawers()` and modal/archive JS chunks dynamically after `downloadBook`, coalesce bulk IndexedDB notifications via `withBatchedOfflineStorageNotifications`, and ignore stale epoch snapshots atomically.
+ * @invariant Resolve and normalize offline authors across Bookshelf state and `FEATURED_HERO_BOOKS` via `resolveBestAuthorListFromPools` and `normalizeAuthorWithLifespans` (`book-metadata.ts`) before `saveOfflineBook` so offline records never regress to `"Anonymous"` or trigger false `HTTP 451` blocks; reject `contentFormat === 'none'` cleanly, read/write plain-text React Query entries via canonical 4-tuple `buildBookContentQueryKey` while rejecting corrupted binary text via `isCorruptedBinaryBookText`, fetch `.epub`/`.html.zip` binary blobs via same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` (`?type=epub|html_zip`), enforce `offlineStorageLimitMb` (`OfflineStorageLimitError` surfaced via `offlineError`/`useCallback`-stable `clearOfflineError`), and register `resetOfflineBooksCache` at module load via `registerOfflineCacheResetListener` so Rule-9 `clearAllOfflineBooks()` resets module-level snapshots cleanly while detaching `window` listeners only when `storeSubscribers.size === 0`.
+ * @invariant Back all mounted `useOfflineBooks` consumers with one single module-level `useSyncExternalStore` snapshot (`offlineStoreSnapshot`, including exact `offlineBooksBytes` computed via single-pass `getAllOfflineBookMetasAndUsage()`), `O(1)` `Set<number>` lookup (`idSet.has`), coalesced initial `syncFromStorage` reads (skipping redundant mount rescans when `offlineStoreSnapshot.isLoaded` is already true for existing subscribers), cached-cover-first `getOfflineBookCover()` + `{ cache: 'force-cache' }` lookup in `prefetchValidatedCoverBlob`, reference-counted `0 -> 1` / `1 -> 0` `window` listeners (`OFFLINE_BOOKS_UPDATED_EVENT`, `OFFLINE_DOWNLOADING_EVENT`, re-attached defensively on subscription whenever unattached), and a once-per-session idle `getAllOfflineBooks()` cover backfill plus once-per-session conditional `/read/<id>` Service Worker shell warming (`warmReaderShellInServiceWorker`) when online with existing offline books; expose `requestPersistentStorage` and opportunistically invoke it after `saveOfflineBook` succeeds in `downloadBook`, pre-warm `BookReaderClient` + `preloadReaderDrawers()` and modal/archive JS chunks dynamically after `downloadBook`, coalesce bulk IndexedDB notifications via `withBatchedOfflineStorageNotifications`, and ignore stale epoch snapshots atomically.
  * @rationale Consolidating subscriptions into one reference-counted module store eliminates N× IndexedDB full-blob scans, duplicate `window` listeners, and Frame-1 pill/shelf flicker across view switches while preserving stale-epoch rejection and Rule-9 device-storage teardown.
  * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-086, ADR-089
  */
@@ -15,6 +15,7 @@ import { QueryClientContext } from '@tanstack/react-query';
 import type { CatalogBook, Book, Author } from '@/types/book.types';
 import {
   getOfflineBookIds,
+  getOfflineBookCover,
   getAllOfflineBooks,
   getAllOfflineBookMetas,
   getAllOfflineBookMetasAndUsage,
@@ -36,7 +37,12 @@ import {
   resolveBestAuthorListFromPools,
 } from '@/lib/book-metadata';
 import { buildR2CoverUrl, isValidRasterImageBlob } from '@/lib/utils';
+import {
+  buildBookContentQueryKey,
+  isCorruptedBinaryBookText,
+} from '@/hooks/queries/useBookContent';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
+import { useJurisdictionStore } from '@/stores/useJurisdictionStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 
 export const OFFLINE_BOOKS_UPDATED_EVENT =
@@ -45,9 +51,15 @@ export const OFFLINE_DOWNLOADING_EVENT = 'bookarium:offline-downloading';
 
 async function prefetchValidatedCoverBlob(bookId: number): Promise<Blob | undefined> {
   try {
+    if (typeof getOfflineBookCover === 'function') {
+      const cachedCover = await getOfflineBookCover(bookId);
+      if (cachedCover && (await isValidRasterImageBlob(cachedCover))) {
+        return cachedCover;
+      }
+    }
     const coverUrl = buildR2CoverUrl(bookId);
     if (!coverUrl) return undefined;
-    const imgRes = await fetch(coverUrl);
+    const imgRes = await fetch(coverUrl, { cache: 'force-cache' });
     if (!imgRes.ok) return undefined;
     const candidateBlob = await imgRes.blob();
     return (await isValidRasterImageBlob(candidateBlob)) ? candidateBlob : undefined;
@@ -537,7 +549,9 @@ function subscribeOfflineStore(listener: () => void): () => void {
   if (isFirstSubscriber) {
     scheduleCoverBackfillOnce();
   }
-  void syncFromStorage(true);
+  if (isFirstSubscriber || !offlineStoreSnapshot.isLoaded) {
+    void syncFromStorage(true);
+  }
 
   return () => {
     storeSubscribers.delete(listener);
@@ -669,14 +683,25 @@ export function useOfflineBooks() {
             import('@/lib/epub/epub-reader'),
           ]);
         } else {
-          const cachedText = queryClient?.getQueryData<string>(['book-content', undefined, book.id]);
-          let text = cachedText && cachedText.trim().length > 0 ? cachedText : '';
+          const jurisdictionState = useJurisdictionStore.getState();
+          const bookContentKey = buildBookContentQueryKey(
+            book.id,
+            jurisdictionState.overrideCountry || jurisdictionState.country || 'US'
+          );
+          const cachedText = queryClient?.getQueryData<string>(bookContentKey);
+          let text =
+            cachedText && cachedText.trim().length > 0 && !isCorruptedBinaryBookText(cachedText)
+              ? cachedText
+              : '';
           if (!text) {
             const res = await fetch(`${API_ENDPOINTS.INTERNAL_API_CONTENT}?id=${book.id}`);
             if (!res.ok) throw new Error('Failed to fetch book content');
             text = await res.text();
             if (!text || text.trim().length === 0) throw new Error('Empty text received');
-            queryClient?.setQueryData(['book-content', undefined, book.id], text);
+            if (isCorruptedBinaryBookText(text)) {
+              throw new Error('Received corrupted binary book content from upstream.');
+            }
+            queryClient?.setQueryData(bookContentKey, text);
           }
 
           const coverBlob = await prefetchValidatedCoverBlob(book.id);

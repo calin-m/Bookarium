@@ -1,7 +1,7 @@
 /**
  * @module src/app/(public)/collections/page
- * @scope 24h ISR canonical SEO directory listing Project Gutenberg Curated Reading Lists and Main Categories from `public.catalog_taxonomies` with live book counts and cross-links to `/genres`, `/authors`, `/eras`, and `/popular`.
- * @invariant Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, query `fetchCatalogTaxonomiesByKind('reading_list')` and `fetchCatalogTaxonomiesByKind('category')` cleanly through 24h `unstable_cache` with curated Mode-0 fallback, expose crawlable `<Link href="/collections/[slug]">` cards in ISR HTML, and serialize Schema.org `CollectionPage` + `BreadcrumbList` via `serializeJsonLd`.
+ * @scope 7d ISR canonical SEO directory listing Project Gutenberg Curated Reading Lists and Main Categories from `public.catalog_taxonomies` with live book counts and cross-links to `/genres`, `/authors`, `/eras`, and `/popular`.
+ * @invariant Export `revalidate = 604800`, remain free of `cookies()`/`headers()`/`force-dynamic`, query `fetchCatalogTaxonomiesByKind('reading_list')` and `fetchCatalogTaxonomiesByKind('category')` cleanly through 24h `unstable_cache` with curated Mode-0 fallback, expose crawlable `<Link href="/collections/[slug]">` cards in ISR HTML, and serialize Schema.org `CollectionPage` + `BreadcrumbList` via `serializeJsonLd`.
  * @rationale Giving Project Gutenberg's Reading Lists and Main Categories an Edge-cached indexable directory distributes authority evenly across curated collections with zero per-hit Fluid CPU.
  * @adr ADR-016, ADR-080, ADR-090, ADR-091, ADR-092
  */
@@ -19,7 +19,7 @@ import { fetchCatalogTaxonomiesByKind } from '@/lib/catalog/seo-hub-data';
 import { DiscoveryDirectoryShell } from '@/components/presentation/DiscoveryDirectoryShell';
 
 const DIRECTORY_TITLE = 'Curated Reading Lists & Literature Categories';
-export const revalidate = 86400;
+export const revalidate = 604800;
 const DIRECTORY_DESCRIPTION =
   'Browse curated Project Gutenberg reading lists, prize winners, Nobel selections, and subject categories free online on Bookarium. Instant browser reading and offline EPUB downloads.';
 

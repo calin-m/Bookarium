@@ -73,6 +73,7 @@ export interface CompendiumFilterDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   isAuthorView: boolean;
+  isCollectionView?: boolean;
   activeTab: CompendiumTab;
   selectedEraId: string;
   selectedLetter: string;
@@ -92,6 +93,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
   isOpen,
   onClose,
   isAuthorView,
+  isCollectionView = false,
   activeTab,
   selectedEraId,
   selectedLetter,
@@ -168,8 +170,9 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
     }
   }
 
+  const isDetailView = isAuthorView || isCollectionView;
   const showBrowseControls =
-    !isAuthorView &&
+    !isDetailView &&
     (activeTab === 'authors' ||
       activeTab === 'reading_lists' ||
       activeTab === 'categories' ||
@@ -177,7 +180,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
 
   const stagedFilterCount = useMemo(() => {
     const parsedMin = parseInt(draftMinBooksInput, 10) || 0;
-    if (isAuthorView) {
+    if (isDetailView) {
       return draftBibSort !== 'popular' ? 1 : 0;
     }
     if (activeTab === 'authors') {
@@ -196,7 +199,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
     }
     return 0;
   }, [
-    isAuthorView,
+    isDetailView,
     activeTab,
     draftEraId,
     draftLetter,
@@ -257,13 +260,13 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
       onResetAll={handleReset}
       onApply={handleApply}
     >
-      {/* Author Bibliography Sort */}
-      {isAuthorView && (
+      {/* Author Bibliography / Collection Sort */}
+      {isDetailView && (
         <div className="space-y-2.5">
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-primary">
-            Bibliography Sort
+            {isCollectionView ? 'Collection Sort' : 'Bibliography Sort'}
           </h4>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Bibliography sort order">
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={isCollectionView ? 'Collection sort order' : 'Bibliography sort order'}>
             {BIB_SORT_OPTIONS.map((option) => {
               const selected = draftBibSort === option.value;
               return (
@@ -288,7 +291,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
       )}
 
       {/* Minimum Books (Numeric Type-In + Quick-Fill Chips) */}
-      {!isAuthorView && (activeTab === 'authors' || activeTab === 'timeline') && (
+      {!isDetailView && (activeTab === 'authors' || activeTab === 'timeline') && (
         <div className="space-y-2.5">
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-primary">
             Minimum Books Per Author
@@ -342,7 +345,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
       )}
 
       {/* Historical Era (Authors) */}
-      {!isAuthorView && activeTab === 'authors' && (
+      {!isDetailView && activeTab === 'authors' && (
         <div className="space-y-2.5">
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-primary flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" /> Historical Era
@@ -372,7 +375,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
       )}
 
       {/* Author Sort Order */}
-      {!isAuthorView && activeTab === 'authors' && (
+      {!isDetailView && activeTab === 'authors' && (
         <div className="space-y-2.5">
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-primary">
             Sort Order
@@ -402,7 +405,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
       )}
 
       {/* Initial Letter Jump (Authors) */}
-      {!isAuthorView && activeTab === 'authors' && (
+      {!isDetailView && activeTab === 'authors' && (
         <div className="space-y-2.5">
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-primary">
             Initial Letter
@@ -440,7 +443,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
       )}
 
       {/* Reading Lists / Categories Sort */}
-      {!isAuthorView && (activeTab === 'reading_lists' || activeTab === 'categories') && (
+      {!isDetailView && (activeTab === 'reading_lists' || activeTab === 'categories') && (
         <div className="space-y-2.5">
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-primary">
             Sort Order
@@ -470,7 +473,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
       )}
 
       {/* Historical Period (Timeline) */}
-      {!isAuthorView && activeTab === 'timeline' && timelineBuckets.length > 0 && (
+      {!isDetailView && activeTab === 'timeline' && timelineBuckets.length > 0 && (
         <div className="space-y-2.5">
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-primary">
             Historical Period
@@ -528,7 +531,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
               activeClassName="bg-card text-primary shadow-xs"
               inactiveClassName="text-muted-foreground hover:text-foreground"
               options={[
-                { value: 'pagination', label: 'Pages (Default)' },
+                { value: 'pagination', label: 'Pages' },
                 { value: 'load_more', label: 'Load More' },
               ]}
             />

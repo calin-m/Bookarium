@@ -73,14 +73,26 @@ export function DiscoveryDirectoryShell({
               </span>
             </Link>
 
-            <Link
-              href={ROUTES.HOME}
-              prefetch={false}
-              className="text-xs font-mono uppercase tracking-wider text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
+            <nav
+              aria-label="Discovery directory navigation"
+              className="flex items-center gap-4 text-xs font-mono uppercase tracking-wider"
             >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Back to Catalog</span>
-            </Link>
+              <Link
+                href={ROUTES.HOME}
+                prefetch={false}
+                className="text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Back to Catalog</span>
+              </Link>
+              <Link
+                href={ROUTES.COMPENDIUM}
+                prefetch={false}
+                className="text-foreground hover:text-primary transition-colors"
+              >
+                Compendium
+              </Link>
+            </nav>
           </div>
         </header>
 

@@ -510,10 +510,14 @@ describe('api-utils', () => {
     it('synchronizes scraper bot identifiers across robots directives and raw-text bot detection', () => {
       expect(DISALLOWED_SCRAPER_BOT_USER_AGENTS).toContain('GPTBot');
       expect(DISALLOWED_SCRAPER_BOT_USER_AGENTS).toContain('ClaudeBot');
+      expect(DISALLOWED_SCRAPER_BOT_USER_AGENTS).toContain('meta-webindexer');
       for (const bot of DISALLOWED_SCRAPER_BOT_USER_AGENTS) {
         expect(isDisallowedRawTextBotUserAgent(`${bot}/1.0`)).toBe(true);
         expect(isDisallowedScraperBotUserAgent(`${bot}/1.0`)).toBe(true);
       }
+      expect(isDisallowedScraperBotUserAgent('meta-webindexer/1.0')).toBe(true);
+      expect(isDisallowedRawTextBotUserAgent('meta-webindexer/1.0')).toBe(true);
+      expect(isDisallowedScraperBotUserAgent('Amzn-SearchBot/0.1')).toBe(false);
       expect(isDisallowedScraperBotUserAgent('Mozilla/5.0 (compatible; Googlebot/2.1)')).toBe(false);
       expect(isDisallowedScraperBotUserAgent(null)).toBe(false);
     });

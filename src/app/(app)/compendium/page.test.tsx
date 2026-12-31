@@ -3,10 +3,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 const mockIsClientSideNavigation = vi.fn<() => Promise<boolean>>();
+const mockIsServiceWorkerPrecacheRequest = vi.fn<() => Promise<boolean>>();
 const mockFetchCatalogTaxonomiesByKind = vi.fn();
 
 vi.mock('@/lib/server-rsc-nav', () => ({
   isClientSideNavigation: () => mockIsClientSideNavigation(),
+  isServiceWorkerPrecacheRequest: () => mockIsServiceWorkerPrecacheRequest(),
 }));
 
 vi.mock('@/lib/catalog/seo-hub-data', () => ({
@@ -26,6 +28,7 @@ import CompendiumPage from './page';
 describe('CompendiumPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIsServiceWorkerPrecacheRequest.mockResolvedValue(false);
   });
 
   it('hydrates 24h-cached taxonomies on cold SSR document loads', async () => {
@@ -45,6 +48,17 @@ describe('CompendiumPage', () => {
 
   it('skips SSR taxonomy fetches on client RSC transitions', async () => {
     mockIsClientSideNavigation.mockResolvedValue(true);
+
+    const element = await CompendiumPage();
+    render(element);
+
+    expect(mockFetchCatalogTaxonomiesByKind).not.toHaveBeenCalled();
+    expect(screen.getByTestId('mock-compendium-client')).toHaveTextContent('client-nav');
+  });
+
+  it('skips SSR taxonomy fetches on Service Worker precache requests', async () => {
+    mockIsClientSideNavigation.mockResolvedValue(false);
+    mockIsServiceWorkerPrecacheRequest.mockResolvedValue(true);
 
     const element = await CompendiumPage();
     render(element);

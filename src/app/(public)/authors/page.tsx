@@ -1,7 +1,7 @@
 /**
  * @module src/app/(public)/authors/page
- * @scope 24h ISR canonical SEO directory listing verified classic public-domain authors from `public.catalog_taxonomies` (`kind = 'author'`) alongside lifespan dates and readable book counts.
- * @invariant Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, query `fetchCatalogTaxonomiesByKind('author')` via 24h `unstable_cache` with deterministic Mode-0 `CURATED_AUTHOR_TAXONOMIES` fallback, expose crawlable `<Link href="/authors/[slug]">` cards in ISR HTML, and emit strict XSS-safe Schema.org `CollectionPage` + `BreadcrumbList` scripts.
+ * @scope 7d ISR canonical SEO directory listing verified classic public-domain authors from `public.catalog_taxonomies` (`kind = 'author'`) alongside lifespan dates and readable book counts.
+ * @invariant Export `revalidate = 604800`, remain free of `cookies()`/`headers()`/`force-dynamic`, query `fetchCatalogTaxonomiesByKind('author')` via 24h `unstable_cache` with deterministic Mode-0 `CURATED_AUTHOR_TAXONOMIES` fallback, expose crawlable `<Link href="/authors/[slug]">` cards in ISR HTML, and emit strict XSS-safe Schema.org `CollectionPage` + `BreadcrumbList` scripts.
  * @rationale Providing an Edge-cached author index distributes PageRank across verified contributors (`>= 3` readable volumes) with zero per-hit Fluid CPU.
  * @adr ADR-016, ADR-080, ADR-090, ADR-091, ADR-092
  */
@@ -21,7 +21,7 @@ import { fetchCatalogTaxonomiesByKind } from '@/lib/catalog/seo-hub-data';
 import { DiscoveryDirectoryShell } from '@/components/presentation/DiscoveryDirectoryShell';
 
 const DIRECTORY_TITLE = 'Classic Public Domain Authors & Literary Giants';
-export const revalidate = 86400;
+export const revalidate = 604800;
 const DIRECTORY_DESCRIPTION =
   'Browse canonical authors across world literature—from Jane Austen, Mary Shelley, and Charles Dickens to Dostoyevsky, Jules Verne, and Plato—free to read online on Bookarium.';
 

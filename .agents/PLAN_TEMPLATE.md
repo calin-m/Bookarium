@@ -66,7 +66,7 @@ Run `npm.cmd run plan:impact -- <planned-files>` first to generate exact `T1`–
 | Sub-Stage | Exact Target File(s) & Section / Lookup Key | Planned Update (or grep-verified `N/A`) |
 | :--- | :--- | :--- |
 | **Stage `4a`** (Upstream Generators & Verifiers) | _e.g. `scripts/generate-architecture-matrix.js` (`scriptMetaMap`, `livingDocs`), `scripts/verify-build.js`_ | _Exact change_ |
-| **Stage `4b`** (Release Ledger & ADRs) | _e.g. `scripts/generate-changelog.js` (`ACTIVE_RELEASES[0]`), `docs/DECISIONS.md`_ | _Exact change_ |
+| **Stage `4b`** (Release Ledger & ADRs) | _e.g. `scripts/generate-changelog.js` (`UNRELEASED`), `docs/DECISIONS.md`_ | _Exact change_ |
 | **Stage `4c`** (Editable Static Guides & Templates) | _e.g. `README.md`, `docs/PIPELINE_GUIDE.md`, `.agents/AGENTS.md`_ | _Exact change_ |
 
 ---

@@ -31,6 +31,9 @@ describe('ROUTES Configuration', () => {
     expect(ROUTES.COLLECTION('best-books')).toBe('/collections/best-books');
     expect(ROUTES.COLLECTION_PAGE('best-books', 2)).toBe('/collections/best-books/page/2');
     expect(ROUTES.AUTHOR('jane-austen')).toBe('/authors/jane-austen');
+    expect(ROUTES.COMPENDIUM_COLLECTION('Harvard-Classics')).toBe(
+      '/compendium?collection=harvard-classics'
+    );
     expect(ROUTES.ERA('19th-century')).toBe('/eras/19th-century');
     expect(ROUTES.POPULAR_PAGE(2)).toBe('/popular/page/2');
   });

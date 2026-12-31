@@ -21,7 +21,7 @@ describe('sitemap() route handler', () => {
   });
 
   it('configures 24h ISR revalidation and exposes synchronous curated classics when Supabase is unconfigured', async () => {
-    expect(revalidate).toBe(86400);
+    expect(revalidate).toBe(604800);
     expect(SITEMAP_TOP_BOOKS_LIMIT).toBe(1000);
     expect(SITEMAP_MAX_AUTHORS).toBe(150);
     expect(SITEMAP_MIN_COLLECTION_BOOKS).toBe(15);

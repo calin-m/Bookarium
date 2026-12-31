@@ -26,7 +26,7 @@ If you discover a potential security vulnerability or sensitive data leak, pleas
 Before opening a PR, familiarize yourself with Bookarium's state and rendering paradigms:
 
 - **Framework**: Next.js 16 (App Router, `--webpack` production builds, local dev, and Pass 7 verification across Windows & Linux CI).
-- **Remote Data Fetching**: TanStack React Query (`useBooks`, `useFeaturedQuotes`, `useQuoteEnrichedBooks`, `useBookContent`, `useRichBookArchive`, `useBookTranslations`).
+- **Remote Data Fetching**: TanStack React Query (`useBooks`, `useFeaturedQuotes`, `useQuoteEnrichedBooks`, `useCatalogTaxonomies`, `useAuthorStats`, `useBookContent`, `useRichBookArchive`, `useBookTranslations`).
 - **Local-First State Management**: 10 Zustand stores (`useBookshelfStore`, `useReaderStore`, `useAuthStore`, `useFellowshipStore`, `useAnnotationStore`, `useAccoladesStore`, `useHabitsStore`, `useJurisdictionStore`, `usePreferencesStore`, `useThemeStore`).
 - **Background Threading**: Web Workers (`src/workers/gutenberg.worker.ts`, `useGutenbergParserWorker.ts`) offloading chapter regex splitting and pagination spread math.
 - **Self-Hosted Asset Proxy**: Same-origin `/api/books/content` route streaming pre-seeded cover artwork (`covers/<id>.jpg`), gzipped plain text (`books/<id>.txt.gz`), and fallback original archives (`books/<id>.epub`, `books/<id>.html.zip`, `MAX_R2_ARCHIVE_BYTES = 25 MiB`) strictly from private **Cloudflare R2** storage via AWS SigV4 (`src/lib/r2-client.ts`), failing closed (`404`/`503`) with zero runtime Project Gutenberg fallback or browser cover hotlinking.

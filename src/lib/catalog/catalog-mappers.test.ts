@@ -165,5 +165,35 @@ describe('catalog-mappers pure helpers', () => {
     expect(mapped[0].id).toBe(1342);
     expect(mapped[0].quotes).toHaveLength(1);
     expect(mapped[0].formats['text/plain; charset=utf-8']).toBe('/api/books/content?id=1342');
+
+    // Empty/sentinel-only quotes column preserves [] when selected vs undefined when omitted
+    const emptyQuotesMapped = mapDatabaseBookToCatalogBook({
+      id: 84,
+      title: 'Frankenstein',
+      authors: [],
+      translators: [],
+      subjects: [],
+      bookshelves: [],
+      languages: ['en'],
+      copyright: false,
+      download_count: 1000,
+      content_format: 'txt',
+      quotes: [],
+    });
+    expect(emptyQuotesMapped.quotes).toEqual([]);
+
+    const omittedQuotesMapped = mapDatabaseBookToCatalogBook({
+      id: 84,
+      title: 'Frankenstein',
+      authors: [],
+      translators: [],
+      subjects: [],
+      bookshelves: [],
+      languages: ['en'],
+      copyright: false,
+      download_count: 1000,
+      content_format: 'txt',
+    });
+    expect(omittedQuotesMapped.quotes).toBeUndefined();
   });
 });

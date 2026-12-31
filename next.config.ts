@@ -1,7 +1,7 @@
 /**
  * @module next.config
  * @scope Next.js application security headers, strict fallback Content-Security-Policy (paired with per-request nonces in `src/proxy.ts`), zero-remote image allowlist, and collection view rewrites.
- * @invariant Enforce `poweredByHeader: false`, `X-Frame-Options: DENY`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`, `base-uri 'self'`, `worker-src 'self' blob:`, `img-src 'self' data: blob:`, zero `'unsafe-inline'` in `script-src` on `/(.*)`, path-scoped `publicIsrCspHeader` (`script-src 'self' 'unsafe-inline'`) strictly on the 9 zero-auth read-only `(public)` static/ISR prefixes (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, `/privacy`, `/terms`, `/copyright`), strip `'unsafe-eval'` outside `isDev`, emit `Cross-Origin-Resource-Policy: cross-origin` + `s-maxage=604800` on static `/og/site.png`, emit `no-store` and `Referrer-Policy: origin` headers on `/auth/verify`, and emit HSTS (`max-age=63072000`) in production builds while locking `images.remotePatterns` to `[]` and setting `experimental.globalNotFound`, `staticGenerationMaxConcurrency: 4`, `staticGenerationMinPagesPerWorker: 100`, and `staticGenerationRetryCount: 2` for dual root layouts and single-worker build-time Supabase pool pacing.
+ * @invariant Enforce `poweredByHeader: false`, `X-Frame-Options: DENY`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`, `base-uri 'self'`, `worker-src 'self' blob:`, `img-src 'self' data: blob:`, zero `'unsafe-inline'` in `script-src` on `/(.*)`, path-scoped `publicIsrCspHeader` (`script-src 'self' 'unsafe-inline'`) strictly on the 9 zero-auth read-only `(public)` static/ISR prefixes (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, `/privacy`, `/terms`, `/copyright`), strip `'unsafe-eval'` outside `isDev`, emit `Cross-Origin-Resource-Policy: cross-origin` + `s-maxage=604800` on static `/og/site.png`, emit `no-store` and `Referrer-Policy: origin` headers on `/auth/verify`, permanently redirect `/page/1` discovery hub routes at the Edge (`308`), and emit HSTS (`max-age=63072000`) in production builds while locking `images.remotePatterns` to `[]` and setting `experimental.globalNotFound`, `staticGenerationMaxConcurrency: 4`, `staticGenerationMinPagesPerWorker: 250`, and `staticGenerationRetryCount: 2` for dual root layouts and single-worker build-time Supabase pool pacing.
  * @rationale Enforcing strict security headers and a zero-`'unsafe-inline'` fallback CSP on `/(.*)` blocks XSS, clickjacking, MIME sniffing, and external cover hotlinking across all authenticated/interactive routes (`(app)` layered with per-request `'nonce-...' 'strict-dynamic'` via `src/proxy.ts`), while narrowly scoping `publicIsrCspHeader` to cookie-free read-only `(public)` discovery hubs and static legal pages unlocks 24h Vercel Edge ISR / build-time static HTML caching.
  * @adr ADR-021, ADR-022, ADR-073, ADR-080, ADR-092
  */
@@ -69,7 +69,7 @@ const nextConfig: NextConfig = {
   experimental: {
     globalNotFound: true,
     staticGenerationMaxConcurrency: 4,
-    staticGenerationMinPagesPerWorker: 100,
+    staticGenerationMinPagesPerWorker: 250,
     staticGenerationRetryCount: 2,
   },
   env: {
@@ -77,6 +77,13 @@ const nextConfig: NextConfig = {
   },
   images: {
     remotePatterns: [],
+  },
+  async redirects() {
+    return [
+      { source: '/genres/:slug/page/1', destination: '/genres/:slug', permanent: true },
+      { source: '/popular/page/1', destination: '/popular', permanent: true },
+      { source: '/collections/:slug/page/1', destination: '/collections/:slug', permanent: true },
+    ];
   },
   async rewrites() {
     return [

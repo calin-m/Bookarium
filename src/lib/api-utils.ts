@@ -425,6 +425,7 @@ export const DISALLOWED_SCRAPER_BOT_USER_AGENTS = [
   'YandexBot',
   'Baiduspider',
   'Sogou',
+  'meta-webindexer',
 ] as const;
 
 const DISALLOWED_SCRAPER_BOT_UA_TOKENS = DISALLOWED_SCRAPER_BOT_USER_AGENTS.map((ua) =>

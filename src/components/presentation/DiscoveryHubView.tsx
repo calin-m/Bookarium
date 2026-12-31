@@ -1,9 +1,9 @@
 /**
  * @module src/components/presentation/DiscoveryHubView
- * @scope Pure Server Component rendering zero-JS `(public)` ISR discovery hub listings (genres, collections, authors, eras, popular, languages) alongside the leaf `'use client'` `<DiscoveryHubCoverImage />` island and shared `<DiscoveryDirectoryShell />`.
- * @invariant Keep `DiscoveryHubView` strictly free of `'use client'` directives and interactive state so zero `CatalogBook[]` arrays serialize into RSC flight payloads, while routing verified author links to canonical `/authors/[slug]` hubs and unverified names cleanly.
- * @rationale Eliminating client hydration from crawlable ISR hubs cuts HTML/RSC transfer weight and keeps `(public)` routes strictly nonce-free and cacheable at the Vercel Edge CDN.
- * @adr ADR-016, ADR-090, ADR-091
+ * @scope Pure Server Component rendering zero-JS `(public)` ISR discovery hub listings (genres, collections, authors, eras, popular, languages) with deterministic archival CSS spine/monogram bookplates and direct Compendium Dossier links.
+ * @invariant Keep `DiscoveryHubView` strictly free of `'use client'` directives, runtime `/covers/<id>.jpg` `<img>` requests, and interactive state so zero `CatalogBook[]` arrays serialize into RSC flight payloads and zero cover origin transfers occur, while routing verified author links to canonical `/authors/[slug]` hubs, linking header navigation to `/compendium`, and pairing each book card with `/compendium?book=<id>`.
+ * @rationale Eliminating client hydration and 24 raw cover fetches per hub page cuts HTML/RSC transfer weight by ~97%, prevents Hobby Origin Transfer & `429` exhaustion, and keeps `(public)` routes strictly nonce-free and cacheable at the Vercel Edge CDN.
+ * @adr ADR-016, ADR-090, ADR-091, ADR-092
  */
 
 import React from 'react';
@@ -26,7 +26,69 @@ import { resolveBookTags } from '@/lib/book-tags';
 import { resolveVerifiedAuthorHub } from '@/lib/seo-hubs';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Footer } from '@/components/presentation/Footer';
-import { DiscoveryHubCoverImage } from '@/components/presentation/DiscoveryHubCoverImage';
+
+const ARCHIVAL_SPINE_PALETTES = [
+  'border-l-amber-700 dark:border-l-amber-400 sepia:border-l-amber-300 bg-amber-500/8',
+  'border-l-emerald-700 dark:border-l-emerald-400 sepia:border-l-emerald-300 bg-emerald-500/8',
+  'border-l-sky-700 dark:border-l-sky-400 sepia:border-l-sky-300 bg-sky-500/8',
+  'border-l-rose-700 dark:border-l-rose-400 sepia:border-l-rose-300 bg-rose-500/8',
+  'border-l-indigo-700 dark:border-l-indigo-400 sepia:border-l-indigo-300 bg-indigo-500/8',
+  'border-l-stone-600 dark:border-l-stone-400 sepia:border-l-stone-300 bg-stone-500/10',
+] as const;
+
+function buildBookMonogram(title: string): string {
+  const letters = title
+    .replace(/^(the|a|an)\s+/i, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word[0]?.toUpperCase() ?? '')
+    .filter((ch) => /[A-Z0-9]/.test(ch));
+  if (letters.length === 0) return 'BK';
+  return letters.slice(0, 2).join('');
+}
+
+function renderHubBookPlate(book: CatalogBook) {
+  const palette = ARCHIVAL_SPINE_PALETTES[Math.abs(book.id) % ARCHIVAL_SPINE_PALETTES.length];
+  const formatLabel =
+    book.content_format === 'epub'
+      ? 'EPUB'
+      : book.content_format === 'html_zip'
+        ? 'HTML'
+        : 'TXT';
+  const monogram = buildBookMonogram(book.title);
+  const reads =
+    typeof book.download_count === 'number' && book.download_count > 0
+      ? `${book.download_count.toLocaleString('en-US')} reads`
+      : null;
+
+  return (
+    <div
+      className={`border-b border-border/60 border-l-4 px-4 py-3 flex items-center justify-between gap-3 ${palette}`}
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <span
+          aria-hidden="true"
+          className="w-9 h-9 rounded-lg border border-border/80 bg-background/90 flex items-center justify-center font-serif font-bold text-sm tracking-tight text-foreground shrink-0"
+        >
+          {monogram}
+        </span>
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
+            <span>#{book.id}</span>
+            <span aria-hidden="true">•</span>
+            <span className="font-semibold text-foreground/80">{formatLabel}</span>
+          </div>
+          {reads && (
+            <p className="text-[11px] font-mono text-muted-foreground truncate">
+              {reads}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export type DiscoveryHubType =
   | 'genre'
@@ -65,6 +127,7 @@ export interface DiscoveryHubViewProps {
   siblingLinks: DiscoveryHubSiblingLink[];
   directoryHref?: string;
   directoryLabel?: string;
+  hideDirectoryBreadcrumb?: boolean;
   pagination?: DiscoveryHubPagination;
   verifiedAuthors?: ReadonlyArray<{ slug: string; label?: string }>;
 }
@@ -80,6 +143,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
   siblingLinks,
   directoryHref = ROUTES.GENRES,
   directoryLabel = 'Collections',
+  hideDirectoryBreadcrumb = false,
   pagination,
   verifiedAuthors,
 }) => {
@@ -135,6 +199,13 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
               <span>Catalog</span>
             </Link>
             <Link
+              href={ROUTES.COMPENDIUM}
+              prefetch={false}
+              className="text-muted-foreground hover:text-primary transition-colors"
+            >
+              Compendium
+            </Link>
+            <Link
               href={ROUTES.GENRES}
               prefetch={false}
               className="text-foreground hover:text-primary transition-colors"
@@ -152,10 +223,14 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
             {SITE_CONFIG.NAME}
           </Link>
           <span aria-hidden="true">/</span>
-          <Link href={directoryHref} prefetch={false} className="hover:text-primary transition-colors">
-            {directoryLabel}
-          </Link>
-          <span aria-hidden="true">/</span>
+          {!hideDirectoryBreadcrumb && (
+            <>
+              <Link href={directoryHref} prefetch={false} className="hover:text-primary transition-colors">
+                {directoryLabel}
+              </Link>
+              <span aria-hidden="true">/</span>
+            </>
+          )}
           <span className="text-foreground font-medium">{title}</span>
         </nav>
 
@@ -181,11 +256,13 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
               <span>{filterCatalogLabel}</span>
             </Link>
             <Link
-              href={ROUTES.GENRES}
+              href={directoryHref === ROUTES.POPULAR ? ROUTES.GENRES : directoryHref}
               prefetch={false}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-card text-xs font-mono uppercase tracking-wider hover:border-primary/60 hover:text-primary transition-colors"
             >
-              Browse All Genres & Languages
+              {directoryHref === ROUTES.POPULAR
+                ? 'Browse All Genres & Languages'
+                : `Browse All ${directoryLabel}`}
             </Link>
           </div>
         </section>
@@ -244,14 +321,14 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
                 return (
                   <article
                     key={book.id}
-                    className="flex flex-col justify-between rounded-xl border border-border bg-card overflow-hidden shadow-2xs hover:border-primary/50 transition-colors"
+                    className="flex flex-col justify-between rounded-xl border border-border bg-card overflow-hidden shadow-booksaw hover:border-primary/50 hover:shadow-booksaw-hover transition-all"
                   >
                     <Link
                       href={ROUTES.READ(book.id)}
                       prefetch={false}
-                      className="block aspect-[3/4] bg-muted relative overflow-hidden group"
+                      className="block group"
                     >
-                      <DiscoveryHubCoverImage bookId={book.id} title={book.title} />
+                      {renderHubBookPlate(book)}
                     </Link>
 
                     <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
@@ -293,14 +370,24 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
                         )}
                       </div>
 
-                      <Link
-                        href={ROUTES.READ(book.id)}
-                        prefetch={false}
-                        className="inline-flex items-center justify-center gap-1.5 w-full px-3 py-2 rounded-lg bg-foreground text-background text-xs font-mono uppercase tracking-wider font-semibold hover:opacity-90 transition-opacity"
-                      >
-                        <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Read Free Online</span>
-                      </Link>
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={ROUTES.READ(book.id)}
+                          prefetch={false}
+                          className="inline-flex items-center justify-center gap-1.5 flex-1 px-3 py-2 rounded-lg bg-foreground text-background text-xs font-mono uppercase tracking-wider font-semibold hover:opacity-90 transition-opacity"
+                        >
+                          <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Read Free Online</span>
+                        </Link>
+                        <Link
+                          href={ROUTES.COMPENDIUM_BOOK(book.id)}
+                          prefetch={false}
+                          aria-label={`Inspect bibliographic dossier for ${book.title}`}
+                          className="inline-flex items-center justify-center px-3 py-2 rounded-lg border border-border bg-background text-xs font-mono uppercase tracking-wider text-muted-foreground hover:text-primary hover:border-primary/60 transition-colors shrink-0"
+                        >
+                          Dossier
+                        </Link>
+                      </div>
                     </div>
                   </article>
                 );

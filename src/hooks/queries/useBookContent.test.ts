@@ -535,8 +535,14 @@ describe('useBookContent hook', () => {
   });
 
   it('detects corrupted binary book payloads accurately via isCorruptedBinaryBookText without false positives on Unicode prose', async () => {
-    const { isCorruptedBinaryBookText } = await import('./useBookContent');
+    const { isCorruptedBinaryBookText, buildBookContentQueryKey } = await import('./useBookContent');
 
+    expect(buildBookContentQueryKey(1342, 'de', 'https://example.com/ignored')).toEqual([
+      'book-content',
+      undefined,
+      1342,
+      'DE',
+    ]);
     expect(isCorruptedBinaryBookText('')).toBe(false);
     expect(isCorruptedBinaryBookText('It is a truth universally acknowledged — café, naïve, œuvre, «bonjour».')).toBe(false);
     expect(isCorruptedBinaryBookText(`Clean prose with one stray \uFFFD symbol. ${'word '.repeat(60)}`)).toBe(false);

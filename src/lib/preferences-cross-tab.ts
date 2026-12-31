@@ -1,13 +1,17 @@
 /**
  * @module src/lib/preferences-cross-tab
  * @scope Zero-network cross-tab preference synchronization via `window` `storage` events for theme, navigation/library, reader typography, and annotation privacy stores.
- * @invariant Listen strictly to `event.storageArea === window.localStorage` matching `CROSS_TAB_PREFERENCE_STORAGE_KEYS` (or `event.key === null` on storage clear), rehydrate affected persisted Zustand stores via `persist.rehydrate()`, mirror hydrated theme changes to `document.documentElement` (`applyThemeToDocument`) and `useReaderStore.setState({ theme })`, and never invoke `schedulePreferencesCloudSync()` from sibling-tab storage events so zero duplicate Supabase writes occur.
+ * @invariant Listen strictly to `event.storageArea === window.localStorage` matching `CROSS_TAB_PREFERENCE_STORAGE_KEYS` (or `event.key === null` on storage clear), ignore no-op events where `event.newValue !== null && event.newValue === event.oldValue`, rehydrate affected persisted Zustand stores via `persist.rehydrate()`, mirror hydrated theme changes to `document.documentElement` (`applyThemeToDocument(nextTheme, { writeCookie: false })` to avoid ping-pong writes) and `useReaderStore.setState({ theme })` strictly when changed, and never invoke `schedulePreferencesCloudSync()` from sibling-tab storage events so zero duplicate Supabase writes occur.
  * @rationale Keeping sibling tabs visually synchronized in memory prevents jarring stale theme or typography overrides without incurring any network or BroadcastChannel overhead.
  * @adr ADR-009, ADR-042, ADR-080, ADR-086
  */
 
 import { STORAGE_KEYS } from '@/config/site-config';
-import { useThemeStore, applyThemeToDocument } from '@/stores/useThemeStore';
+import {
+  useThemeStore,
+  applyThemeToDocument,
+  rehydrateThemeFromCrossTab,
+} from '@/stores/useThemeStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import { useReaderStore } from '@/stores/useReaderStore';
 import { useAnnotationStore } from '@/stores/useAnnotationStore';
@@ -49,12 +53,17 @@ export function subscribeCrossTabPreferencesSync(): () => void {
     if (key !== null && !CROSS_TAB_PREFERENCE_STORAGE_KEYS.has(key)) {
       return;
     }
+    if (key !== null && event.newValue !== null && event.newValue === event.oldValue) {
+      return;
+    }
 
     if (key === null || key === STORAGE_KEYS.THEME) {
-      safeRehydrate(useThemeStore);
+      rehydrateThemeFromCrossTab();
       const nextTheme = useThemeStore.getState().theme;
-      applyThemeToDocument(nextTheme);
-      useReaderStore.setState({ theme: nextTheme });
+      applyThemeToDocument(nextTheme, { writeCookie: false });
+      if (useReaderStore.getState().theme !== nextTheme) {
+        useReaderStore.setState({ theme: nextTheme });
+      }
     }
 
     if (key === null || key === STORAGE_KEYS.PREFERENCES) {

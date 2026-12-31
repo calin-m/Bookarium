@@ -50,6 +50,7 @@ describe('CompendiumFilterDrawer', () => {
 
     render(<CompendiumFilterDrawer {...makeProps({ onApply, onClose, onResetAll })} />);
     expect(screen.getByTestId('compendium-filter-drawer')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pages' })).toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId('compendium-drawer-min-books-input'), {
       target: { value: '17abc' },
@@ -94,6 +95,13 @@ describe('CompendiumFilterDrawer', () => {
     expect(screen.queryByTestId('compendium-drawer-min-books-input')).not.toBeInTheDocument();
 
     rerender(<CompendiumFilterDrawer {...makeProps({ isAuthorView: true })} />);
+    expect(screen.getByRole('radio', { name: 'Newest Added' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load More' })).not.toBeInTheDocument();
+
+    rerender(
+      <CompendiumFilterDrawer {...makeProps({ isAuthorView: false, isCollectionView: true })} />
+    );
+    expect(screen.getByText('Collection Sort')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Newest Added' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Load More' })).not.toBeInTheDocument();
   });

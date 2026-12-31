@@ -235,6 +235,13 @@ describe('useBookPassageShuffle', () => {
     writeCachedBookPassages(77777, mockSupabasePassages);
     expect(readCachedBookPassages(77777)).toEqual(mockSupabasePassages);
 
+    // Repeated reads against unchanged raw localStorage reuse memoized object without re-parsing
+    const parseSpy = vi.spyOn(JSON, 'parse');
+    expect(readCachedBookPassages(77777)).toEqual(mockSupabasePassages);
+    expect(readCachedBookPassages(77777)).toEqual(mockSupabasePassages);
+    expect(parseSpy).not.toHaveBeenCalled();
+    parseSpy.mockRestore();
+
     const contentSpy = vi.spyOn(useBookContentModule, 'useBookContent');
     const { result } = renderHook(
       () =>

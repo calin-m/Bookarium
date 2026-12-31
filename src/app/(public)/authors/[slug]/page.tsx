@@ -1,8 +1,8 @@
 /**
  * @module src/app/(public)/authors/[slug]/page
- * @scope 24h ISR indexable Server Component author bibliography hub (`/authors/[slug]`) rendering popularity-ranked canonical `'US'` public-domain works for verified `catalog_taxonomies` contributors alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
- * @invariant Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` strictly against `resolveAuthorTaxonomyBySlug` (`notFound()` ahead of `public.books` search), query `fetchAuthorHubBooks(author.slug, displayName, 'US')` backed by `idx_books_search_vector` (`authors` tokens) + strict author slug filtering, and serve canonical `/authors/[slug]` metadata.
- * @rationale Serving canonical US bibliographies under 24h Edge-cached ISR captures author-specific search intent with zero per-hit Fluid CPU while `/read/[id]` and `/api/books/content` remain strict per-country `HTTP 451` gates.
+ * @scope 7d ISR indexable Server Component author bibliography hub (`/authors/[slug]`) rendering popularity-ranked canonical `'US'` public-domain works for verified `catalog_taxonomies` contributors alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
+ * @invariant Export `revalidate = 604800`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` strictly against `resolveAuthorTaxonomyBySlug` (`notFound()` ahead of `public.books` search), query `fetchAuthorHubBooks(author.slug, displayName, 'US')` backed by `idx_books_search_vector` (`authors` tokens) + strict author slug filtering, and serve canonical `/authors/[slug]` metadata.
+ * @rationale Serving canonical US bibliographies under 7d Edge-cached ISR captures author-specific search intent with zero per-hit Fluid CPU while `/read/[id]` and `/api/books/content` remain strict per-country `HTTP 451` gates.
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-090, ADR-091, ADR-092
  */
 
@@ -16,6 +16,7 @@ import {
   buildDiscoveryHubStructuredData,
   buildDiscoveryPageMetadata,
   formatAuthorDisplayName,
+  selectHubSiblingEntries,
 } from '@/lib/seo-hubs';
 import {
   fetchAuthorHubBooks,
@@ -25,7 +26,7 @@ import {
 import { DiscoveryHubView } from '@/components/presentation/DiscoveryHubView';
 
 export const dynamic = 'force-static';
-export const revalidate = 86400;
+export const revalidate = 604800;
 
 interface AuthorHubPageProps {
   params: Promise<{ slug: string }>;
@@ -93,7 +94,7 @@ export default async function AuthorHubPage({ params }: AuthorHubPageProps) {
     })),
   });
 
-  const siblingLinks = allAuthors.slice(0, 12).map((entry) => ({
+  const siblingLinks = selectHubSiblingEntries(allAuthors, author.slug, 12).map((entry) => ({
     href: ROUTES.AUTHOR(entry.slug),
     label: formatAuthorDisplayName(entry.label) || entry.label,
     isCurrent: entry.slug === author.slug,

@@ -1,7 +1,7 @@
 /**
  * @module src/app/api/profiles/revalidate/route
  * @scope Authenticated, same-origin POST route handler surgically evicting a scholar's own `/u/[username]` metadata LRU (`evictServerProfileCache`), Next.js Data Cache tags (`scholar-profile:<handle>`, `scholar-card:<handle>`), and layout path cache after public profile or visibility edits.
- * @invariant Reject disallowed query parameters (`400 no-store`), enforce `profileRevalidateRateLimiter` (`429`), require strict same-origin CSRF checks via `isSameOriginBrowserRequest` (rejecting `cross-site`, `same-site`, and headerless requests -> `403 no-store`) and `Content-Type: application/json` (`415 no-store`), return `503 no-store` when Supabase is unconfigured, require an authenticated Supabase session (`401 no-store`), derive the primary handle strictly from `supabase.rpc('get_own_profile')` (never trusting arbitrary client handles), allow at most one validated optional `previousUsername` from a bounded JSON body (`<= 2048` bytes) only when `previousUsername === ownHandle` or `supabase.rpc('get_public_profile_by_username')` confirms no active public scholar owns that handle (failing closed on RPC errors or live owners), purge at most 2 handles via `evictServerProfileCache`, `revalidateTag(tag, { expire: 0 })`, and `revalidatePath('/u/<handle>', 'layout')`, and always respond `no-store` with `same-origin` CORP headers.
+ * @invariant Reject disallowed query parameters (`400 no-store`), enforce `profileRevalidateRateLimiter` (`429`, `maxDuration = 15`), require strict same-origin CSRF checks via `isSameOriginBrowserRequest` (rejecting `cross-site`, `same-site`, and headerless requests -> `403 no-store`) and `Content-Type: application/json` (`415 no-store`), return `503 no-store` when Supabase is unconfigured, require an authenticated Supabase session (`401 no-store`), derive the primary handle strictly from `supabase.rpc('get_own_profile')` (never trusting arbitrary client handles), allow at most one validated optional `previousUsername` from a bounded JSON body (`<= 2048` bytes) only when `previousUsername === ownHandle` or `supabase.rpc('get_public_profile_by_username')` confirms no active public scholar owns that handle (failing closed on RPC errors or live owners), purge at most 2 handles via `evictServerProfileCache`, `revalidateTag(tag, { expire: 0 })`, and `revalidatePath('/u/<handle>', 'layout')`, and always respond `no-store` with `same-origin` CORP headers.
  * @rationale Surgical per-handle invalidation ensures public sanctuary visibility toggles (`is_public = false`), bio edits, and handle renames propagate immediately without flushing unrelated scholars' caches or introducing unauthenticated purge abuse.
  * @adr ADR-022, ADR-033, ADR-080, ADR-086
  */
@@ -25,6 +25,8 @@ import {
   normalizeScholarHandle,
 } from '@/lib/public-profile-queries';
 import { evictServerProfileCache } from '@/app/(app)/u/[username]/profile-layout-utils';
+
+export const maxDuration = 15;
 
 const ALLOWED_REVALIDATE_QUERY_KEYS = new Set<string>();
 const MAX_BODY_BYTES = 2048;

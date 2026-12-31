@@ -1,7 +1,7 @@
 /**
  * @module src/lib/catalog/seo-hub-data
  * @scope Server-only SEO discovery data gateway (`fetchSsrHomeCatalogData`, `fetchGenreHubBooks`, `fetchLanguageHubBooks`, `fetchCatalogTaxonomiesByKind`, `resolveCollectionTaxonomyBySlug`, `fetchCollectionHubBooks`, `fetchAuthorHubBooks`, `fetchEraHubBooks`, `fetchPopularBooks`, `fetchRelatedBooksForReader`) backed by 24h cross-isolate Next.js Data Caching (`createOptionalDataCache`) and 78k-row `public.books` / `public.catalog_taxonomies` B-Tree / GIN indexes.
- * @invariant Strictly filter every PostgreSQL catalog query with `.eq('copyright', false).neq('content_format', 'none')` plus indexed `max_author_death_year <= cutoffYear` when `jurisdictionRule !== 'US_PUBLIC_DOMAIN'`, align queries with `idx_books_readable_id` (home `id DESC`), `idx_books_search_vector` (genre `websearch` OR tokens & author `plain` search + `download_count DESC`), `idx_books_bookshelves` (collection hubs routed via GIN-first `public.query_books_by_facet`), `idx_books_languages` (non-English language hubs routed via GIN-first `public.query_books_by_facet` with transparent `PGRST202` fallback), `idx_books_author_birth_year`/`death_year` (eras), `idx_books_readable_download_count` (popular & English hub), `idx_catalog_taxonomies_kind_count`, and `idx_book_translations_book_id` without ever chaining `.order('id')` in SQL, request `{ count: 'estimated' }` inside `fetchSsrHomeCatalogData` (`bookarium-ssr-home-catalog-v4`) and derive `next` from `rawRows.length >= SSR_HUB_BOOK_LIMIT` so Page 1 matches `/api/books` total counts, enforce `1 <= page <= MAX_HUB_PAGE` and allowlisted hubs ahead of cache/DB I/O, key 24h caches strictly by bounded `jurisdictionRule` buckets (`4` max), coalesce and memoize `fetchCatalogTaxonomiesByKind` inside `catalogTaxonomiesLruCache` (`__bookariumSsrTaxonomiesCache`, 24h TTL, non-empty results only, `clearSsrTaxonomyCache`), re-throw transient timeout/`57014` errors strictly during Next.js static export (`NEXT_IS_EXPORT_WORKER === 'true'` with Supabase configured) so `staticGenerationRetryCount: 2` retries cleanly, re-verify results via `isBookPublicDomainInJurisdiction`, and degrade gracefully to curated/null fallbacks at runtime whenever Supabase is unconfigured or unavailable.
+ * @invariant Strictly filter every PostgreSQL catalog query with `.eq('copyright', false).neq('content_format', 'none')` plus indexed `max_author_death_year <= cutoffYear` when `jurisdictionRule !== 'US_PUBLIC_DOMAIN'`, align queries with `idx_books_readable_id` (home `id DESC`), `idx_books_search_vector` (genre `websearch` OR tokens & author `plain` search + `download_count DESC`), `idx_books_bookshelves` (collection hubs routed via GIN-first `public.query_books_by_facet`), `idx_books_languages` (non-English language hubs routed via GIN-first `public.query_books_by_facet` with transparent `PGRST202` fallback), `idx_books_author_birth_year`/`death_year` (eras), `idx_books_readable_download_count` (popular & English hub), and `idx_catalog_taxonomies_kind_count` without ever chaining `.order('id')` in SQL, request `{ count: 'estimated' }` inside `fetchSsrHomeCatalogData` (`bookarium-ssr-home-catalog-v4`) and derive `next` from `rawRows.length >= SSR_HUB_BOOK_LIMIT` so Page 1 matches `/api/books` total counts, enforce `1 <= page <= MAX_HUB_PAGE` and allowlisted hubs ahead of cache/DB I/O, key 24h caches strictly by bounded `jurisdictionRule` buckets (`4` max), coalesce and memoize `fetchCatalogTaxonomiesByKind` inside `catalogTaxonomiesLruCache` (`__bookariumSsrTaxonomiesCache`, 24h TTL, non-empty results only, `clearSsrTaxonomyCache`), re-throw transient timeout/`57014` errors strictly during Next.js static export (`NEXT_IS_EXPORT_WORKER === 'true'` with Supabase configured) so `staticGenerationRetryCount: 2` retries cleanly, re-verify results via `isBookPublicDomainInJurisdiction`, and degrade gracefully to curated/null fallbacks at runtime whenever Supabase is unconfigured or unavailable.
  * @rationale Bounding SSR queries to 24-row, index-aligned slices and pre-aggregated taxonomy counts under 24h `unstable_cache` enables crawlable SSR HTML across `/`, `/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, and `/read/[id]` without exceeding Supabase Free Tier egress or PostgreSQL planner limits.
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-087, ADR-090, ADR-091
  */
@@ -51,7 +51,7 @@ import {
 
 export const SSR_HUB_BOOK_LIMIT = 24;
 export const SSR_RELATED_READER_LIMIT = 4;
-const SSR_TAXONOMY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const SSR_TAXONOMY_CACHE_TTL_MS = 5 * 60 * 1000;
 
 const catalogTaxonomiesLruCache = new BoundedLruCache<
   TaxonomyKind,
@@ -317,7 +317,7 @@ const fetchCachedGenreHubRows = createOptionalDataCache(
 );
 
 /**
- * Loads up to 32 popularity-ranked public-domain volumes per bounded page (`1..MAX_HUB_PAGE`)
+ * Loads up to `SSR_HUB_BOOK_LIMIT` (`24`) popularity-ranked public-domain volumes per bounded page (`1..MAX_HUB_PAGE`)
  * for a canonical genre slug (`/genres/[slug]` & `/genres/[slug]/page/[page]`).
  */
 export async function fetchGenreHubBooks(
@@ -427,7 +427,7 @@ const fetchCachedLanguageHubRows = createOptionalDataCache(
 );
 
 /**
- * Loads up to 32 popularity-ranked public-domain volumes for a canonical language code (`/languages/[code]`).
+ * Loads up to `SSR_HUB_BOOK_LIMIT` (`24`) popularity-ranked public-domain volumes for a canonical language code (`/languages/[code]`).
  */
 export async function fetchLanguageHubBooks(
   code: string,
@@ -518,7 +518,7 @@ const fetchCachedCatalogTaxonomiesByKind = createOptionalDataCache(
 
 /**
  * Fetches pre-aggregated PG Categories, Reading Lists, or Top Authors from `public.catalog_taxonomies`
- * via 24h Data Cache, falling back cleanly to static curated constants in Mode 0 or empty databases.
+ * via 24h Data Cache (`tags: ['catalog', 'taxonomies']`) and `5m` isolate LRU, falling back cleanly to static curated constants in Mode 0 or empty databases.
  */
 export const fetchCatalogTaxonomiesByKind = cache(
   async (kind: TaxonomyKind): Promise<CatalogTaxonomyItem[]> => {
@@ -643,7 +643,7 @@ const fetchCachedCollectionHubRows = createOptionalDataCache(
 );
 
 /**
- * Loads up to 32 popularity-ranked public-domain titles matching an exact PG Reading List or Category (`/collections/[slug]`).
+ * Loads up to `SSR_HUB_BOOK_LIMIT` (`24`) popularity-ranked public-domain titles matching an exact PG Reading List or Category (`/collections/[slug]`).
  */
 export async function fetchCollectionHubBooks(
   rawValue: string,
@@ -729,7 +729,7 @@ const fetchCachedAuthorHubRows = createOptionalDataCache(
 );
 
 /**
- * Loads up to 32 popularity-ranked works authored by a verified contributor (`/authors/[slug]`),
+ * Loads up to `SSR_HUB_BOOK_LIMIT` (`24`) popularity-ranked works authored by a verified contributor (`/authors/[slug]`),
  * hitting `idx_books_search_vector` (`authors` tokens) followed by exact JS author-slug matching.
  */
 export async function fetchAuthorHubBooks(
@@ -827,7 +827,7 @@ function doesAuthorMatchEra(
 }
 
 /**
- * Loads up to 32 popularity-ranked public-domain works matching one of the 6 curated literary eras (`/eras/[slug]`).
+ * Loads up to `SSR_HUB_BOOK_LIMIT` (`24`) popularity-ranked public-domain works matching one of the 6 curated literary eras (`/eras/[slug]`).
  */
 export async function fetchEraHubBooks(
   slug: string,
@@ -898,7 +898,7 @@ const fetchCachedPopularBooksRows = createOptionalDataCache(
 );
 
 /**
- * Loads up to 32 popularity-ranked public-domain titles per bounded page (`1..MAX_HUB_PAGE`)
+ * Loads up to `SSR_HUB_BOOK_LIMIT` (`24`) popularity-ranked public-domain titles per bounded page (`1..MAX_HUB_PAGE`)
  * for `/popular` and `/popular/page/[page]` hitting `idx_books_readable_download_count`.
  */
 export async function fetchPopularBooks(

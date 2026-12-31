@@ -16,10 +16,13 @@ vi.mock('@/lib/offline-storage', async (importOriginal) => {
   };
 });
 
-function createWrapper() {
-  const queryClient = new QueryClient({
+function createTestQueryClient() {
+  return new QueryClient({
     defaultOptions: { queries: { retry: false, retryDelay: 0 } },
   });
+}
+
+function createWrapper(queryClient: QueryClient = createTestQueryClient()) {
   return function Wrapper({ children }: { children: React.ReactNode }) {
     return React.createElement(QueryClientProvider, { client: queryClient }, children);
   };
@@ -43,7 +46,7 @@ describe('useRichBookArchive', () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   });
 
-  it('loads and parses archiveBlob directly from IndexedDB via Blob.arrayBuffer() and revokes URLs on unmount', async () => {
+  it('loads and parses archiveBlob directly from IndexedDB via Blob.arrayBuffer(), reuses cache across remounts, and revokes URLs on cache removal/replacement', async () => {
     const htmlZip = zipSync({
       'book-h.html': strToU8('<html><body><h1>Offline Chapter</h1><p>Stored locally.</p></body></html>'),
     });
@@ -58,17 +61,39 @@ describe('useRichBookArchive', () => {
       archiveBlob,
     });
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const queryClient = createTestQueryClient();
+    const wrapper = createWrapper(queryClient);
 
-    const { result, unmount } = renderHook(() => useRichBookArchive(4001, 'html_zip'), {
-      wrapper: createWrapper(),
-    });
+    const first = renderHook(() => useRichBookArchive(4001, 'html_zip'), { wrapper });
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data?.chapters[0].title).toBe('Offline Chapter');
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    expect(first.result.current.data?.chapters[0].title).toBe('Offline Chapter');
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    const revokeSpy = vi.spyOn(result.current.data!, 'revokeAssetUrls');
-    unmount();
+    const firstArchive = first.result.current.data!;
+    const revokeSpy = vi.spyOn(firstArchive, 'revokeAssetUrls');
+
+    // Unmounting must NOT revoke blob URLs while the entry remains cached in React Query
+    first.unmount();
+    expect(revokeSpy).not.toHaveBeenCalled();
+
+    // Remounting within staleTime reuses the exact cached archive without re-reading IDB or fetching
+    const second = renderHook(() => useRichBookArchive(4001, 'html_zip'), { wrapper });
+    await waitFor(() => expect(second.result.current.isSuccess).toBe(true));
+    expect(second.result.current.data).toBe(firstArchive);
+    expect(vi.mocked(offlineStorage.getOfflineBookRecord)).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    second.unmount();
+
+    // Replacing cached data revokes the superseded archive exactly once
+    const replacementArchive = { ...firstArchive, revokeAssetUrls: vi.fn() };
+    queryClient.setQueryData(['rich-book-archive', 4001, 'html_zip', 'US'], replacementArchive);
+    expect(revokeSpy).toHaveBeenCalledTimes(1);
+    expect(replacementArchive.revokeAssetUrls).not.toHaveBeenCalled();
+
+    // Removing the cache entry revokes the active replacement archive exactly once
+    queryClient.removeQueries({ queryKey: ['rich-book-archive', 4001, 'html_zip', 'US'] });
+    expect(replacementArchive.revokeAssetUrls).toHaveBeenCalledTimes(1);
     expect(revokeSpy).toHaveBeenCalledTimes(1);
   });
 

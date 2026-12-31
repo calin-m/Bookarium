@@ -163,7 +163,7 @@ describe('CompendiumClient', () => {
       });
       expect(screen.getByRole('link', { name: /Harvard Classics/i })).toHaveAttribute(
         'href',
-        '/collections/harvard-classics'
+        '/compendium?collection=harvard-classics'
       );
     } finally {
       window.location.search = originalSearch;
@@ -251,7 +251,7 @@ describe('CompendiumClient', () => {
 
     expect(screen.getByRole('link', { name: /Harvard Classics/i })).toHaveAttribute(
       'href',
-      '/collections/harvard-classics'
+      '/compendium?collection=harvard-classics'
     );
   });
 
@@ -669,5 +669,104 @@ describe('CompendiumClient', () => {
       scrollSpy.mockRestore();
       pushStateSpy.mockRestore();
     }
+  });
+
+  it('renders compact Directory chrome without Back to Catalog, clears query across tab switches, shows empty-state reset, and styles offline banner for Sepia', () => {
+    mockIsOffline = true;
+    renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+
+    // COMP-1 & COMP-2: Compact Directory header, no Back to Catalog link, no double border-b
+    expect(screen.queryByRole('link', { name: /Back to Catalog/i })).not.toBeInTheDocument();
+    expect(screen.getByText('REFERENCE ATLAS • PUBLIC DOMAIN')).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { level: 1, name: 'Literary Compendium' });
+    expect(heading).toBeInTheDocument();
+    expect(heading.closest('section')?.className).not.toContain('border-b');
+
+    // COMP-3: Sepia contrast token on offline banner
+    expect(screen.getByTestId('compendium-offline-banner').className).toContain('sepia:text-amber-300');
+
+    // COMP-5: Bottom dock clearance in Directory mode
+    expect(screen.getByTestId('compendium-directory-view').className).toContain('pb-20');
+
+    // COMP-4: Switching tabs clears a committed query so next tab isn't blank
+    const searchInput = screen.getByTestId('compendium-search-input');
+    fireEvent.change(searchInput, { target: { value: 'Austen' } });
+    fireEvent.click(screen.getByTestId('compendium-apply-filters-btn'));
+    expect(screen.queryByText('Mary Wollstonecraft Shelley')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reading Lists' }));
+    expect(searchInput).toHaveValue('');
+    expect(screen.getByRole('link', { name: /Harvard Classics/i })).toBeInTheDocument();
+
+    // COMP-4: Empty state + Reset filters restores Reading Lists
+    fireEvent.change(searchInput, { target: { value: 'zzznomatch' } });
+    fireEvent.click(screen.getByTestId('compendium-apply-filters-btn'));
+    expect(screen.getByTestId('compendium-empty-state')).toHaveTextContent(
+      'No reading lists match these filters.'
+    );
+    fireEvent.click(screen.getByTestId('compendium-empty-reset-btn'));
+    expect(screen.getByRole('link', { name: /Harvard Classics/i })).toBeInTheDocument();
+    expect(searchInput).toHaveValue('');
+
+    // COMP-4: Empty state + Reset filters on Genres
+    fireEvent.click(screen.getByRole('button', { name: 'Genres' }));
+    fireEvent.change(searchInput, { target: { value: 'zzznomatch' } });
+    fireEvent.click(screen.getByTestId('compendium-apply-filters-btn'));
+    expect(screen.getByTestId('compendium-empty-state')).toHaveTextContent(
+      'No genres match these filters.'
+    );
+    fireEvent.click(screen.getByTestId('compendium-empty-reset-btn'));
+    expect(screen.getByRole('link', { name: /Science Fiction/i })).toBeInTheDocument();
+
+    // Author mode retains Back to Directory and section border-b
+    fireEvent.click(screen.getByRole('button', { name: 'Authors' }));
+    fireEvent.click(screen.getByText('Jane Austen'));
+    const authorHeading = screen.getByRole('heading', { level: 1, name: 'Jane Austen' });
+    expect(screen.getByRole('button', { name: 'Back to Directory' })).toBeInTheDocument();
+    expect(authorHeading.closest('section')?.className).toContain('border-b');
+  });
+
+  it('opens Reading Lists inline via ?collection=<slug> with 0 RSC pushes, Dossier backLabel, and same-tab reset', () => {
+    const pushStateSpy = vi.spyOn(window.history, 'pushState');
+    const sampleBook = {
+      id: 1342,
+      title: 'Pride and Prejudice',
+      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+      translators: [],
+      subjects: ['Fiction'],
+      bookshelves: ['Harvard Classics'],
+      languages: ['en'],
+      copyright: false,
+      media_type: 'Text',
+      formats: {},
+      download_count: 50000,
+      content_format: 'txt' as const,
+    };
+    vi.spyOn(useBooksModule, 'useBooks').mockReturnValue({
+      data: { results: [sampleBook], count: 1, source: 'supabase' },
+      isLoading: false,
+      isPlaceholderData: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useBooksModule.useBooks>);
+
+    renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reading Lists' }));
+    fireEvent.click(screen.getByRole('link', { name: /Harvard Classics/i }));
+
+    expect(pushStateSpy).toHaveBeenCalledWith(
+      null,
+      '',
+      '/compendium?tab=reading_lists&collection=harvard-classics'
+    );
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(screen.getByTestId('compendium-collection-view')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Harvard Classics' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('compendium-collection-book-1342'));
+    expect(screen.getByTestId('mock-dossier')).toHaveTextContent('Dossier #1342');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Compendium' }));
+    expect(screen.getByTestId('compendium-directory-view')).toBeInTheDocument();
+    pushStateSpy.mockRestore();
   });
 });

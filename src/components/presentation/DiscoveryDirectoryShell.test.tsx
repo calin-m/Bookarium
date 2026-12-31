@@ -29,6 +29,12 @@ describe('DiscoveryDirectoryShell', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Classic Authors' })).toBeInTheDocument();
     expect(screen.getByText('Author Index')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Back to Catalog/i })).toHaveAttribute('href', '/');
+    expect(
+      within(screen.getByRole('navigation', { name: 'Discovery directory navigation' })).getByRole(
+        'link',
+        { name: 'Compendium' }
+      )
+    ).toHaveAttribute('href', ROUTES.COMPENDIUM);
     expect(screen.getByRole('heading', { level: 2, name: 'Directory Body' })).toBeInTheDocument();
 
     const nav = screen.getByRole('navigation', { name: 'Discovery directories' });

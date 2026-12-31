@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import zlib from 'node:zlib';
 import { NextRequest } from 'next/server';
 import { GET } from './route';
-import { clearBookMetadataCache, clearBookContentCache } from './metadata-cache';
+import { clearBookMetadataCache } from './metadata-cache';
 import {
   bookContentRateLimiter,
   bookContentUnverifiedRateLimiter,
@@ -30,7 +30,7 @@ describe('Security & Vulnerability Abuse Suite: GET /api/books/content', () => {
     bookContentUnverifiedRateLimiter.reset();
     bookCoverRateLimiter.reset();
     clearBookMetadataCache();
-    clearBookContentCache();
+    clearBookMetadataCache();
   });
 
   afterEach(() => {
@@ -225,7 +225,10 @@ describe('Security & Vulnerability Abuse Suite: GET /api/books/content', () => {
       expect(res.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
       expect(res.headers.get('X-Bookarium-Source')).toBe('r2');
       expect(res.headers.get('Cache-Control')).toBe(
-        'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800'
+        'public, max-age=3600, s-maxage=604800, stale-while-revalidate=2592000'
+      );
+      expect(res.headers.get('Vercel-CDN-Cache-Control')).toBe(
+        'public, s-maxage=604800, stale-while-revalidate=2592000'
       );
     });
 

@@ -22,28 +22,46 @@ describe('subscribeCrossTabPreferencesSync', () => {
     vi.restoreAllMocks();
   });
 
-  it('rehydrates theme, updates DOM + reader store, and never schedules cloud sync', () => {
+  it('rehydrates theme, updates DOM + reader store without rewriting cookies, and never schedules cloud sync', () => {
     const syncSpy = vi.spyOn(preferencesSync, 'schedulePreferencesCloudSync');
+    const cookieSpy = vi.spyOn(document, 'cookie', 'set');
+    const readerSetSpy = vi.spyOn(useReaderStore, 'setState');
     const unsubscribe = subscribeCrossTabPreferencesSync();
 
-    window.localStorage.setItem(
-      STORAGE_KEYS.THEME,
-      JSON.stringify({ state: { theme: 'dark' }, version: 0 })
-    );
+    try {
+      const darkValue = JSON.stringify({ state: { theme: 'dark' }, version: 0 });
+      window.localStorage.setItem(STORAGE_KEYS.THEME, darkValue);
 
-    window.dispatchEvent(
-      new StorageEvent('storage', {
-        key: STORAGE_KEYS.THEME,
-        storageArea: window.localStorage,
-      })
-    );
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: STORAGE_KEYS.THEME,
+          newValue: darkValue,
+          oldValue: JSON.stringify({ state: { theme: 'light' }, version: 0 }),
+          storageArea: window.localStorage,
+        })
+      );
 
-    expect(useThemeStore.getState().theme).toBe('dark');
-    expect(useReaderStore.getState().theme).toBe('dark');
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
-    expect(syncSpy).not.toHaveBeenCalled();
+      expect(useThemeStore.getState().theme).toBe('dark');
+      expect(useReaderStore.getState().theme).toBe('dark');
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+      expect(cookieSpy).not.toHaveBeenCalled();
+      expect(syncSpy).not.toHaveBeenCalled();
+      expect(readerSetSpy).toHaveBeenCalledTimes(1);
 
-    unsubscribe();
+      // No-op identical storage event early-returns cleanly
+      readerSetSpy.mockClear();
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: STORAGE_KEYS.THEME,
+          newValue: darkValue,
+          oldValue: darkValue,
+          storageArea: window.localStorage,
+        })
+      );
+      expect(readerSetSpy).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
   });
 
   it('rehydrates preferences, reader, and annotations stores for matching localStorage keys', () => {

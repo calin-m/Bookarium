@@ -88,7 +88,10 @@ describe('CompendiumAuthorBibliographyView', () => {
 
     expect(screen.getByTestId('compendium-author-view')).toBeInTheDocument();
     expect(screen.getByText('12 indexed volumes')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Canonical Author Hub/i })).toHaveAttribute(
+    expect(screen.getByText('12 indexed volumes').closest('section')?.className).toContain(
+      'shadow-booksaw'
+    );
+    expect(screen.getByRole('link', { name: /Public Author Page/i })).toHaveAttribute(
       'href',
       '/authors/jane-austen'
     );
@@ -97,7 +100,9 @@ describe('CompendiumAuthorBibliographyView', () => {
     expect(onOpenAuthor).toHaveBeenCalledWith('Shelley, Mary');
 
     expect(screen.getByText('Mentioned & Related Works (1)')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('compendium-book-item-1342'));
+    const bookTile = screen.getByTestId('compendium-book-item-1342');
+    expect(bookTile.className).toContain('hover:shadow-booksaw-hover');
+    fireEvent.click(bookTile);
     expect(onOpenBookDossier).toHaveBeenCalledWith(sampleBook);
 
     fireEvent.change(screen.getByTestId('compendium-bib-sort-select'), {

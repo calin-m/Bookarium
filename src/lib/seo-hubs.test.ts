@@ -19,6 +19,8 @@ import {
   buildDiscoveryHubStructuredData,
   parseBoundedHubPage,
   buildDiscoveryPageMetadata,
+  formatEraYearRange,
+  selectHubSiblingEntries,
 } from './seo-hubs';
 
 describe('seo-hubs pure registry and locale/schema helpers', () => {
@@ -180,5 +182,19 @@ describe('seo-hubs pure registry and locale/schema helpers', () => {
     expect(absMeta.openGraph?.title).toBe('Romanian Classics | Bookarium');
     expect(absMeta.openGraph?.locale).toBe('ro_RO');
     expect(absMeta.twitter?.title).toBe('Romanian Classics | Bookarium');
+  });
+
+  it('formatEraYearRange formats BCE ranges cleanly and selectHubSiblingEntries keeps active slug included', () => {
+    expect(formatEraYearRange(-800, 500)).toBe('800 BCE–500');
+    expect(formatEraYearRange(-800, -1)).toBe('800 BCE–1 BCE');
+    expect(formatEraYearRange(1837, 1901)).toBe('1837–1901');
+
+    const entries = Array.from({ length: 15 }, (_, idx) => ({ slug: `item-${idx + 1}` }));
+    expect(selectHubSiblingEntries(entries, 'item-3', 12).map((e) => e.slug)).toEqual(
+      entries.slice(0, 12).map((e) => e.slug)
+    );
+    const rankedOut = selectHubSiblingEntries(entries, 'item-14', 12).map((e) => e.slug);
+    expect(rankedOut).toHaveLength(12);
+    expect(rankedOut[11]).toBe('item-14');
   });
 });

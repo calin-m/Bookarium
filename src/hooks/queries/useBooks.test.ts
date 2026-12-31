@@ -1230,6 +1230,62 @@ describe('useQuoteEnrichedBooks isPoolSettled hydration signal', () => {
     }
   });
 
+  it('treats >= 2 quote-pool cached passages as satisfied while still forwarding include_quotes=true in fetchBooks and canonicalizeUseBooksParams', async () => {
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
+    const onLineGetter = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
+
+    try {
+      clearCachedBookPassages();
+      window.localStorage.setItem(
+        QUOTE_ENRICHED_BOOKS_CACHE_KEY,
+        JSON.stringify({
+          updatedAt: Date.now(),
+          books: [
+            {
+              id: 1342,
+              title: 'Pride and Prejudice',
+              quotes: [
+                { chapterLabel: 'Ch 1', openingLine: 'O1', quoteExcerpt: 'Q1' },
+                { chapterLabel: 'Ch 2', openingLine: 'O2', quoteExcerpt: 'Q2' },
+              ],
+            },
+          ],
+        })
+      );
+
+      let apiCalls = 0;
+      const requestedIncludeQuotes: string[] = [];
+      server.use(
+        http.get('/api/books', ({ request }) => {
+          const url = new URL(request.url, 'http://localhost:3000');
+          apiCalls += 1;
+          requestedIncludeQuotes.push(url.searchParams.get('include_quotes') || '');
+          return HttpResponse.json({
+            count: 1,
+            source: 'supabase',
+            results: [{ id: 84, title: 'Frankenstein', quotes: [] }],
+          });
+        })
+      );
+
+      const satisfied = await fetchFeaturedQuotesMap([1342]);
+      expect(satisfied[1342]).toHaveLength(2);
+      expect(apiCalls).toBe(0);
+
+      await fetchBooks({ ids: 84, includeRestrictedMetadata: true, includeQuotes: true });
+      expect(requestedIncludeQuotes).toEqual(['true']);
+      expect(canonicalizeUseBooksParams({ ids: 84, includeQuotes: true })).toEqual({
+        ids: '84',
+        includeQuotes: true,
+      });
+    } finally {
+      window.localStorage.removeItem(QUOTE_ENRICHED_BOOKS_CACHE_KEY);
+      onLineGetter.mockRestore();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('forwards caller AbortSignal in fetchQuoteEnrichedBooks and skips 1500ms settle timer when pool is warm', async () => {
     const supabaseClientModule = await import('@/lib/supabase/client');
     const configSpy = vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);

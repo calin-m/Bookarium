@@ -8,6 +8,10 @@
   "functions": {
     "src/app/api/**/*.ts": {
       "maxDuration": 30
+    },
+    "src/app/api/books/content/route.ts": {
+      "maxDuration": 120,
+      "supportsCancellation": true
     }
   }
 }

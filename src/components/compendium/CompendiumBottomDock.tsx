@@ -2,8 +2,8 @@
 
 /**
  * @module src/components/compendium/CompendiumBottomDock
- * @scope Floating bottom capsule dock for `/compendium` built on `AmbientCapsuleDock` and `useAmbientDockScrollState`, offering quick Search (or Back to Directory in `?author=` mode), a slide-in `CompendiumFilterDrawer` trigger with active counter badge, 1-tap Quick Sort toggle, and context-aware Scroll to Top.
- * @invariant Reuse `AmbientCapsuleDock` + `useAmbientDockScrollState` + `resolveAccessibleScrollBehavior('smooth')`, delegate multi-field filtering to `<CompendiumFilterDrawer />` via `onOpenFilters` (mirroring `CatalogMobileBottomDock`), hide cleanly whenever `isDossierOpen` is true so `z-40` dock never overlaps the `z-50` dossier dialog, pin awake while Search or Filter drawer is open, dismiss open Search popover on `Escape` or outside `pointerdown`, and perform `0` network calls.
+ * @scope Floating bottom capsule dock for `/compendium` built on `AmbientCapsuleDock` and `useAmbientDockScrollState`, offering quick Search (or Back to Directory in `?author=` / `?collection=` modes), a slide-in `CompendiumFilterDrawer` trigger with active counter badge, 1-tap Quick Sort toggle, and context-aware Scroll to Top.
+ * @invariant Reuse `AmbientCapsuleDock` + `useAmbientDockScrollState` + `resolveAccessibleScrollBehavior('smooth')`, delegate multi-field filtering to `<CompendiumFilterDrawer />` via `onOpenFilters` (mirroring `CatalogMobileBottomDock`), hide cleanly whenever `isDossierOpen` is true while the full-page inline book dossier view is open, hide the empty disabled Scroll-to-Top capsule at scroll top when no primary actions are available (e.g. `Historical Eras`), pin awake while Search or Filter drawer is open, dismiss open Search popover on `Escape` or outside `pointerdown`, and perform `0` network calls.
  * @rationale Adapting Bookarium's shared frosted capsule dock gives `/compendium` mobile-friendly one-handed search, drawer filtering, sorting, and back-to-top ergonomics consistent with Catalog, Bookshelf, Notebook, and Account.
  * @adr ADR-080, ADR-093
  */
@@ -26,6 +26,7 @@ export interface CompendiumBottomDockProps {
   isVisible?: boolean;
   isDossierOpen?: boolean;
   isAuthorView: boolean;
+  isCollectionView?: boolean;
   activeTab: CompendiumTab;
   query: string;
   onQueryChange: (next: string) => void;
@@ -45,6 +46,7 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
   isVisible,
   isDossierOpen = false,
   isAuthorView,
+  isCollectionView = false,
   activeTab,
   query,
   onQueryChange,
@@ -107,7 +109,10 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
     return null;
   }
 
-  const showSearchButton = !isAuthorView && activeTab !== 'eras';
+  const isDetailView = isAuthorView || isCollectionView;
+  const showSearchButton = !isDetailView && activeTab !== 'eras';
+  const hasPrimaryActions =
+    isDetailView || showSearchButton || showFiltersButton || showQuickSortButton;
 
   return (
     <div ref={containerRef} data-no-swipe="true">
@@ -123,9 +128,13 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
               type="search"
               value={query}
               onChange={(e) => onQueryChange(e.target.value)}
-              placeholder={`Filter ${activeTab.replace('_', ' ')}…`}
+              placeholder={
+                activeTab === 'timeline'
+                  ? 'Filter dated authors…'
+                  : `Filter ${activeTab.replace('_', ' ')}…`
+              }
               aria-label="Quick filter compendium"
-              className="w-full h-9 pl-9 pr-8 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full h-9 pl-9 pr-8 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary"
             />
             {query && (
               <button
@@ -142,7 +151,7 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
       )}
 
       <AmbientCapsuleDock
-        effectiveVisible={effectiveVisible}
+        effectiveVisible={effectiveVisible && (hasPrimaryActions || !isAtTop)}
         isDockDimmed={isDockDimmed}
         asideTestId="compendium-bottom-dock"
         auraTestId="compendium-dock-ambient-aura"
@@ -151,7 +160,7 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
         onPointerLeave={handlePointerLeave}
         onPointerDown={handlePointerDown}
       >
-        {isAuthorView ? (
+        {isDetailView ? (
           <>
             <button
               type="button"

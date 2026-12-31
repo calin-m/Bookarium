@@ -836,6 +836,7 @@ describe('useAuthStore', () => {
 
     // Logged in success
     sessionStorage.setItem('bookarium_auto_heal_attempted', '1');
+    sessionStorage.setItem('bookarium-chunk-reload-path', '/read/1342');
     localStorage.setItem(
       'bookarium-consumed-recovery',
       JSON.stringify({ 'other-user': { sentAt: '2026-01-01T00:00:00Z', expiresAt: Date.now() + 60_000 } })
@@ -969,6 +970,7 @@ describe('useAuthStore', () => {
     expect(cancelPrefsSpy).toHaveBeenCalled();
     expect(localStorage.getItem('bookarium-consumed-recovery')).toBeNull();
     expect(sessionStorage.getItem('bookarium_auto_heal_attempted')).toBeNull();
+    expect(sessionStorage.getItem('bookarium-chunk-reload-path')).toBeNull();
     expect(localStorage.getItem('bookarium-extracted-passages-v1')).toBeNull();
     expect(localStorage.getItem('bookarium-quote-enriched-books-v1')).toBeNull();
     unregisterQueryClearer();
@@ -2645,7 +2647,7 @@ describe('useAuthStore', () => {
       Object.defineProperty(globalThis, 'caches', {
         configurable: true,
         value: {
-          keys: vi.fn(async () => ['bookarium-app-shell-v11']),
+          keys: vi.fn(async () => ['bookarium-app-shell-v12']),
           open: vi.fn(async () => fakeCache),
           delete: vi.fn(async () => true),
         },

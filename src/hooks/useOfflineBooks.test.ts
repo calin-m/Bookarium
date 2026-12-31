@@ -47,6 +47,7 @@ vi.mock('@/lib/offline-storage', () => {
       }
     }),
     getOfflineBookIds: vi.fn().mockResolvedValue([11]),
+    getOfflineBookCover: vi.fn().mockResolvedValue(null),
     getAllOfflineBookMetas: mockGetAllOfflineBookMetas,
     getAllOfflineBookMetasAndUsage: vi.fn(async () => ({
       books: await mockGetAllOfflineBookMetas(),
@@ -737,7 +738,7 @@ describe('useOfflineBooks hook', () => {
     vi.mocked(getOfflineBookIds).mockResolvedValueOnce([11]);
     vi.mocked(getAllOfflineBookMetas).mockReturnValueOnce(staleMountMetas);
 
-    const { result } = renderHook(() => useOfflineBooks());
+    const { result, unmount: unmountStale } = renderHook(() => useOfflineBooks());
 
     await act(async () => {
       await Promise.resolve();
@@ -781,6 +782,8 @@ describe('useOfflineBooks hook', () => {
     });
 
     // activeBookshelfId === '__downloaded__' marks isLoaded=true even when offlineBookIds is []
+    unmountStale();
+    resetOfflineBooksCache();
     useBookshelfStore.setState({ activeBookshelfId: '__downloaded__' });
     vi.mocked(getOfflineBookIds).mockResolvedValueOnce([]);
     vi.mocked(getAllOfflineBookMetas).mockResolvedValueOnce([]);
@@ -792,17 +795,13 @@ describe('useOfflineBooks hook', () => {
     useBookshelfStore.setState({ activeBookshelfId: null });
 
     // refreshOfflineIds after unmount ignores late resolution cleanly
-    let resolveLateRefresh!: (ids: number[]) => void;
-    vi.mocked(getOfflineBookIds).mockReturnValueOnce(
-      new Promise<number[]>((resolve) => {
-        resolveLateRefresh = resolve;
-      })
-    );
+    resetOfflineBooksCache();
+    vi.mocked(getOfflineBookIds).mockClear();
     const { result: lateResult, unmount: unmountLate } = renderHook(() => useOfflineBooks());
-    // Consume initial mount call
     await waitFor(() => {
       expect(getOfflineBookIds).toHaveBeenCalled();
     });
+    let resolveLateRefresh!: (ids: number[]) => void;
     vi.mocked(getOfflineBookIds).mockReturnValueOnce(
       new Promise<number[]>((resolve) => {
         resolveLateRefresh = resolve;
@@ -1110,5 +1109,99 @@ describe('useOfflineBooks hook', () => {
       }
       resetOfflineBooksCache();
     }
+  });
+
+  it('reuses canonical 4-tuple book-content cache on downloadBook and rejects corrupted binary payloads', async () => {
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+    const { saveOfflineBook } = await import('@/lib/offline-storage');
+    const { useJurisdictionStore } = await import('@/stores/useJurisdictionStore');
+    const { buildBookContentQueryKey } = await import('@/lib/book-metadata');
+    const React = await import('react');
+
+    useJurisdictionStore.setState({ country: 'DE', overrideCountry: null });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(QueryClientProvider, { client: queryClient }, children);
+
+    const bookKey = buildBookContentQueryKey(1342, 'DE');
+    queryClient.setQueryData(bookKey, 'Cached German PD prose.');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), {
+        status: 200,
+        headers: { 'Content-Type': 'image/jpeg' },
+      })
+    );
+
+    const { result, unmount } = renderHook(() => useOfflineBooks(), { wrapper });
+    const cachedOk = await result.current.downloadBook({ ...mockBooks[0], id: 1342 });
+    expect(cachedOk).toBe(true);
+    expect(saveOfflineBook).toHaveBeenCalledWith(
+      1342,
+      mockBooks[0].title,
+      'Cached German PD prose.',
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ contentFormat: 'txt' })
+    );
+    expect(
+      fetchSpy.mock.calls.some(([url]) => String(url).includes('/api/books/content'))
+    ).toBe(false);
+
+    // Uncached corrupted binary upstream response must be rejected and NOT stored in React Query
+    const badBookKey = buildBookContentQueryKey(84, 'DE');
+    const corruptedPayload = '\x1f\uFFFD\x08\x00' + '\uFFFD'.repeat(40);
+    fetchSpy.mockImplementationOnce(
+      async () => new Response(corruptedPayload, { status: 200, headers: { 'Content-Type': 'text/plain' } })
+    );
+    let badOk = true;
+    await act(async () => {
+      badOk = await result.current.downloadBook({ ...mockBooks[0], id: 84, title: 'Corrupted Book' });
+    });
+    expect(badOk).toBe(false);
+    expect(result.current.offlineError).toContain('corrupted binary book content');
+    expect(queryClient.getQueryData(badBookKey)).toBeUndefined();
+    expect(queryClient.getQueryData(['book-content', undefined, 84])).toBeUndefined();
+
+    unmount();
+    useJurisdictionStore.setState({ country: 'US', overrideCountry: null });
+    resetOfflineBooksCache();
+  });
+
+  it('skips redundant storage rescans when mounting additional subscribers after load and reuses cached cover blobs', async () => {
+    const { getOfflineBookIds, getOfflineBookCover, saveOfflineBook } = await import('@/lib/offline-storage');
+    resetOfflineBooksCache();
+    vi.mocked(getOfflineBookIds).mockClear();
+
+    const first = renderHook(() => useOfflineBooks());
+    await waitFor(() => expect(first.result.current.isLoaded).toBe(true));
+    const initialCalls = vi.mocked(getOfflineBookIds).mock.calls.length;
+
+    const second = renderHook(() => useOfflineBooks());
+    await waitFor(() => expect(second.result.current.isLoaded).toBe(true));
+    expect(vi.mocked(getOfflineBookIds).mock.calls.length).toBe(initialCalls);
+
+    const cachedCoverBlob = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' });
+    vi.mocked(getOfflineBookCover).mockResolvedValueOnce(cachedCoverBlob);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('Classic prose text.', { status: 200, headers: { 'Content-Type': 'text/plain' } })
+    );
+
+    await act(async () => {
+      await first.result.current.downloadBook({ ...mockBooks[0], id: 2701, title: 'Moby Dick' });
+    });
+    expect(getOfflineBookCover).toHaveBeenCalledWith(2701);
+    expect(fetchSpy.mock.calls.some(([url]) => String(url).includes('/covers/2701'))).toBe(false);
+    expect(saveOfflineBook).toHaveBeenCalledWith(
+      2701,
+      'Moby Dick',
+      'Classic prose text.',
+      expect.anything(),
+      cachedCoverBlob,
+      expect.anything()
+    );
+
+    second.unmount();
+    first.unmount();
+    resetOfflineBooksCache();
   });
 });

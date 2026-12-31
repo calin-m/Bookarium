@@ -1,8 +1,8 @@
 # Event Bus, Reactive Signals & Runtime Execution Workflows — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-29`  
-> **Topology Health**: `415` Modules Analyzed • `2084` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-31`  
+> **Topology Health**: `415` Modules Analyzed • `2095` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -32,7 +32,7 @@ flowchart TD
         AutoHeal["🩺 useCollectionAutoHeal & resolveBestAuthorListFromPools (book-metadata.ts)\n• Scans Saved, Favorites, Positions, Annotations, Symposiums\n• Non-regressive author lifespan enrichment across pools"]
         Teardown["🧹 Account Erasure & Session Teardown\n• public.delete_current_user() RPC (Fail-Closed)\n• resetClientAuthState, clearLocalUserStores & clearGuestDeviceData"]
         CopyTooltipTarget["📋 CursorTooltip.tsx\n(Synchronized 1.8s Copied! Indicator)"]
-        QuotaAlertTarget["⚠️ Providers.tsx\n(Dismissible Storage Quota Alert)"]
+        QuotaAlertTarget["⚠️ providers.tsx\n(Dismissible Storage Quota Alert)"]
     end
 
     subgraph StoreCascades ["Reactive Cross-Store State Cascades"]
@@ -49,7 +49,7 @@ flowchart TD
 
     subgraph WorkerIPC ["Off-Thread Worker & PWA Service Worker IPC"]
         ParserWorker["⚙️ gutenberg.worker.ts\npostMessage: GutenbergWorkerInput -> GutenbergWorkerOutput"]
-        SWChannel["🛡️ public/sw.js (bookarium-app-shell-v11)\npostMessage: CACHE_URLS -> App Shell & Chunk Warmup"]
+        SWChannel["🛡️ public/sw.js (bookarium-app-shell-v12)\npostMessage: CACHE_URLS -> App Shell & Chunk Warmup"]
     end
 
     EvtAuth --> SAuth
@@ -63,7 +63,7 @@ flowchart TD
     SWChannel -->|"Offline App Shell & Cache"| SShelf
     EvtCopyLink -->|"Broadcasts Copy State"| CopyTooltipTarget
     EvtQuota -->|"Throttled 60s Event"| QuotaAlertTarget
-    EvtVis -->|"Visible Tab / 60s Check"| SessionGuard
+    EvtVis -->|"Visible Tab / 5m Cooldown & 10m Poll"| SessionGuard
     SessionGuard -->|"Revoked -> scope: local"| Teardown
     SessionGuard -->|"Reconcile IP/UA Origin"| SAuth
     EvtSessionSync -->|"Gated by 5m Vis Cooldown (Visible Tabs) & 5s Sessions Reload Cooldown"| SyncCoord
@@ -108,7 +108,7 @@ flowchart TD
 | **`removeFellow` / `leaveSymposium`** | [`src/stores/useFellowshipStore.ts`](../../src/stores/useFellowshipStore.ts) | [`src/stores/useAnnotationStore.ts`](../../src/stores/useAnnotationStore.ts) | `(circleId: string)` / `(sessionId: string)` | Invokes `pruneFellowAnnotationsByFellow` / `pruneFellowAnnotationsForSymposium` to evict stale co-reader marginalia immediately. |
 | **`schedulePreferencesCloudSync`** | [`src/lib/preferences-sync.ts`](../../src/lib/preferences-sync.ts) | [`src/stores/usePreferencesStore.ts`](../../src/stores/usePreferencesStore.ts), [`src/stores/useReaderStore.ts`](../../src/stores/useReaderStore.ts), [`src/stores/useThemeStore.ts`](../../src/stores/useThemeStore.ts), [`src/stores/useAnnotationStore.ts`](../../src/stores/useAnnotationStore.ts) | `ProfilePreferencesPayload` (`active`, `customDefaults`, `customDefaultsUpdatedAt`, `updatedAt`) | Coalesces 19 typography, theme, layout, page-turn animation, exit-bookmark reminder, spoiler-shield, and speech settings into a 500ms debounced / 0ms immediate LWW cloud upsert with independent preset timestamp reconciliation. |
 | **`Worker: GutenbergWorkerInput`** | [`src/hooks/reader/useGutenbergParserWorker.ts`](../../src/hooks/reader/useGutenbergParserWorker.ts) | [`src/workers/gutenberg.worker.ts`](../../src/workers/gutenberg.worker.ts) | `{ id, bookIdentity?, contentText?, fontSize }` | Executes off-thread `parseGutenbergChapters` (omitting `contentText` on `fontSize` ticks once `bookIdentity` is confirmed cached) and `calculateVolumePageSpread`; replies with `{ id, chaptersWithPagination, totalVolumePages }` (`GutenbergWorkerOutput`). |
-| **`ServiceWorker: CACHE_URLS`** | [`src/components/pwa/ServiceWorkerRegister.tsx`](../../src/components/pwa/ServiceWorkerRegister.tsx) | [`public/sw.js`](../../public/sw.js) | `{ type: "CACHE_URLS", urls: string[] }` | Warms `bookarium-app-shell-v11` CacheStorage with lazy visited `/read/*` shells and loaded `/_next/static/` JS/CSS chunks (zero eager `/`, `/account`, or `/read/1342` install precaching). |
+| **`ServiceWorker: CACHE_URLS`** | [`src/components/pwa/ServiceWorkerRegister.tsx`](../../src/components/pwa/ServiceWorkerRegister.tsx) | [`public/sw.js`](../../public/sw.js) | `{ type: "CACHE_URLS", urls: string[] }` | Warms `bookarium-app-shell-v12` CacheStorage with lean `/` install precaching (skipping eager `/account` and `/read/1342`) and lazy visited `/read/*` & `/compendium` shells plus loaded `/_next/static/` JS/CSS chunks. |
 
 ### 3. Client Storage, Conflict-Resolution & Account Erasure Parity Matrix (Rule 9 / GDPR Art. 17)
 
@@ -190,9 +190,9 @@ sequenceDiagram
             API-->>Hook: HTTP 451 Unavailable For Legal Reasons
             Hook-->>Reader: Render ReaderErrorView with Declarative CopyrightNoticeBanner
         else Public Domain Verified
-            API->>Upstream: Fetch Content (20-Book Text LRU -> Tier 1: Strict Private R2 .txt.gz, .epub & .html.zip (404 + availableFormat / 503 fail-closed, 0 PG fallback))
+            API->>Upstream: Fetch Content (Direct ReadableStream -> Tier 1: Strict Private R2 .txt.gz, .epub & .html.zip (404 + availableFormat / 503 fail-closed, 0 PG fallback))
             Upstream-->>API: UTF-8 Plain-Text Stream or Binary Archive (.epub / .html.zip)
-            API-->>Hook: 200 OK (s-maxage=86400, Vary: x-vercel-ip-country, Accept-Encoding, Vercel-Cache-Tag: book-content)
+            API-->>Hook: 200 OK (max-age=3600, Vercel-CDN s-maxage=604800, Vary: Accept-Encoding on Life+100 / x-vercel-ip-country, Accept-Encoding, Vercel-Cache-Tag: book-content,book:{id})
             Hook-->>IDB: Explicit human Download only (.txt or archiveBlob; 250 MiB default limit — zero auto-cache)
         end
     end
@@ -213,7 +213,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor Reader as 👤 Reader Browser
-    participant Net as 📡 useNetworkStatus & sw.js (v11)
+    participant Net as 📡 useNetworkStatus & sw.js (v12)
     participant Catalog as 📚 Adaptive Offline Catalog
     participant Stores as ⚡ Zustand Stores & Local Outboxes
     participant Sync as 🔄 Bookshelf & 7-Store Sync Engine
@@ -222,7 +222,7 @@ sequenceDiagram
     Reader->>Net: Device Loses Connectivity (window offline event)
     Net-->>Reader: Navbar Red Offline Indicator (data-testid=navbar-offline-dot)
     Reader->>Catalog: Browse / or /read/[id]
-    Net-->>Catalog: Serve Cached App Shell (sw.js v11) + IndexedDB Volumes (useOfflineCatalogFallback)
+    Net-->>Catalog: Serve Cached App Shell (sw.js v12) + IndexedDB Volumes (useOfflineCatalogFallback)
     Catalog-->>Reader: Dim Uncached Books (isUnavailableOffline) with Not Downloaded Badges
     Reader->>Stores: Mutate Library Offline (Save Book, Move Shelf, Pin Accolade, Read & Bookmark)
     Stores->>Stores: Apply Optimistic State + Append Action to Persistent localStorage Outbox

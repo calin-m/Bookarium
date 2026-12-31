@@ -449,6 +449,7 @@ export class SupabaseCatalogProvider implements ICatalogProvider {
             .join(',')
         : '',
       hasQuotes: Boolean(options.hasQuotes),
+      includeQuotes: Boolean(options.includeQuotes),
       includeRestrictedMetadata: Boolean(options.includeRestrictedMetadata),
       jurisdictionRule,
       year: currentYear,

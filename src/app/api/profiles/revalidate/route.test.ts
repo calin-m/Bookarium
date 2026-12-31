@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
-import { POST } from './route';
+import { POST, maxDuration } from './route';
 import { profileRevalidateRateLimiter } from '@/lib/rate-limiter';
 import * as supabaseClient from '@/lib/supabase/client';
 import * as supabaseServer from '@/lib/supabase/server';
@@ -32,6 +32,7 @@ describe('POST /api/profiles/revalidate', () => {
       })
     );
     expect(badQueryRes.status).toBe(400);
+    expect(maxDuration).toBe(15);
     expect(badQueryRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
 
     vi.spyOn(profileRevalidateRateLimiter, 'check').mockReturnValueOnce({

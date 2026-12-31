@@ -253,7 +253,7 @@ jobs:
           fi
           node scripts/sync-r2-assets.js "${R2_ARGS[@]}"
           if [ -s "r2-format-report.json" ]; then
-            FORMAT_COUNT="$(node -e "const fs = require('fs'); const data = JSON.parse(fs.readFileSync('r2-format-report.json', 'utf8')); console.log(Array.isArray(data?.reconciledFormats) ? data.reconciledFormats.length : 0);")"
+            FORMAT_COUNT="$(node -e "const fs = require('fs'); const data = JSON.parse(fs.readFileSync('r2-format-report.json', 'utf8')); console.log(Array.isArray(data?.formats) ? data.formats.length : 0);")"
             if [ "${FORMAT_COUNT:-0}" -gt 0 ]; then
               echo "::notice::Detected ${FORMAT_COUNT} rich/fallback format update(s) in r2-format-report.json. Run Sunday catalog-sync.yml (or local 'npm run catalog:sync -- --reconcile-formats=r2-format-report.json --require-checksum') to reconcile public.books.content_format (r2-sync.yml intentionally runs read-only against Supabase for least-privilege isolation)."
             fi

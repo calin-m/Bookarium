@@ -23,6 +23,7 @@ import {
   type SortOption,
 } from '@/components/presentation/CollectionSortDropdown';
 import { EditorialUnderlineTabs } from '@/components/ui/EditorialUnderlineTabs';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { formatAuthorNames } from '@/lib/utils';
 
 const CompendiumAuthorStats = dynamic(
@@ -111,7 +112,7 @@ export const CompendiumAuthorBibliographyView: React.FC<
       type="button"
       data-testid={`compendium-book-item-${book.id}`}
       onClick={() => onOpenBookDossier(book)}
-      className="text-left p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-md transition-all flex flex-col justify-between gap-3 cursor-pointer"
+      className="text-left p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-booksaw-hover transition-all flex flex-col justify-between gap-3 cursor-pointer"
     >
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase text-muted-foreground">
@@ -145,7 +146,7 @@ export const CompendiumAuthorBibliographyView: React.FC<
   return (
     <div className="space-y-8 pb-20" data-testid="compendium-author-view">
       {/* Author Metadata + Contemporaries */}
-      <section className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4">
+      <section className="rounded-2xl border border-border bg-card shadow-booksaw p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -157,7 +158,8 @@ export const CompendiumAuthorBibliographyView: React.FC<
               </span>
               {selectedAuthorTaxonomy && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-primary/10 text-primary font-semibold">
-                  {selectedAuthorTaxonomy.book_count.toLocaleString('en-US')} indexed volumes
+                  {selectedAuthorTaxonomy.book_count.toLocaleString('en-US')} indexed{' '}
+                  {selectedAuthorTaxonomy.book_count === 1 ? 'volume' : 'volumes'}
                 </span>
               )}
             </div>
@@ -168,7 +170,7 @@ export const CompendiumAuthorBibliographyView: React.FC<
                 className="text-xs font-mono text-primary hover:underline underline-offset-4 inline-flex items-center gap-1"
               >
                 <Sparkles className="w-3 h-3" />
-                Canonical Author Hub →
+                Public Author Page →
               </Link>
             )}
           </div>
@@ -230,8 +232,24 @@ export const CompendiumAuthorBibliographyView: React.FC<
 
       {/* Works by Author / Statistics */}
       {isLoadingAuthorBooks || isPlaceholderAuthorBooks ? (
-        <div className="py-12 text-center text-sm font-mono text-muted-foreground">
-          Loading works for {selectedAuthorDisplayName}…
+        <div role="status" className="space-y-4">
+          <span className="sr-only">Loading works for {selectedAuthorDisplayName}…</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {Array.from({ length: 8 }, (_, idx) => (
+              <div
+                key={idx}
+                className="p-4 rounded-xl border border-border bg-card shadow-booksaw space-y-3"
+              >
+                <div className="flex justify-between">
+                  <Skeleton className="h-3 w-10" />
+                  <Skeleton className="h-3 w-12" />
+                </div>
+                <Skeleton className="h-5 w-4/5" />
+                <Skeleton className="h-3 w-1/2" />
+                <Skeleton className="h-3 w-24 mt-2" />
+              </div>
+            ))}
+          </div>
         </div>
       ) : isAuthorBooksError ? (
         <div className="py-12 text-center text-sm font-mono text-destructive">
@@ -256,10 +274,24 @@ export const CompendiumAuthorBibliographyView: React.FC<
         <>
           <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-xl font-serif font-bold flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-primary" />
-                Works by {selectedAuthorDisplayName} ({bibliography.worksByAuthor.length})
-              </h2>
+              <div className="space-y-1">
+                <h2 className="text-xl font-serif font-bold flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-primary" />
+                  Works by {selectedAuthorDisplayName} ({bibliography.worksByAuthor.length})
+                </h2>
+                {selectedAuthorTaxonomy &&
+                  selectedAuthorTaxonomy.book_count > bibliography.worksByAuthor.length &&
+                  bibliography.worksByAuthor.length >= 48 && (
+                    <p
+                      data-testid="compendium-author-capped-notice"
+                      className="text-[11px] font-mono text-muted-foreground"
+                    >
+                      Showing top 48 of{' '}
+                      {selectedAuthorTaxonomy.book_count.toLocaleString('en-US')} indexed volumes —
+                      open in Catalog to browse all.
+                    </p>
+                  )}
+              </div>
               <div className="flex flex-wrap items-center gap-3">
                 <CollectionSortDropdown
                   value={bibSort}

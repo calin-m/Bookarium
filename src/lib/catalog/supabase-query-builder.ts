@@ -1,7 +1,7 @@
 /**
  * @module src/lib/catalog/supabase-query-builder
  * @scope Server-side PostgREST query builder (`buildCatalogSearchQuery`, `buildCatalogSearchTsQuery`), GIN-first facet RPC parameter builder (`buildCatalogFacetRpcParams`), and multi-jurisdictional runtime batch filter (`filterCatalogBatch`) for `SupabaseCatalogProvider`.
- * @invariant Enforce `.eq('copyright', false)`, exclude `content_format = 'none'` on public catalog queries (`!options.ids && !options.includeRestrictedMetadata`), fold diacritics/ligatures (`foldSearchDiacritics`), expand classical author transliterations (`expandSearchTokenVariants`) and opt-in prefix rescue (`prefixFallback`) via `buildCatalogSearchTsQuery` while preserving `websearch` for quoted/negated/`or` queries, expand multi-term `topic` filters via `expandTopicTokens` with separate `.textSearch('search_vector', ...)` chaining for `search` + `topic`, filter `options.bookshelf` via `overlaps('bookshelves', ...)` on `idx_books_bookshelves`, route pure bookshelf and non-English language facet queries through `buildCatalogFacetRpcParams` (`public.query_books_by_facet`), push down `options.mimeType` to `content_format` (`'txt'`, `'epub'`, `'html_zip'`), select `CATALOG_WITH_QUOTES_COLUMNS` only when `options.hasQuotes`, apply `{ count: hasSelectiveFilters ? 'planned' : 'estimated' }` on initial queries while omitting count during backfill (`queryConfig.includeCount === false`), apply indexed `max_author_death_year` SQL cutoffs via `getJurisdictionTermYears` for non-US rules, and never chain `.order('id')` onto `.order('download_count')`.
+ * @invariant Enforce `.eq('copyright', false)`, exclude `content_format = 'none'` on public catalog queries (`!options.ids && !options.includeRestrictedMetadata`), fold diacritics/ligatures (`foldSearchDiacritics`), expand classical author transliterations (`expandSearchTokenVariants`) and opt-in prefix rescue (`prefixFallback`) via `buildCatalogSearchTsQuery` while preserving `websearch` for quoted/negated/`or` queries, expand multi-term `topic` filters via `expandTopicTokens` with separate `.textSearch('search_vector', ...)` chaining for `search` + `topic`, filter `options.bookshelf` via `overlaps('bookshelves', ...)` on `idx_books_bookshelves`, route pure bookshelf and non-English language facet queries through `buildCatalogFacetRpcParams` (`public.query_books_by_facet`), push down `options.mimeType` to `content_format` (`'txt'`, `'epub'`, `'html_zip'`), select `CATALOG_WITH_QUOTES_COLUMNS` only when `options.hasQuotes || options.includeQuotes` (keeping `.neq('quotes', '[]')` and batch quote filtering strictly on `options.hasQuotes`), apply `{ count: hasSelectiveFilters ? 'planned' : 'estimated' }` on initial queries while omitting count during backfill (`queryConfig.includeCount === false`), apply indexed `max_author_death_year` SQL cutoffs via `getJurisdictionTermYears` for non-US rules, and never chain `.order('id')` onto `.order('download_count')`.
  * @rationale Extracting query assembly and batch verification isolates PostgREST planner and index contracts from caching/coalescing state inside `SupabaseCatalogProvider`.
  * @adr ADR-036, ADR-038, ADR-080, ADR-086, ADR-087, ADR-089, ADR-091
  */
@@ -95,6 +95,7 @@ export function buildCatalogFacetRpcParams(
     topicTerms.length > 0 ||
     options.ids ||
     options.hasQuotes ||
+    options.includeQuotes ||
     options.includeRestrictedMetadata ||
     includesCoverMime
   ) {
@@ -202,9 +203,10 @@ export function buildCatalogSearchQuery(
   currentYear: number,
   queryConfig?: { includeCount?: boolean; usePrefixFallback?: boolean }
 ) {
-  const selectedColumns = options.hasQuotes
-    ? CATALOG_WITH_QUOTES_COLUMNS
-    : CATALOG_METADATA_COLUMNS;
+  const selectedColumns =
+    options.hasQuotes || options.includeQuotes
+      ? CATALOG_WITH_QUOTES_COLUMNS
+      : CATALOG_METADATA_COLUMNS;
 
   // Full-text search and topic filtering on GIN search_vector (title + authors + subjects + bookshelves)
   const { cleanSearch, topicTerms, bookshelfList, mappedFormats } =

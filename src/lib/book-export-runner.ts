@@ -1,7 +1,7 @@
 /**
  * @module src/lib/book-export-runner
  * @scope Client-side book export orchestration resolving IndexedDB, React Query, or same-origin R2 payloads and executing plain-text, HTML, EPUB, and EPUB<->HTML cross-conversion downloads with cancellation safety.
- * @invariant Read cached offline text, `archiveBlob`, and cover blobs from IndexedDB (`offline-storage.ts`) ahead of same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` fetches, evaluate `evaluateLocalBookCopyright` across author and translator lifespans ahead of exporting local or streamed volumes, validate cover JPEG/PNG magic-byte signatures and size (`MAX_EXPORT_COVER_BYTES`, `COVER_FETCH_TIMEOUT_MS`), abort cleanly via `isAborted()` before triggering Blob downloads, and defer `URL.revokeObjectURL` after `link.click()`.
+ * @invariant Read cached offline text, `archiveBlob`, and cover blobs from IndexedDB (`offline-storage.ts`) ahead of same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` fetches, read/write plain-text React Query entries via canonical 4-tuple `buildBookContentQueryKey` while rejecting corrupted binary text via `isCorruptedBinaryBookText`, evaluate `evaluateLocalBookCopyright` across author and translator lifespans ahead of exporting local or streamed volumes, validate cover JPEG/PNG magic-byte signatures and size (`MAX_EXPORT_COVER_BYTES`, `COVER_FETCH_TIMEOUT_MS`), abort cleanly via `isAborted()` before triggering Blob downloads, and defer `URL.revokeObjectURL` after `link.click()`.
  * @rationale Decoupling pure export resolution and Blob dispatch from `DownloadDrawer.tsx` removes 350+ lines of imperative I/O from the React modal while keeping it directly unit-testable without store or UI framework coupling.
  * @adr ADR-020, ADR-069, ADR-082, ADR-084, ADR-089
  */
@@ -9,7 +9,11 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { CatalogBook } from '@/types/book.types';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
-import { evaluateLocalBookCopyright } from '@/lib/book-metadata';
+import {
+  buildBookContentQueryKey,
+  evaluateLocalBookCopyright,
+  isCorruptedBinaryBookText,
+} from '@/lib/book-metadata';
 import { buildR2CoverUrl, detectRasterImageMimeType } from '@/lib/utils';
 import {
   getOfflineBook,
@@ -125,16 +129,21 @@ export async function resolvePlainTextForExport(
   isOfflineCached: boolean,
   isNetworkOffline: boolean,
   queryClient: QueryClient | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  clientCountry = 'US'
 ): Promise<string> {
   if (signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError');
   }
+  const bookContentKey = buildBookContentQueryKey(targetBookId, clientCountry);
   let text: string | null = isOfflineCached ? await getOfflineBook(targetBookId) : null;
+  if (text && isCorruptedBinaryBookText(text)) {
+    text = null;
+  }
 
   if (!text || text.trim().length === 0) {
-    const cachedText = queryClient?.getQueryData<string>(['book-content', undefined, targetBookId]);
-    if (cachedText && cachedText.trim().length > 0) {
+    const cachedText = queryClient?.getQueryData<string>(bookContentKey);
+    if (cachedText && cachedText.trim().length > 0 && !isCorruptedBinaryBookText(cachedText)) {
       text = cachedText;
     }
   }
@@ -161,8 +170,11 @@ export async function resolvePlainTextForExport(
     if (!fetchedText || fetchedText.trim().length === 0) {
       throw new Error('Received empty text from archive storage.');
     }
+    if (isCorruptedBinaryBookText(fetchedText)) {
+      throw new Error('Received corrupted binary book content from upstream.');
+    }
     text = fetchedText;
-    queryClient?.setQueryData(['book-content', undefined, targetBookId], text);
+    queryClient?.setQueryData(bookContentKey, text);
   }
 
   return text;
@@ -395,7 +407,8 @@ export async function executeBookExport({
         effectiveOfflineShortcut,
         isNetworkOffline,
         effectiveQueryClient,
-        signal
+        signal,
+        clientCountry
       ),
       extension === '.txt'
         ? Promise.resolve<ExportCoverAsset | null>(null)

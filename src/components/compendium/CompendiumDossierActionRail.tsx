@@ -156,7 +156,7 @@ export const CompendiumDossierActionRail: React.FC<CompendiumDossierActionRailPr
             data-testid={`dossier-share-btn-${book.id}`}
             aria-label={`Share ${book.title}`}
             onClick={onOpenShare}
-            className="w-full inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-md border border-border bg-background text-xs font-mono text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-mono text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Share</span>
@@ -176,7 +176,7 @@ export const CompendiumDossierActionRail: React.FC<CompendiumDossierActionRailPr
               isUnavailableOffline={isUnavailableOffline}
               onClick={onToggleOffline}
               dataTestId="dossier-offline-toggle-btn"
-              className="w-full h-9 sm:w-full sm:h-9 rounded-md after:inset-0"
+              className="w-full h-9 sm:w-full sm:h-9 rounded-lg after:inset-0"
               ariaLabel={
                 isOffline
                   ? `Remove offline copy of ${book.title}`
@@ -190,8 +190,9 @@ export const CompendiumDossierActionRail: React.FC<CompendiumDossierActionRailPr
             type="button"
             onClick={onToggleFavorite}
             aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+            title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
             data-testid="dossier-favorite-btn"
-            className={`w-full h-9 rounded-md border flex items-center justify-center transition-colors cursor-pointer ${
+            className={`w-full h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
               isFavorite
                 ? 'bg-destructive border-destructive text-destructive-foreground'
                 : 'bg-background border-border text-muted-foreground hover:text-destructive'
@@ -204,8 +205,9 @@ export const CompendiumDossierActionRail: React.FC<CompendiumDossierActionRailPr
             type="button"
             onClick={onToggleSave}
             aria-label={isSaved ? 'Remove from bookshelf' : 'Save to bookshelf'}
+            title={isSaved ? 'Remove from bookshelf' : 'Save to bookshelf'}
             data-testid="dossier-bookshelf-btn"
-            className={`w-full h-9 rounded-md border flex items-center justify-center transition-colors cursor-pointer ${
+            className={`w-full h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
               isSaved
                 ? 'bg-primary border-primary text-primary-foreground'
                 : 'bg-background border-border text-muted-foreground hover:text-primary'

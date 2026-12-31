@@ -94,12 +94,12 @@ describe('scripts/lib/verify/pass5-docs-and-architecture', () => {
     fs.mkdirSync(path.join(dir, 'docs', 'architecture'), { recursive: true });
     fs.writeFileSync(
       path.join(dir, 'public', 'sw.js'),
-      "const CACHE_NAME = 'bookarium-app-shell-v11';\n",
+      "const CACHE_NAME = 'bookarium-app-shell-v12';\n",
       'utf8'
     );
     fs.writeFileSync(
       path.join(dir, 'docs', 'ARCHITECTURE.md'),
-      'Service Worker `bookarium-app-shell-v11` (v11)\n',
+      'Service Worker `bookarium-app-shell-v12` (v12)\n',
       'utf8'
     );
     fs.writeFileSync(path.join(dir, 'docs', 'architecture', 'extra.md'), '# Extra\n', 'utf8');

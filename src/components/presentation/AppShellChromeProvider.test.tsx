@@ -126,9 +126,16 @@ describe('AppShellChromeProvider', () => {
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
     const compendiumLink = within(nav).getByRole('link', { name: 'Compendium' });
 
-    fireEvent.mouseEnter(compendiumLink);
-    fireEvent.focus(compendiumLink);
-    expect(prefetchCatalogTaxonomies).toHaveBeenCalledWith(client);
+    vi.useFakeTimers();
+    try {
+      fireEvent.mouseEnter(compendiumLink);
+      fireEvent.focus(compendiumLink);
+      expect(prefetchCatalogTaxonomies).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(120);
+      expect(prefetchCatalogTaxonomies).toHaveBeenCalledWith(client);
+    } finally {
+      vi.useRealTimers();
+    }
 
     fireEvent.click(compendiumLink);
     expect(onSameTabReset).toHaveBeenCalledTimes(1);

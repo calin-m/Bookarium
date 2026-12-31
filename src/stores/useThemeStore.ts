@@ -1,7 +1,7 @@
 /**
  * @module src/stores/useThemeStore
  * @scope Global visual theme state (`light` Day Paper, `sepia` Cozy Coffee, `dark` Obsidian) with zero-flash SSR cookie synchronization (`STORAGE_KEYS.THEME`).
- * @invariant Mirror every theme transition synchronously to `document.documentElement` classes (`dark` / `sepia`) and the protocol-aware `bookarium-theme-preference` cookie alongside Zustand `persist` storage.
+ * @invariant Mirror every local theme transition synchronously to `document.documentElement` classes (`dark` / `sepia`) and the protocol-aware `bookarium-theme-preference` cookie (with `{ writeCookie: false }` opt-out for cross-tab mirror updates) alongside Zustand `persist` storage.
  * @invariant Resolve client-persisted `dark`/`sepia` overrides inside `initializeTheme` without reverting explicit SSR non-light initializations.
  * @rationale Synchronizing the theme cookie lets `src/app/(app)/layout.tsx` server-render the exact theme class on initial HTML response, guaranteeing 0.00 CLS and zero white-flash on dark/sepia loads.
  * @adr ADR-001, ADR-042, ADR-079
@@ -72,7 +72,7 @@ export function initializeTheme(initialTheme?: AppTheme): void {
   applyThemeToDocument(effectiveTheme);
 }
 
-export function applyThemeToDocument(theme: AppTheme) {
+export function applyThemeToDocument(theme: AppTheme, options?: { writeCookie?: boolean }) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   root.classList.remove('light', 'dark', 'sepia');
@@ -81,10 +81,27 @@ export function applyThemeToDocument(theme: AppTheme) {
   } else if (theme === 'sepia') {
     root.classList.add('sepia');
   }
+  if (options?.writeCookie === false) return;
   try {
     document.cookie = `${STORAGE_KEYS.THEME}=${theme}; path=/; max-age=31536000; SameSite=Lax${resolveClientCookieSecureAttribute()}`;
   } catch {
     // Non-blocking in environments without document.cookie
+  }
+}
+
+let suppressNextRehydrateCookieWrite = false;
+
+/**
+ * Rehydrates the persisted theme store during cross-tab `storage` events without rewriting `document.cookie`.
+ */
+export function rehydrateThemeFromCrossTab(): void {
+  suppressNextRehydrateCookieWrite = true;
+  try {
+    void useThemeStore.persist?.rehydrate?.();
+  } catch {
+    // Non-blocking in restricted storage environments
+  } finally {
+    suppressNextRehydrateCookieWrite = false;
   }
 }
 
@@ -121,7 +138,7 @@ export const useThemeStore = create<ThemeState>()(
       storage: createJSONStorage(() => safeLocalStorage),
       onRehydrateStorage: () => (state) => {
         if (state?.theme) {
-          applyThemeToDocument(state.theme);
+          applyThemeToDocument(state.theme, { writeCookie: !suppressNextRehydrateCookieWrite });
         }
       },
     }

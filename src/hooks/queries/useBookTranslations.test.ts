@@ -546,6 +546,33 @@ describe('useBookTranslations and helpers', () => {
       expect(result.current.isLoading).toBe(false);
       expect(result.current.translations.map((t) => t.bookId)).toEqual([1342, 43647]);
     });
+
+    it('surfaces Tier-1 relational HTTP errors without caching empty results when enableFallbackSearch is false', async () => {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const wrapper = ({ children }: { children: React.ReactNode }) =>
+        React.createElement(QueryClientProvider, { client: queryClient }, children);
+
+      const fetchSpy = vi.fn().mockResolvedValue({ ok: false, status: 503 });
+      globalThis.fetch = fetchSpy;
+
+      const { result } = renderHook(
+        () =>
+          useBookTranslations('Pride and Prejudice', 'Jane Austen', 1342, ['en'], true, undefined, {
+            enableFallbackSearch: false,
+          }),
+        { wrapper }
+      );
+
+      await waitFor(() => {
+        expect(result.current.isError).toBe(true);
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(queryClient.getQueryData(['db-book-translations', 1342, 'US'])).toBeUndefined();
+      expect(result.current.translations).toHaveLength(1);
+      expect(result.current.translations[0].bookId).toBe(1342);
+    });
   });
 });
 

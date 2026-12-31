@@ -31,13 +31,12 @@ type AuthorStatsView = 'popularity' | 'subjects' | 'formats' | 'lifespan';
 const STATS_VIEW_TABS: ReadonlyArray<{
   id: AuthorStatsView;
   label: string;
-  mobileLabel: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'popularity', label: 'Popularity', mobileLabel: 'Popular', icon: BarChart3 },
-  { id: 'subjects', label: 'Subjects & Themes', mobileLabel: 'Themes', icon: Tag },
-  { id: 'formats', label: 'Formats & Languages', mobileLabel: 'Formats', icon: PieChart },
-  { id: 'lifespan', label: 'Lifespan & Eras', mobileLabel: 'Lifespan', icon: Clock },
+  { id: 'popularity', label: 'Popularity', icon: BarChart3 },
+  { id: 'subjects', label: 'Subjects & Themes', icon: Tag },
+  { id: 'formats', label: 'Formats & Languages', icon: PieChart },
+  { id: 'lifespan', label: 'Lifespan & Eras', icon: Clock },
 ];
 
 const SLICE_COLORS = [
@@ -46,7 +45,7 @@ const SLICE_COLORS = [
   'color-mix(in srgb, var(--primary) 42%, var(--muted-foreground))',
   'color-mix(in srgb, var(--foreground) 55%, var(--muted))',
   'var(--muted-foreground)',
-  'color-mix(in srgb, var(--muted-foreground) 55%, var(--border))',
+  'color-mix(in srgb, var(--primary) 30%, var(--foreground))',
 ];
 
 const STATUTORY_RULE_STYLES: Record<
@@ -120,9 +119,9 @@ const SemanticDonutCard: React.FC<SemanticDonutCardProps> = ({
       data-testid={testId}
       className="rounded-xl border border-border bg-background p-3 sm:p-4 space-y-4"
     >
-      <h4 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
+      <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
         {title}
-      </h4>
+      </h2>
 
       {total === 0 ? (
         <p className="text-xs text-muted-foreground font-sans py-6 text-center">
@@ -210,9 +209,9 @@ const HorizontalMetricBarList: React.FC<HorizontalMetricBarListProps> = ({
   barClassName,
 }) => (
   <div className="rounded-xl border border-border bg-background p-3 sm:p-4 space-y-3">
-    <h4 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
+    <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
       {title} ({items.length})
-    </h4>
+    </h2>
     {items.length === 0 ? (
       <p className="text-xs text-muted-foreground py-4">{emptyMessage}</p>
     ) : (
@@ -357,7 +356,9 @@ export const CompendiumAuthorStats: React.FC<CompendiumAuthorStatsProps> = ({
             {snapshot.distinctLanguagesCount}
           </span>
           <span className="text-[10px] font-mono text-muted-foreground block">
-            In loaded sample
+            {snapshot.sourceMode === 'full_catalog'
+              ? 'Across all indexed works'
+              : 'In loaded sample'}
           </span>
         </div>
       </div>
@@ -395,7 +396,6 @@ export const CompendiumAuthorStats: React.FC<CompendiumAuthorStatsProps> = ({
           return {
             id: tab.id,
             label: tab.label,
-            mobileLabel: tab.mobileLabel,
             testId: `author-stats-tab-${tab.id}`,
             icon: <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
           };
@@ -506,9 +506,9 @@ export const CompendiumAuthorStats: React.FC<CompendiumAuthorStatsProps> = ({
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="rounded-xl border border-border bg-background p-3 sm:p-4 space-y-3">
-              <h4 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
+              <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
                 Authorship Split
-              </h4>
+              </h2>
               <div className="h-3 rounded-full bg-muted overflow-hidden flex">
                 {authorshipTotal > 0 && (
                   <>
@@ -559,12 +559,12 @@ export const CompendiumAuthorStats: React.FC<CompendiumAuthorStatsProps> = ({
 
             <div className="rounded-xl border border-border bg-background p-3 sm:p-4 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h4 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold flex items-center gap-1.5">
+                <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold flex items-center gap-1.5">
                   <Globe className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
                   {snapshot.sourceMode === 'full_catalog'
                     ? 'Copyright Coverage (Cleared vs. Restricted)'
                     : 'Loaded-Batch Coverage'}
-                </h4>
+                </h2>
                 {snapshot.usClearedVolumes !== null && (
                   <span className="text-[10px] font-mono tabular-nums text-muted-foreground">
                     Catalog US: {snapshot.usClearedVolumes}/{snapshot.totalIndexedVolumes}

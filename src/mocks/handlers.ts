@@ -173,8 +173,10 @@ export const handlers = [
 
     const search = url.searchParams.get('search')?.toLowerCase() || '';
     const topic = url.searchParams.get('topic')?.toLowerCase() || '';
+    const bookshelf = url.searchParams.get('bookshelf')?.toLowerCase() || '';
     const languages = url.searchParams.get('languages')?.toLowerCase() || '';
     const ids = url.searchParams.get('ids');
+    const includeQuotes = Boolean(ids) && url.searchParams.get('include_quotes') === 'true';
 
     let filtered = [...mockBooks];
 
@@ -183,6 +185,13 @@ export const handlers = [
       if (idList.length > 0) {
         filtered = filtered.filter((b) => idList.includes(b.id));
       }
+    }
+
+    if (includeQuotes) {
+      filtered = filtered.map((b) => ({
+        ...b,
+        quotes: Array.isArray(b.quotes) ? b.quotes : [],
+      }));
     }
 
     if (search) {
@@ -198,6 +207,12 @@ export const handlers = [
         (b) =>
           b.subjects.some((s) => s.toLowerCase().includes(topic)) ||
           b.bookshelves.some((bs) => bs.toLowerCase().includes(topic))
+      );
+    }
+
+    if (bookshelf) {
+      filtered = filtered.filter((b) =>
+        b.bookshelves.some((bs) => bs.toLowerCase() === bookshelf)
       );
     }
 

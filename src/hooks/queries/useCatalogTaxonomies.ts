@@ -1,7 +1,7 @@
 /**
  * @module src/hooks/queries/useCatalogTaxonomies
  * @scope TanStack React Query hooks (`useCatalogTaxonomies`, `useAuthorStats`), shared query key (`CATALOG_TAXONOMIES_QUERY_KEY`), and hover/focus pre-warming helper (`prefetchCatalogTaxonomies`) fetching weekly pre-aggregated Project Gutenberg Main Categories, Reading Lists, Top Authors, and on-demand full-corpus author stats (`?author_slug=`) from `/api/books/taxonomies`.
- * @invariant Query `API_ENDPOINTS.INTERNAL_API_TAXONOMIES` cleanly with `placeholderData` / fallback resilience (`CURATED_CATEGORY_TAXONOMIES`, `CURATED_READING_LIST_TAXONOMIES`, `CURATED_AUTHOR_TAXONOMIES`), accept optional SSR `initialData` to seed the shared `['catalog-taxonomies']` cache immediately as fresh for 1 hour (`staleTime`, aligned with `/api/books/taxonomies` HTTP `max-age=3600`, zero duplicate network fetches on mount), keep speculative hover/focus pre-warms (`prefetchCatalogTaxonomies`) non-retrying (`retry: 0`) with aligned `24h` `gcTime`, and apply non-blocking retry guards so `AdvancedFilterDrawer` and `/compendium` open instantaneously even offline or in Mode 0.
+ * @invariant Query `API_ENDPOINTS.INTERNAL_API_TAXONOMIES` cleanly while throwing on non-OK HTTP responses and malformed payloads (preventing outage error-cache poisoning while `useCatalogTaxonomies` keeps `placeholderData` / fallback resilience via `CURATED_CATEGORY_TAXONOMIES`, `CURATED_READING_LIST_TAXONOMIES`, `CURATED_AUTHOR_TAXONOMIES` even on error), accept optional SSR `initialData` to seed the shared `['catalog-taxonomies']` cache immediately as fresh for 1 hour (`staleTime`, aligned with `/api/books/taxonomies` HTTP `max-age=3600`, zero duplicate network fetches on mount), apply a `60s` `staleTime` (`AUTHOR_STATS_PENDING_STALE_TIME_MS`) on pending `stats: null` `useAuthorStats` responses versus `1h` for populated snapshots, keep speculative hover/focus pre-warms (`prefetchCatalogTaxonomies`) non-retrying (`retry: 0`) with aligned `24h` `gcTime`, and apply non-blocking retry guards so `AdvancedFilterDrawer` and `/compendium` open instantaneously even offline or in Mode 0.
  * @rationale Hydrating catalog drawer facets from `/api/books/taxonomies` keeps UI category and reading-list options 100% synchronized with live `public.books` rows at zero runtime `GROUP BY` cost.
  * @adr ADR-080, ADR-091, ADR-093
  */
@@ -33,11 +33,11 @@ export async function fetchCatalogTaxonomiesClient(
     signal,
   });
   if (!response.ok) {
-    return FALLBACK_TAXONOMIES;
+    throw new Error(`Failed to fetch catalog taxonomies (${response.statusText || response.status}).`);
   }
   const data = (await response.json()) as Partial<CatalogTaxonomiesResponse> | null;
   if (!data || !Array.isArray(data.categories) || !Array.isArray(data.readingLists)) {
-    return FALLBACK_TAXONOMIES;
+    throw new Error('Received malformed catalog taxonomies payload.');
   }
   return {
     categories: data.categories.length > 0 ? data.categories : FALLBACK_TAXONOMIES.categories,
@@ -59,6 +59,7 @@ export const CATALOG_TAXONOMIES_QUERY_KEY = ['catalog-taxonomies'] as const;
 
 const CATALOG_TAXONOMIES_STALE_TIME_MS = 1000 * 60 * 60;
 const CATALOG_TAXONOMIES_GC_TIME_MS = 1000 * 60 * 60 * 24;
+const AUTHOR_STATS_PENDING_STALE_TIME_MS = 1000 * 60;
 
 export async function prefetchCatalogTaxonomies(queryClient: QueryClient): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
@@ -81,7 +82,7 @@ export function useCatalogTaxonomies(options: UseCatalogTaxonomiesOptions = {}) 
       ? options.initialData
       : undefined;
 
-  return useQuery<CatalogTaxonomiesResponse>({
+  const query = useQuery<CatalogTaxonomiesResponse>({
     queryKey: CATALOG_TAXONOMIES_QUERY_KEY,
     queryFn: ({ signal }) => fetchCatalogTaxonomiesClient(signal),
     enabled: options.enabled ?? true,
@@ -91,6 +92,11 @@ export function useCatalogTaxonomies(options: UseCatalogTaxonomiesOptions = {}) 
     retry: 1,
     placeholderData: FALLBACK_TAXONOMIES,
   });
+
+  return {
+    ...query,
+    data: query.data ?? FALLBACK_TAXONOMIES,
+  };
 }
 
 export async function fetchAuthorStatsClient(
@@ -106,7 +112,7 @@ export async function fetchAuthorStatsClient(
     }
   );
   if (!response.ok) {
-    return { slug: cleanSlug, stats: null, source: 'cache' };
+    throw new Error(`Failed to fetch author stats (${response.statusText || response.status}).`);
   }
   const data = (await response.json()) as Partial<AuthorStatsResponse> | null;
   if (!data || typeof data !== 'object' || !data.stats || data.stats.version !== 1) {
@@ -132,8 +138,11 @@ export function useAuthorStats(
     queryKey: ['author-stats', cleanSlug],
     queryFn: ({ signal }) => fetchAuthorStatsClient(cleanSlug, signal),
     enabled: Boolean(cleanSlug) && (options.enabled ?? true),
-    staleTime: 1000 * 60 * 60,
-    gcTime: 1000 * 60 * 60 * 24,
+    staleTime: (query) =>
+      query.state.data?.stats
+        ? CATALOG_TAXONOMIES_STALE_TIME_MS
+        : AUTHOR_STATS_PENDING_STALE_TIME_MS,
+    gcTime: CATALOG_TAXONOMIES_GC_TIME_MS,
     retry: 1,
   });
 }

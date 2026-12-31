@@ -4,7 +4,7 @@
  * @module
  * @scope Interactive book preview passage coordinator managing three-tier quote sourcing,
  *        bounded `EXTRACTED_PASSAGES_CACHE_KEY` caching, and reduced-motion-safe 3D leaf-turn resets.
- * @invariant Short-circuit non-plain-text volumes (`!isPlainTextBook`, i.e. `contentFormat` `'epub' | 'html_zip' | 'none'`) to empty `passages` without reading caches or fetching content, gate `readCachedBookPassages` and `shouldFetchFullContent` behind `useHasMounted()` so SSR and initial client hydration renders match identically without pre-mount network fetches, and prioritize pre-seeded `supabaseQuotes` (skipping redundant full-text fetches whenever `>= 2` passages are present) before falling back to bounded `EXTRACTED_PASSAGES_CACHE_KEY` (`MAX_EXTRACTED_PASSAGES_ENTRIES`, `EXTRACTED_PASSAGES_TTL_MS`) or `curatedPassages`.
+ * @invariant Short-circuit non-plain-text volumes (`!isPlainTextBook`, i.e. `contentFormat` `'epub' | 'html_zip' | 'none'`) to empty `passages` without reading caches or fetching content, gate `readCachedBookPassages` (memoized in memory by raw `localStorage` string and invalidated on writes/clears) and `shouldFetchFullContent` behind `useHasMounted()` so SSR and initial client hydration renders match identically without pre-mount network fetches, and prioritize pre-seeded `supabaseQuotes` (skipping redundant full-text fetches whenever `>= 2` passages are present) before falling back to bounded `EXTRACTED_PASSAGES_CACHE_KEY` (`MAX_EXTRACTED_PASSAGES_ENTRIES`, `EXTRACTED_PASSAGES_TTL_MS`) or `curatedPassages`.
  * @invariant Reset `isTurningLeaf` via timeout safety fallback so page-turn interactions never lock under `prefers-reduced-motion` or 2D mobile mode.
  * @rationale Avoiding unnecessary full-text fetches on quote-enriched Hero and Catalog volumes honors zero-pull homepage protection while preserving instant passage shuffling everywhere.
  * @adr ADR-074, ADR-080, ADR-081, ADR-087, ADR-089
@@ -25,6 +25,11 @@ interface CachedPassageEntry {
   updatedAt: number;
   passages: BookPassage[];
 }
+
+let memoizedPassageCache: {
+  raw: string;
+  parsed: Record<string, CachedPassageEntry>;
+} | null = null;
 
 function isValidBookPassage(item: unknown): item is BookPassage {
   if (!item || typeof item !== 'object') return false;
@@ -50,9 +55,22 @@ export function readCachedBookPassages(bookId: number): BookPassage[] | undefine
   }
   try {
     const raw = window.localStorage.getItem(EXTRACTED_PASSAGES_CACHE_KEY);
-    if (!raw) return undefined;
-    const parsed = JSON.parse(raw) as Record<string, CachedPassageEntry>;
-    if (!parsed || typeof parsed !== 'object') return undefined;
+    if (!raw) {
+      memoizedPassageCache = null;
+      return undefined;
+    }
+    let parsed: Record<string, CachedPassageEntry>;
+    if (memoizedPassageCache && memoizedPassageCache.raw === raw) {
+      parsed = memoizedPassageCache.parsed;
+    } else {
+      const nextParsed = JSON.parse(raw) as Record<string, CachedPassageEntry>;
+      if (!nextParsed || typeof nextParsed !== 'object') {
+        memoizedPassageCache = null;
+        return undefined;
+      }
+      parsed = nextParsed;
+      memoizedPassageCache = { raw, parsed };
+    }
     const entry = parsed[String(bookId)];
     if (!entry || typeof entry.updatedAt !== 'number' || !Array.isArray(entry.passages)) {
       return undefined;
@@ -63,6 +81,7 @@ export function readCachedBookPassages(bookId: number): BookPassage[] | undefine
     const validPassages = entry.passages.filter(isValidBookPassage);
     return validPassages.length > 0 ? validPassages : undefined;
   } catch {
+    memoizedPassageCache = null;
     return undefined;
   }
 }
@@ -98,13 +117,16 @@ export function writeCachedBookPassages(bookId: number, passages: BookPassage[])
         delete parsed[staleKey];
       }
     }
-    window.localStorage.setItem(EXTRACTED_PASSAGES_CACHE_KEY, JSON.stringify(parsed));
+    const serialized = JSON.stringify(parsed);
+    window.localStorage.setItem(EXTRACTED_PASSAGES_CACHE_KEY, serialized);
+    memoizedPassageCache = { raw: serialized, parsed };
   } catch {
     // Ignore storage quota or private-browsing write errors
   }
 }
 
 export function clearCachedBookPassages(): void {
+  memoizedPassageCache = null;
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
     return;
   }

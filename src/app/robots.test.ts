@@ -55,6 +55,7 @@ describe('robots() route handler', () => {
     expect(disallowed).toContain('/*?*author_year_start=*');
     expect(disallowed).toContain('/*?*author_year_end=*');
     expect(disallowed).toContain('/*?*author=*');
+    expect(disallowed).toContain('/*?*collection=*');
     expect(disallowed).toContain('/*?*tab=*');
     expect(disallowed).toContain('/*?*book=*');
     expect(disallowed).toContain('/*?*country=*');
@@ -68,10 +69,10 @@ describe('robots() route handler', () => {
     expect(disallowed).toContain('/account');
   });
 
-  it('allows social preview unfurlers on /og/books/ while disallowing bulk AI training and SEO bots', () => {
+  it('allows social preview unfurlers on /og/books/, disallows /covers/ for Amzn-SearchBot, and disallows bulk AI training and SEO bots', () => {
     const config = robots();
     const rulesList = Array.isArray(config.rules) ? config.rules : [config.rules];
-    expect(rulesList.length).toBeGreaterThanOrEqual(3);
+    expect(rulesList).toHaveLength(4);
 
     const socialUnfurlRule = rulesList[1];
     const socialAgents = Array.isArray(socialUnfurlRule.userAgent)
@@ -83,7 +84,25 @@ describe('robots() route handler', () => {
     expect(socialAgents).toContain('Applebot');
     expect(socialUnfurlRule.allow).toContain('/og/books/');
 
-    const crawlerBanRule = rulesList[2];
+    const amznSearchRule = rulesList[2];
+    const amznAllowed = Array.isArray(amznSearchRule.allow)
+      ? amznSearchRule.allow
+      : [amznSearchRule.allow];
+    const amznDisallowed = Array.isArray(amznSearchRule.disallow)
+      ? amznSearchRule.disallow
+      : [amznSearchRule.disallow];
+    expect(amznSearchRule.userAgent).toBe('Amzn-SearchBot');
+    expect(amznAllowed).toContain('/');
+    expect(amznAllowed).toContain('/read/');
+    expect(amznAllowed).toContain('/compendium');
+    expect(amznAllowed).not.toContain('/covers/');
+    expect(amznDisallowed).toContain('/covers/');
+    expect(amznDisallowed).toContain('/og/books/');
+    expect(amznDisallowed).toContain('/api/*');
+    expect(amznDisallowed).toContain('/auth/*');
+    expect(amznDisallowed).toContain('/account');
+
+    const crawlerBanRule = rulesList[3];
     const blockedAgents = Array.isArray(crawlerBanRule.userAgent)
       ? crawlerBanRule.userAgent
       : [crawlerBanRule.userAgent];
@@ -100,8 +119,10 @@ describe('robots() route handler', () => {
     expect(blockedAgents).toContain('YandexBot');
     expect(blockedAgents).toContain('Baiduspider');
     expect(blockedAgents).toContain('Google-Extended');
+    expect(blockedAgents).toContain('meta-webindexer');
 
-    // Real-time AI search / user-citation bots & Search Engines remain governed by rules[0] allowlist
+    // Real-time AI search / user-citation bots & Search Engines remain governed by rules[0]/rules[2] allowlists
+    expect(blockedAgents).not.toContain('Amzn-SearchBot');
     expect(blockedAgents).not.toContain('OAI-SearchBot');
     expect(blockedAgents).not.toContain('ChatGPT-User');
     expect(blockedAgents).not.toContain('PerplexityBot');

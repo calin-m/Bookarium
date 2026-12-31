@@ -44,6 +44,7 @@ const ALLOWED_CATALOG_QUERY_KEYS = new Set([
   'sort',
   'mime_type',
   'has_quotes',
+  'include_quotes',
   'pool',
 ]);
 const DEV_ONLY_CATALOG_QUERY_KEYS = new Set(['country']);
@@ -158,7 +159,7 @@ export async function GET(request: NextRequest) {
     if (result.source !== 'cache') {
       responseHeaders['Vercel-Cache-Tag'] = isQuotePool
         ? 'quotes'
-        : queryOptions.hasQuotes
+        : queryOptions.hasQuotes || queryOptions.includeQuotes
           ? 'catalog,quotes'
           : 'catalog';
     }

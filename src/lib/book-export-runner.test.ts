@@ -82,9 +82,14 @@ describe('src/lib/book-export-runner', () => {
     vi.mocked(offlineStorage.getOfflineBook).mockResolvedValueOnce('Offline chapter prose.');
     expect(await resolvePlainTextForExport(1342, true, true, qc)).toBe('Offline chapter prose.');
 
-    qc.setQueryData(['book-content', undefined, 1342], 'Cached React Query prose.');
+    qc.setQueryData(['book-content', undefined, 1342, 'US'], 'Cached React Query prose.');
     expect(await resolvePlainTextForExport(1342, false, true, qc)).toBe(
       'Cached React Query prose.'
+    );
+
+    qc.setQueryData(['book-content', undefined, 1342, 'DE'], 'Cached DE prose.');
+    expect(await resolvePlainTextForExport(1342, false, true, qc, undefined, 'de')).toBe(
+      'Cached DE prose.'
     );
 
     await expect(resolvePlainTextForExport(84, false, true, new QueryClient())).rejects.toThrow(
@@ -96,10 +101,21 @@ describe('src/lib/book-export-runner', () => {
       vi.fn().mockResolvedValue(new Response('Fetched R2 plain text.', { status: 200 }))
     );
     const freshQc = new QueryClient();
-    expect(await resolvePlainTextForExport(84, false, false, freshQc)).toBe(
+    expect(await resolvePlainTextForExport(84, false, false, freshQc, undefined, 'fr')).toBe(
       'Fetched R2 plain text.'
     );
-    expect(freshQc.getQueryData(['book-content', undefined, 84])).toBe('Fetched R2 plain text.');
+    expect(freshQc.getQueryData(['book-content', undefined, 84, 'FR'])).toBe('Fetched R2 plain text.');
+    expect(freshQc.getQueryData(['book-content', undefined, 84])).toBeUndefined();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('\x1f\uFFFD\x08\x00' + '\uFFFD'.repeat(40), { status: 200 }))
+    );
+    const corruptedQc = new QueryClient();
+    await expect(resolvePlainTextForExport(85, false, false, corruptedQc, undefined, 'US')).rejects.toThrow(
+      /corrupted binary book content/i
+    );
+    expect(corruptedQc.getQueryData(['book-content', undefined, 85, 'US'])).toBeUndefined();
 
     vi.stubGlobal(
       'fetch',

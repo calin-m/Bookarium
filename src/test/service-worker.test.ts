@@ -243,10 +243,15 @@ describe('public/sw.js runtime behavior', () => {
     await harness.dispatchInstall();
 
     expect(harness.skipWaiting).toHaveBeenCalledTimes(1);
-    const cache = harness.cacheMap.get('bookarium-app-shell-v11')!;
+    const cache = harness.cacheMap.get('bookarium-app-shell-v12')!;
     expect(cache.has(`${ORIGIN}/`)).toBe(true);
     expect(cache.has(`${ORIGIN}/icon.svg`)).toBe(true);
+    expect(cache.has(`${ORIGIN}/icons/icon-192.png`)).toBe(true);
+    // Large icons are excluded from eager install precache and cached on demand
+    expect(cache.has(`${ORIGIN}/icons/icon-512.png`)).toBe(false);
     expect(cache.has(`${ORIGIN}/icons/icon-1024.png`)).toBe(false);
+    expect(harness.fetchSpy.mock.calls.some(([u]) => String(u).includes('icon-512.png'))).toBe(false);
+    expect(harness.fetchSpy.mock.calls.some(([u]) => String(u).includes('icon-1024.png'))).toBe(false);
     expect(cache.has(`${ORIGIN}/_next/static/chunks/app-123.js`)).toBe(true);
     expect(cache.has(`${ORIGIN}/_next/static/css/main.css`)).toBe(true);
     expect(cache.has(`${ORIGIN}/_next/static/chunks/../evil.js`)).toBe(false);
@@ -261,15 +266,15 @@ describe('public/sw.js runtime behavior', () => {
 
   it('activate removes legacy caches while retaining current CACHE_NAME and claims clients', async () => {
     const harness = createSwHarness(async () => makeResponse('ok'));
-    await harness.caches.open('bookarium-app-shell-v10');
-    await harness.caches.open('bookarium-covers-v1');
     await harness.caches.open('bookarium-app-shell-v11');
+    await harness.caches.open('bookarium-covers-v1');
+    await harness.caches.open('bookarium-app-shell-v12');
 
     await harness.dispatchActivate();
 
-    expect(harness.cacheMap.has('bookarium-app-shell-v10')).toBe(false);
+    expect(harness.cacheMap.has('bookarium-app-shell-v11')).toBe(false);
     expect(harness.cacheMap.has('bookarium-covers-v1')).toBe(false);
-    expect(harness.cacheMap.has('bookarium-app-shell-v11')).toBe(true);
+    expect(harness.cacheMap.has('bookarium-app-shell-v12')).toBe(true);
     expect(harness.claim).toHaveBeenCalledTimes(1);
   });
 
@@ -308,7 +313,7 @@ describe('public/sw.js runtime behavior', () => {
       ],
     });
 
-    const cache = harness.cacheMap.get('bookarium-app-shell-v11')!;
+    const cache = harness.cacheMap.get('bookarium-app-shell-v12')!;
     const fetchedUrls = harness.fetchSpy.mock.calls.map(([u]) => String(u));
     expect(fetchedUrls).not.toContain('https://evil.example/steal');
     expect(fetchedUrls).not.toContain('/auth/callback');
@@ -356,7 +361,7 @@ describe('public/sw.js runtime behavior', () => {
       pathname: '/compendium',
       urls: ['/compendium', '/account', '/read/1342'],
     });
-    const cache = harness.cacheMap.get('bookarium-app-shell-v11')!;
+    const cache = harness.cacheMap.get('bookarium-app-shell-v12')!;
     expect(cache.has(`${ORIGIN}/compendium`)).toBe(true);
     expect(cache.has(`${ORIGIN}/account`)).toBe(true);
     expect(cache.has(`${ORIGIN}/read/1342`)).toBe(true);
@@ -384,6 +389,16 @@ describe('public/sw.js runtime behavior', () => {
     expect(cache.has(`${ORIGIN}/_next/static/chunks/main-v1.js`)).toBe(false);
     expect(cache.get(`${ORIGIN}/compendium`)?.bodyText).toContain('app-v2.css');
     expect(cache.get(`${ORIGIN}/read/1342`)?.bodyText).toContain('app-v2.css');
+
+    // Simulate off-root JS-only deploy v3 landing on /compendium
+    buildVersion = 'v3';
+    await harness.dispatchMessage({
+      type: 'CACHE_URLS',
+      pathname: '/compendium',
+      urls: ['/_next/static/chunks/main-v3.js'],
+    });
+    expect(cache.get(`${ORIGIN}/compendium`)?.bodyText).toContain('main-v3.js');
+    expect(cache.has(`${ORIGIN}/_next/static/chunks/main-v2.js`)).toBe(false);
   });
 
   it('fetch enforces bypass rules, offline /api 503 JSON, RSC HTML-substitution ban, icon ignoreSearch fallback, and /read shell fallback', async () => {
@@ -401,7 +416,7 @@ describe('public/sw.js runtime behavior', () => {
       });
     });
 
-    const cache = await harness.caches.open('bookarium-app-shell-v11');
+    const cache = await harness.caches.open('bookarium-app-shell-v12');
     await cache.put('/icon.svg', makeResponse('<svg>cached</svg>', { headers: { 'content-type': 'image/svg+xml' } }));
     await cache.put('/read/1342', makeResponse('<html>reader shell</html>', { headers: { 'content-type': 'text/html' } }));
     await cache.put('/rsc-target', makeResponse('<html>not-flight</html>', { headers: { 'content-type': 'text/html' } }));

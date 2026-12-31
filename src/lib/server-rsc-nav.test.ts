@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { headers } from 'next/headers';
-import { isClientSideNavigation } from './server-rsc-nav';
+import {
+  isClientSideNavigation,
+  isServiceWorkerPrecacheRequest,
+} from './server-rsc-nav';
 
 vi.mock('next/headers', () => ({
   headers: vi.fn().mockResolvedValue(new Headers()),
@@ -31,5 +34,16 @@ describe('isClientSideNavigation', () => {
 
     vi.mocked(headers).mockRejectedValueOnce(new Error('Outside request context'));
     expect(await isClientSideNavigation()).toBe(false);
+  });
+
+  it('detects Service Worker precache requests via x-bookarium-sw-precache header', async () => {
+    vi.mocked(headers).mockResolvedValueOnce(new Headers({ 'x-bookarium-sw-precache': '1' }));
+    expect(await isServiceWorkerPrecacheRequest()).toBe(true);
+
+    vi.mocked(headers).mockResolvedValueOnce(new Headers({ accept: 'text/html' }));
+    expect(await isServiceWorkerPrecacheRequest()).toBe(false);
+
+    vi.mocked(headers).mockRejectedValueOnce(new Error('Outside request context'));
+    expect(await isServiceWorkerPrecacheRequest()).toBe(false);
   });
 });

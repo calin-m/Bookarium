@@ -77,6 +77,11 @@ describe('useThemeStore', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(document.documentElement.classList.contains('sepia')).toBe(false);
 
+    cookieSetter.mockClear();
+    applyThemeToDocument('dark', { writeCookie: false });
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(cookieSetter).not.toHaveBeenCalled();
+
     locationSpy.mockRestore();
     cookieSetter.mockRestore();
   });

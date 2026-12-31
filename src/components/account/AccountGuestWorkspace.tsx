@@ -3,7 +3,7 @@
 /**
  * @module src/components/account/AccountGuestWorkspace
  * @scope Unauthenticated Account Hub workspace rendering guest preferences/habits tabs (for both online and offline guests), sign-in prompts, and Rule-9 local browser erasure controls (`clear-guest-local-data`).
- * @invariant Place the offline guest workspace (`guest-offline-workspace`) above `guest-signin-card` when `isOffline` is true, and render the online guest workspace (`guest-online-workspace`, containing `ConnectedAccountPreferencesSection` with its embedded `OfflineStorageLimitCard` and zero duplicate quota cards) below `guest-signin-card` when online; disable sign-in CTA when offline, and require two-step `ConfirmActionModal` confirmation (guarded by `isClearingGuestData`) before invoking `onClearGuestDeviceData()` to wipe all local stores, IndexedDB books/covers, and client quote/passage caches.
+ * @invariant Place the offline guest workspace (`guest-offline-workspace`) above `guest-signin-card` when `isOffline` is true, and render the online guest workspace (`guest-online-workspace`, containing `ConnectedAccountPreferencesSection` with its embedded `OfflineStorageLimitCard` and zero duplicate quota cards) below `guest-signin-card` when online; disable sign-in CTA when offline, and require two-step `ConfirmActionModal` confirmation (guarded by `isClearingGuestData`) before invoking `onClearGuestDeviceData()` to wipe all local stores, IndexedDB books/covers, app-shell caches, `sessionStorage`, functional theme/navigation cookies, and client quote/passage caches.
  * @rationale Keeping full local data erasure accessible to signed-out guest readers honors GDPR privacy-by-design (`Rule 9`) without requiring an online session.
  * @adr ADR-069, ADR-072, ADR-086
  */
@@ -213,7 +213,7 @@ export const AccountGuestWorkspace: React.FC<AccountGuestWorkspaceProps> = ({
         }}
         title="Clear All Local Data"
         heading="Erase all local guest data on this device?"
-        description="This permanently clears your local bookshelves, favorites, reading progress, bookmarks, highlights, notes, habits, accolades, downloaded offline books & covers, cached quote pools, and reading preferences on this browser."
+        description="This permanently clears your local bookshelves, favorites, reading progress, bookmarks, highlights, notes, habits, accolades, downloaded offline books & covers, cached quote pools, app-shell caches, functional theme/navigation cookies, and reading preferences on this browser."
         confirmLabel={isClearingGuestData ? 'Clearing...' : 'Erase Local Data'}
         icon={<Trash2 className="w-5 h-5" />}
         modalTestId="guest-clear-local-data-modal"

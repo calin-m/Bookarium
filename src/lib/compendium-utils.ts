@@ -426,9 +426,9 @@ export function buildAcademicCitations(
     : '';
 
   return {
-    mla: `${mlaAuthor}. *${title}*.${mlaTranslator} ${archiveLabel}, ${canonicalUrl}.`,
-    apa: `${mlaAuthor} (${yearNote}). *${title}*.${apaTranslator} ${archiveLabel}. ${canonicalUrl}`,
-    chicago: `${mlaAuthor}. *${title}*.${chicagoTranslator} ${archiveLabel}. ${canonicalUrl}.`,
+    mla: `${mlaAuthor}. ${title}.${mlaTranslator} ${archiveLabel}, ${canonicalUrl}.`,
+    apa: `${mlaAuthor} (${yearNote}). ${title}.${apaTranslator} ${archiveLabel}. ${canonicalUrl}`,
+    chicago: `${mlaAuthor}. ${title}.${chicagoTranslator} ${archiveLabel}. ${canonicalUrl}.`,
     bibtex: `@book{${bibKey},\n  author = {${escapeBibtexValue(mlaAuthor)}},\n  title = {${escapeBibtexValue(title)}}${bibTranslator},\n  note = {${escapeBibtexValue(archiveLabel)}},\n  url = {${canonicalUrl}}\n}`,
   };
 }

@@ -1,7 +1,7 @@
 /**
  * @module src/app/(public)/genres/[slug]/page/[page]/page
- * @scope 24h ISR bounded paginated Genre Hub slice (`/genres/[slug]/page/[page]`, pages `2..MAX_HUB_PAGE`) extending genre discovery beyond the top 32 popularity-ranked works.
- * @invariant Export `dynamicParams = false`, `generateStaticParams` (`GENRE_HUBS` × `2..MAX_HUB_PAGE`), and `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` against `getGenreHubBySlug` and numeric `page <= MAX_HUB_PAGE` ahead of DB I/O (`notFound()`), permanently redirect `page === 1` to `ROUTES.GENRE(hub.slug)`, project only matching `verifiedAuthors` via `pickVerifiedAuthorsForBooks`, query canonical `'US'` catalog lists, and reject empty trailing slices (`notFound()`).
+ * @scope 7d ISR bounded paginated Genre Hub slice (`/genres/[slug]/page/[page]`, pages `2..MAX_HUB_PAGE`) extending genre discovery beyond the top 32 popularity-ranked works.
+ * @invariant Export `dynamicParams = false`, `generateStaticParams` (`GENRE_HUBS` × `2..MAX_HUB_PAGE`), and `revalidate = 604800`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` against `getGenreHubBySlug` and numeric `page <= MAX_HUB_PAGE` ahead of DB I/O (`notFound()`), permanently redirect `page === 1` to `ROUTES.GENRE(hub.slug)` (also handled at Edge via `next.config.ts` `308`), project only matching `verifiedAuthors` via `pickVerifiedAuthorsForBooks`, query canonical `'US'` catalog lists, and reject empty trailing slices (`notFound()`).
  * @rationale Bounded 24h Edge-cached path pagination deepens topical crawl coverage without opening `?page=` query strings or incurring per-hit Fluid CPU.
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-090, ADR-091, ADR-092
  */
@@ -30,7 +30,7 @@ import { DiscoveryHubView } from '@/components/presentation/DiscoveryHubView';
 
 export const dynamic = 'force-static';
 export const dynamicParams = false;
-export const revalidate = 86400;
+export const revalidate = 604800;
 
 export function generateStaticParams(): Array<{ slug: string; page: string }> {
   const params: Array<{ slug: string; page: string }> = [];

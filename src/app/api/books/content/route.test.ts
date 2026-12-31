@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import zlib from 'node:zlib';
 import { NextRequest } from 'next/server';
-import { GET } from './route';
-import { clearBookMetadataCache, clearBookContentCache } from './metadata-cache';
+import { GET, maxDuration } from './route';
+import { clearBookMetadataCache } from './metadata-cache';
 import { sampleBookText } from '@/mocks/handlers';
 import {
   bookContentRateLimiter,
@@ -48,7 +48,6 @@ describe('GET /api/books/content', () => {
     bookContentUnverifiedRateLimiter.reset();
     bookCoverRateLimiter.reset();
     clearBookMetadataCache();
-    clearBookContentCache();
   });
 
   afterEach(() => {
@@ -354,8 +353,12 @@ describe('GET /api/books/content', () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toContain('text/plain');
-    expect(res.headers.get('Cache-Control')).toContain('max-age=86400');
-    expect(res.headers.get('Cache-Control')).toContain('s-maxage=86400');
+    expect(res.headers.get('Cache-Control')).toBe(
+      'public, max-age=3600, s-maxage=604800, stale-while-revalidate=2592000'
+    );
+    expect(res.headers.get('Vercel-CDN-Cache-Control')).toBe(
+      'public, s-maxage=604800, stale-while-revalidate=2592000'
+    );
     // Book 1342 (Jane Austen, d. 1817) clears Life+100 worldwide -> collapses Vary to Accept-Encoding
     expect(res.headers.get('Vary')).toBe('Accept-Encoding');
     expect(res.headers.get('X-Bookarium-Source')).toBe('r2');
@@ -597,19 +600,18 @@ describe('GET /api/books/content', () => {
       }
     });
 
-    it('serves subsequent cross-jurisdiction requests from the server-side in-memory LRU cache and evicts oldest entries past capacity', async () => {
+    it('streams fresh plain text from private R2 on every miss without buffering warm text in isolate RAM', async () => {
       stubR2Credentials();
       const gzipped = zlib.gzipSync(Buffer.from(sampleBookText, 'utf8'));
       const fetchSpy = vi
         .spyOn(global, 'fetch')
-        .mockResolvedValueOnce(
+        .mockImplementation(async () =>
           new Response(new Uint8Array(gzipped), {
             status: 200,
             headers: { 'Content-Type': 'application/gzip' },
           })
         );
 
-      // First request from US populates server-side LRU cache from R2
       const usReq = new NextRequest('http://localhost:3000/api/books/content?id=1342', {
         headers: {
           'x-vercel-ip-country': 'US',
@@ -621,7 +623,6 @@ describe('GET /api/books/content', () => {
       expect(await usRes.text()).toContain('Pride and Prejudice');
       expect(fetchSpy).toHaveBeenCalledTimes(1);
 
-      // Second request from DE verifies copyright clearance locally via Tier 3 curated fixture and serves text from in-memory LRU
       const deReq = new NextRequest('http://localhost:3000/api/books/content?id=1342', {
         headers: {
           'x-vercel-ip-country': 'DE',
@@ -631,32 +632,8 @@ describe('GET /api/books/content', () => {
       const deRes = await GET(deReq);
       expect(deRes.status).toBe(200);
       expect(await deRes.text()).toContain('Pride and Prejudice');
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
-
-      // Fill cache past MAX_CACHED_BOOKS (20) to verify LRU eviction of oldest entry
-      fetchSpy.mockImplementation(async () =>
-        new Response(new Uint8Array(gzipped), {
-          status: 200,
-          headers: { 'Content-Type': 'application/gzip' },
-        })
-      );
-      for (let id = 2001; id <= 2021; id++) {
-        const fillReq = new NextRequest(`http://localhost:3000/api/books/content?id=${id}`, {
-          headers: { 'sec-fetch-site': 'same-origin' },
-        });
-        const fillRes = await GET(fillReq);
-        expect(fillRes.status).toBe(200);
-        await fillRes.text();
-      }
-
-      const callsAfterEvict = fetchSpy.mock.calls.length;
-      const reFetchRes = await GET(
-        new NextRequest('http://localhost:3000/api/books/content?id=1342', {
-          headers: { 'sec-fetch-site': 'same-origin' },
-        })
-      );
-      expect(reFetchRes.status).toBe(200);
-      expect(fetchSpy.mock.calls.length).toBe(callsAfterEvict + 1);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(maxDuration).toBe(120);
 
       fetchSpy.mockRestore();
     });
@@ -869,15 +846,18 @@ describe('GET /api/books/content', () => {
       vi.stubEnv('R2_SECRET_ACCESS_KEY', 'test-r2-secret-key');
     }
 
-    it('fetches and gunzips books/<id>.txt.gz from private R2 and serves cached Tier 0 hits with X-Bookarium-Source: r2', async () => {
+    it('fetches and gunzips books/<id>.txt.gz from private R2 directly on each CDN miss without buffering in a Tier 0 isolate LRU', async () => {
       stubR2Env();
       const gzipped = zlib.gzipSync(Buffer.from(sampleBookText, 'utf8'));
-      const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(
-        new Response(new Uint8Array(gzipped), {
-          status: 200,
-          headers: { 'Content-Type': 'application/gzip' },
-        })
-      );
+      const fetchSpy = vi
+        .spyOn(global, 'fetch')
+        .mockImplementation(
+          async () =>
+            new Response(new Uint8Array(gzipped), {
+              status: 200,
+              headers: { 'Content-Type': 'application/gzip' },
+            })
+        );
 
       const firstRes = await GET(new NextRequest('http://localhost:3000/api/books/content?id=1342'));
       expect(firstRes.status).toBe(200);
@@ -887,12 +867,13 @@ describe('GET /api/books/content', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(String(fetchSpy.mock.calls[0][0])).toContain('/bookarium-assets/books/1342.txt.gz');
 
-      // Second read hits Tier 0 LRU without external fetch while preserving source and cache tag headers
-      const cachedRes = await GET(new NextRequest('http://localhost:3000/api/books/content?id=1342'));
-      expect(cachedRes.status).toBe(200);
-      expect(cachedRes.headers.get('X-Bookarium-Source')).toBe('r2');
-      expect(cachedRes.headers.get('Vercel-Cache-Tag')).toBe('book-content,book:1342');
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      // Second read on a CDN miss streams directly from private R2 (Tier 0 text LRU retired)
+      const secondRes = await GET(new NextRequest('http://localhost:3000/api/books/content?id=1342'));
+      expect(secondRes.status).toBe(200);
+      expect(secondRes.headers.get('X-Bookarium-Source')).toBe('r2');
+      expect(secondRes.headers.get('Vercel-Cache-Tag')).toBe('book-content,book:1342');
+      expect(await secondRes.text()).toBe(sampleBookText);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
 
     it('returns 404 on R2 NoSuchKey and 502 on R2 error without falling back to Project Gutenberg mirrors', async () => {
@@ -915,12 +896,17 @@ describe('GET /api/books/content', () => {
     });
   });
 
-  describe('Tier 0 LRU Cache-Control headers', () => {
-    it('serves warm Tier 0 cached book text with max-age=86400 for browser + edge parity', async () => {
-      const { setCachedBookContent } = await import('./metadata-cache');
-      setCachedBookContent(1342, sampleBookText, 'r2');
+  describe('Decoupled browser & Vercel CDN Cache-Control headers', () => {
+    it('serves streamed R2 book text with 1h browser max-age and 7d Vercel-CDN-Cache-Control', async () => {
+      stubR2Credentials();
+      const gzipped = zlib.gzipSync(Buffer.from(sampleBookText, 'utf8'));
+      const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+        new Response(new Uint8Array(gzipped), {
+          status: 200,
+          headers: { 'Content-Type': 'application/gzip' },
+        })
+      );
 
-      const fetchSpy = vi.spyOn(global, 'fetch');
       const req = new NextRequest('http://localhost:3000/api/books/content?id=1342', {
         headers: { 'x-vercel-ip-country': 'US' },
       });
@@ -928,13 +914,17 @@ describe('GET /api/books/content', () => {
 
       expect(res.status).toBe(200);
       expect(res.headers.get('Cache-Control')).toBe(
-        'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800'
+        'public, max-age=3600, s-maxage=604800, stale-while-revalidate=2592000'
+      );
+      expect(res.headers.get('Vercel-CDN-Cache-Control')).toBe(
+        'public, s-maxage=604800, stale-while-revalidate=2592000'
       );
       expect(res.headers.get('Vercel-Cache-Tag')).toBe('book-content,book:1342');
       expect(res.headers.get('X-Bookarium-Source')).toBe('r2');
       expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
       expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
-      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(await res.text()).toBe(sampleBookText);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
 
       fetchSpy.mockRestore();
     });
@@ -997,8 +987,14 @@ describe('GET /api/books/content', () => {
     });
 
     it('keeps same-origin reader/cover fetches and cross-site type=card OG previews functional', async () => {
-      const { setCachedBookContent } = await import('./metadata-cache');
-      setCachedBookContent(1342, sampleBookText, 'r2');
+      stubR2Credentials();
+      const gzipped = zlib.gzipSync(Buffer.from(sampleBookText, 'utf8'));
+      vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+        new Response(new Uint8Array(gzipped), {
+          status: 200,
+          headers: { 'Content-Type': 'application/gzip' },
+        })
+      );
 
       const sameOriginReaderReq = new NextRequest('http://localhost:3000/api/books/content?id=1342', {
         headers: {
@@ -1014,8 +1010,14 @@ describe('GET /api/books/content', () => {
     });
 
     it('blocks explicit raw-text scrapers with 403, isolates contextless probes to bookContentUnverifiedRateLimiter (8/min), and collapses IPv6 /64 rotations', async () => {
-      const { setCachedBookContent } = await import('./metadata-cache');
-      setCachedBookContent(1342, sampleBookText, 'r2');
+      stubR2Credentials();
+      const gzipped = zlib.gzipSync(Buffer.from(sampleBookText, 'utf8'));
+      vi.spyOn(global, 'fetch').mockImplementation(async () =>
+        new Response(new Uint8Array(gzipped), {
+          status: 200,
+          headers: { 'Content-Type': 'application/gzip' },
+        })
+      );
 
       const cliRes = await GET(
         new NextRequest('http://localhost:3000/api/books/content?id=1342', {
@@ -1210,8 +1212,14 @@ describe('GET /api/books/content', () => {
         allowed: true,
         metadata: null,
       });
-      const { setCachedBookContent } = await import('./metadata-cache');
-      setCachedBookContent(1342, 'Cached full text', 'r2');
+      stubR2Credentials();
+      const gzippedCachedSample = zlib.gzipSync(Buffer.from('Cached full text', 'utf8'));
+      const rateLoopFetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+        new Response(new Uint8Array(gzippedCachedSample), {
+          status: 200,
+          headers: { 'Content-Type': 'application/gzip' },
+        })
+      );
       for (let i = 0; i < 25; i++) {
         const vRes = await GET(
           new NextRequest('http://localhost:3000/api/books/content?id=1342', {
@@ -1231,11 +1239,11 @@ describe('GET /api/books/content', () => {
         })
       );
       expect(unverifiedAfterVerifiedCap.status).toBe(429);
+      rateLoopFetchSpy.mockRestore();
 
-      // Plain decompressed UTF-8 response even when client sends Accept-Encoding: gzip (Tier 1 R2 + Tier 0 text LRU hit)
+      // Plain decompressed UTF-8 response even when client sends Accept-Encoding: gzip (streamed directly from R2)
       bookContentRateLimiter.reset();
       bookContentUnverifiedRateLimiter.reset();
-      clearBookContentCache();
       vi.stubEnv('R2_ACCOUNT_ID', '0123456789abcdef0123456789abcdef');
       vi.stubEnv('R2_BUCKET_NAME', 'bookarium-assets');
       vi.stubEnv('R2_ACCESS_KEY_ID', 'test-key');
@@ -1244,7 +1252,7 @@ describe('GET /api/books/content', () => {
       const gzippedSample = zlib.gzipSync(Buffer.from(sampleBookText, 'utf8'));
       const r2FetchSpy = vi.spyOn(globalThis, 'fetch');
       r2FetchSpy.mockClear();
-      r2FetchSpy.mockResolvedValueOnce(
+      r2FetchSpy.mockImplementation(async () =>
         new Response(new Uint8Array(gzippedSample), {
           status: 200,
           headers: { 'Content-Type': 'application/gzip' },
@@ -1263,16 +1271,16 @@ describe('GET /api/books/content', () => {
       expect(await utf8Res.text()).toBe(sampleBookText);
       expect(r2FetchSpy).toHaveBeenCalledTimes(1);
 
-      // Second request serves clean UTF-8 from bookContentLruCache without upstream fetch
-      const cachedRes = await GET(
+      // Second request streams fresh UTF-8 directly from R2 (zero isolate RAM buffering)
+      const secondRes = await GET(
         new NextRequest('http://localhost:3000/api/books/content?id=1342', {
           headers: { 'accept-encoding': 'gzip', 'sec-fetch-site': 'same-origin' },
         })
       );
-      expect(cachedRes.status).toBe(200);
-      expect(cachedRes.headers.get('Content-Encoding')).toBeNull();
-      expect(await cachedRes.text()).toBe(sampleBookText);
-      expect(r2FetchSpy).toHaveBeenCalledTimes(1);
+      expect(secondRes.status).toBe(200);
+      expect(secondRes.headers.get('Content-Encoding')).toBeNull();
+      expect(await secondRes.text()).toBe(sampleBookText);
+      expect(r2FetchSpy).toHaveBeenCalledTimes(2);
     });
 
     it('short-circuits wasted R2 HEAD probes on 404 when DB metadata already projects content_format', async () => {

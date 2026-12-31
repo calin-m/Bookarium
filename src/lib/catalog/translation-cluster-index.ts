@@ -1,7 +1,7 @@
 /**
  * @module src/lib/catalog/translation-cluster-index
- * @scope Server/client FRBR translation cluster index backed by a 24h `createOptionalDataCache` (`bookarium-translation-index-v2`, `tags: ['translations']`) using compact 4-tuples (`tuples`) and isolate-level `__bookariumTranslationIndexCache` capped at `MAX_IN_MEMORY_TRANSLATION_ROWS` (`50_000`), with deterministic `work_id, book_id` paging, estimated-count overflow pre-check, automatic 2-step indexed Supabase fallback (`eq('book_id')` -> `in('work_id')`), and abort/timeout guards (`TRANSLATIONS_QUERY_TIMEOUT_MS`, `applyOptionalAbortTimeout`, `isAbortOrTimeoutFailure`).
- * @invariant Deduplicate multi-`work_id` cluster editions with `is_original` OR-merge; serialize cached index payloads as compact 4-tuples (`[workId, bookId, language, isOriginalBit]`, keeping legacy `rows` hydration backwards-compatible); enforce deterministic `.order('work_id').order('book_id')` paging and `TRANSLATIONS_QUERY_TIMEOUT_MS` `AbortSignal.timeout` on every query; fall back transparently to 2-step indexed lookups on index overflow, injected test clients, or mocks lacking `.range()`; coalesce concurrent cold index builds via `coalesceInFlight`; and propagate errors as `CatalogProviderError` `503`/`504` so callers never cache empty `[]` on outage.
+ * @scope Server/client FRBR translation cluster index backed by a 24h `createOptionalDataCache` (`bookarium-translation-index-v2`, `tags: ['translations']`) using compact 4-tuples (`tuples`) and a `5m` isolate-level `__bookariumTranslationIndexCache` capped at `MAX_IN_MEMORY_TRANSLATION_ROWS` (`50_000`) and `MAX_IN_MEMORY_TRANSLATION_BYTES` (`1_800_000` UTF-8 bytes under Next.js's `2 MB` Data Cache cliff), with deterministic `work_id, book_id` paging, estimated-count overflow pre-check, automatic 2-step indexed Supabase fallback (`eq('book_id')` -> `in('work_id')`), and abort/timeout guards (`TRANSLATIONS_QUERY_TIMEOUT_MS`, `applyOptionalAbortTimeout`, `isAbortOrTimeoutFailure`).
+ * @invariant Deduplicate multi-`work_id` cluster editions with `is_original` OR-merge; serialize cached index payloads as compact 4-tuples (`[workId, bookId, language, isOriginalBit]`, keeping legacy `rows` hydration backwards-compatible); enforce deterministic `.order('work_id').order('book_id')` paging, `MAX_IN_MEMORY_TRANSLATION_BYTES` serialized JSON byte guarding, and `TRANSLATIONS_QUERY_TIMEOUT_MS` `AbortSignal.timeout` on every query; fall back transparently to 2-step indexed lookups on index overflow, injected test clients, or mocks lacking `.range()`; coalesce concurrent cold index builds via `coalesceInFlight`; and propagate errors as `CatalogProviderError` `503`/`504` so callers never cache empty `[]` on outage.
  * @rationale Isolating the FRBR translation cluster cache and timeout primitives from `supabase-provider.ts` cuts module coupling while preserving exact 24h cache reuse, zero circular imports, and fail-closed outage semantics.
  * @adr ADR-038, ADR-080, ADR-086, ADR-087
  */
@@ -17,7 +17,8 @@ import { isStatementTimeoutError } from './catalog-mappers';
 export const TRANSLATIONS_QUERY_TIMEOUT_MS = 4000;
 const TRANSLATION_INDEX_PAGE_SIZE = 1000;
 export const MAX_IN_MEMORY_TRANSLATION_ROWS = 50_000;
-const TRANSLATION_INDEX_TTL_MS = 24 * 60 * 60 * 1000;
+export const MAX_IN_MEMORY_TRANSLATION_BYTES = 1_800_000;
+const TRANSLATION_INDEX_TTL_MS = 5 * 60 * 1000;
 
 export interface BookTranslationClusterEdition {
   book_id: number;
@@ -172,10 +173,12 @@ async function fetchAllBookTranslationRowsRaw(
   supabase: SupabaseClient<Database>,
   timeoutMs: number,
   maxRows: number,
-  firstPageSelect?: ReturnType<ReturnType<SupabaseClient<Database>['from']>['select']>
+  firstPageSelect?: ReturnType<ReturnType<SupabaseClient<Database>['from']>['select']>,
+  maxBytes: number = MAX_IN_MEMORY_TRANSLATION_BYTES
 ): Promise<SerializedBookTranslationIndex> {
   const tuples: BookTranslationIndexTuple[] = [];
   const safeMaxRows = Math.max(1, maxRows);
+  const safeMaxBytes = Math.max(1, maxBytes);
 
   // Fast metadata-only overflow pre-check (duck-typed so lightweight test mocks without head-count stubs keep working).
   try {
@@ -253,6 +256,9 @@ async function fetchAllBookTranslationRowsRaw(
       tuples.push([row.work_id, row.book_id, row.language, row.is_original ? 1 : 0]);
     }
     if (tuples.length > safeMaxRows) {
+      return { tuples: [], overflowed: true };
+    }
+    if (Buffer.byteLength(JSON.stringify(tuples), 'utf8') > safeMaxBytes) {
       return { tuples: [], overflowed: true };
     }
 

@@ -259,11 +259,8 @@ export function mapDatabaseBookToCatalogBook(
     formats: buildR2BookFormats(row.id, contentFormat),
     download_count: row.download_count ?? 0,
   };
-  if (Array.isArray(row.quotes) && row.quotes.length > 0) {
-    const validQuotes = (row.quotes as readonly unknown[]).filter(isNonSentinelBookPassage);
-    if (validQuotes.length > 0) {
-      mapped.quotes = validQuotes;
-    }
+  if (Array.isArray(row.quotes)) {
+    mapped.quotes = (row.quotes as readonly unknown[]).filter(isNonSentinelBookPassage);
   }
   return mapped;
 }

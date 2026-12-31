@@ -3,7 +3,7 @@
 /**
  * @module src/components/pwa/ServiceWorkerRegister
  * @scope Production client Service Worker registration and loaded-asset precache coordinator for `/sw.js`.
- * @invariant Register `/sw.js` (`scope: '/'`) strictly in browser production environments (`process.env.NODE_ENV === 'production'`), guard against duplicate registrations (`hasRegistered`), and lazily message already-loaded same-origin `/_next/static/` URLs plus the active route shell (`'/compendium'`, `'/account'`, or `/read/<id>`, never eagerly adding unvisited route shells on `'/'`) deduplicated once per route category per session via `CACHE_URLS` (`collectLoadedStaticAssetUrls`, including `pathname` for build-skew detection) without firing eager chunk imports or redundant `registration.update()` calls.
+ * @invariant Register `/sw.js` (`scope: '/'`) strictly in browser production environments (`process.env.NODE_ENV === 'production'`), guard against duplicate registrations (`hasRegistered`), and lazily message already-loaded same-origin `/_next/static/` URLs plus the active route shell (`'/compendium'`, `'/account'`, or `/read/<id>`, never eagerly adding unvisited route shells on `'/'`) deduplicated once per route category per session via `CACHE_URLS` (`collectLoadedStaticAssetUrls`, including `pathname` for build-skew detection) without firing eager chunk imports or redundant `registration.update()` calls; export `resetWarmedRouteShells()` so sign-out/device wipes allow re-warming deleted offline shells in the same session.
  * @rationale Relying on natural SW install precaching for `'/'` and lazy per-category visited route shell warming protects offline reading, Compendium, and Account hubs while avoiding repeat `'/'` SSR triggers and eager multi-route JS chunk downloads.
  * @adr ADR-020, ADR-073, ADR-091, ADR-093
  */
@@ -14,9 +14,9 @@ import { usePathname } from 'next/navigation';
 const warmedShellCategories = new Set<string>();
 
 /**
- * Clears session-scoped visited route shell warming state between unit tests.
+ * Clears session-scoped visited route shell warming state on sign-out, device wipe, or unit tests.
  */
-export function resetWarmedRouteShellsForTests(): void {
+export function resetWarmedRouteShells(): void {
   warmedShellCategories.clear();
 }
 

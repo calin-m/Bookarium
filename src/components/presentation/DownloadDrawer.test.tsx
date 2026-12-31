@@ -492,7 +492,7 @@ describe('DownloadDrawer component', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
-    queryClient.setQueryData(['book-content', undefined, mockBooks[0].id], 'Cached query prose.');
+    queryClient.setQueryData(['book-content', undefined, mockBooks[0].id, 'US'], 'Cached query prose.');
 
     const originalCreateObjectURL = URL.createObjectURL;
     const originalAnchorClick = HTMLAnchorElement.prototype.click;
@@ -542,7 +542,7 @@ describe('DownloadDrawer component', () => {
       ).toBeInTheDocument();
 
       // Unsupported export environment when createObjectURL is absent
-      queryClient.setQueryData(['book-content', undefined, mockBooks[0].id], 'Valid export text');
+      queryClient.setQueryData(['book-content', undefined, mockBooks[0].id, 'US'], 'Valid export text');
       Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: undefined });
       rerender(
         <QueryClientProvider client={queryClient}>

@@ -1,8 +1,8 @@
 /**
  * @module src/app/(public)/genres/[slug]/page
- * @scope 24h ISR indexable Server Component hub (`/genres/[slug]`) rendering top popularity-ranked canonical `'US'` public-domain titles for each of the `32` `GENRE_HUBS` alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` Schema.org JSON-LD.
- * @invariant Export `dynamicParams = false`, `generateStaticParams` (`GENRE_HUBS`), and `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` strictly against `getGenreHubBySlug` (`notFound()` ahead of database or cache I/O), query `fetchGenreHubBooks(hub.slug, 'US', 1)` through 24h `unstable_cache`, project only matching `verifiedAuthors` via `pickVerifiedAuthorsForBooks`, guard page-1 `hasNextPage` against `MAX_HUB_PAGE`, and emit canonical `/genres/<slug>` metadata with `/og/site.png` social previews.
- * @rationale Serving canonical US public-domain lists under 24h Edge-cached ISR bypasses `?topic=` crawler blocks and eliminates per-request Fluid CPU while `/read/[id]` and `/api/books/content` remain the strict per-country `HTTP 451` enforcement boundary.
+ * @scope 7d ISR indexable Server Component hub (`/genres/[slug]`) rendering top popularity-ranked canonical `'US'` public-domain titles for each of the `32` `GENRE_HUBS` alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` Schema.org JSON-LD.
+ * @invariant Export `dynamicParams = false`, `generateStaticParams` (`GENRE_HUBS`), and `revalidate = 604800`, remain free of `cookies()`/`headers()`/`force-dynamic`, validate `slug` strictly against `getGenreHubBySlug` (`notFound()` ahead of database or cache I/O), query `fetchGenreHubBooks(hub.slug, 'US', 1)` through 24h `unstable_cache`, project only matching `verifiedAuthors` via `pickVerifiedAuthorsForBooks`, guard page-1 `hasNextPage` against `MAX_HUB_PAGE`, and emit canonical `/genres/<slug>` metadata with `/og/site.png` social previews.
+ * @rationale Serving canonical US public-domain lists under 7d Edge-cached ISR bypasses `?topic=` crawler blocks and eliminates per-request Fluid CPU while `/read/[id]` and `/api/books/content` remain the strict per-country `HTTP 451` enforcement boundary.
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-090, ADR-091, ADR-092
  */
 
@@ -28,7 +28,7 @@ import { DiscoveryHubView } from '@/components/presentation/DiscoveryHubView';
 
 export const dynamic = 'force-static';
 export const dynamicParams = false;
-export const revalidate = 86400;
+export const revalidate = 604800;
 
 export function generateStaticParams(): Array<{ slug: string }> {
   return GENRE_HUBS.map((hub) => ({ slug: hub.slug }));

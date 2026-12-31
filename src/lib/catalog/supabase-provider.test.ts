@@ -106,7 +106,7 @@ describe('SupabaseCatalogProvider', () => {
           },
         ],
       } as unknown as DatabaseBook;
-      expect(mapDatabaseBookToCatalogBook(sentinelOnlyRow).quotes).toBeUndefined();
+      expect(mapDatabaseBookToCatalogBook(sentinelOnlyRow).quotes).toEqual([]);
     });
 
     it('handles non-array or nullish authors and download count while deriving uniform R2 formats', () => {
@@ -2496,9 +2496,17 @@ describe('SupabaseCatalogProvider', () => {
       const provider = new SupabaseCatalogProvider(client as never);
       const first = await provider.searchBooks({ ids: '1342,84', page: 1, limit: 32, country: 'US' });
       const second = await provider.searchBooks({ ids: '84, 1342', page: 1, limit: 32, country: 'US' });
+      const withQuotes = await provider.searchBooks({
+        ids: '84, 1342',
+        page: 1,
+        limit: 32,
+        includeQuotes: true,
+        country: 'US',
+      });
       expect(first.results.map((b) => b.id).sort((a, b) => a - b)).toEqual([84, 1342]);
       expect(second.results.map((b) => b.id).sort((a, b) => a - b)).toEqual([84, 1342]);
-      expect(selectSpy).toHaveBeenCalledTimes(1);
+      expect(withQuotes.results.map((b) => b.id).sort((a, b) => a - b)).toEqual([84, 1342]);
+      expect(selectSpy).toHaveBeenCalledTimes(2);
     });
 
     it('Batch D (F-11.2): runs a single GIN prefix-rescue query on page 1 when Pass 1 search returns zero rows', async () => {

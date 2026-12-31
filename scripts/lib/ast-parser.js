@@ -115,7 +115,7 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
     },
     NEXT_PUBLIC_LEGAL_CONTACT_FORM: {
       scope: 'Public Browser & Edge SSR (`NEXT_PUBLIC_*`)',
-      fallback: 'Falls back to the repository GitHub Issue Tracker (`SITE_CONFIG.GITHUB_ISSUES_URL`) on `/copyright`, `/privacy`, and `/terms`.',
+      fallback: 'Falls back to the repository GitHub Issue Tracker (`SITE_CONFIG.GITHUB_REPO` / `/issues` on `/copyright`) on `/copyright`, `/privacy`, and `/terms`.',
       purpose: 'Optional external intake URL for confidential territorial copyright, privacy, Terms of Service, or DMCA inquiries.',
     },
     NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: {

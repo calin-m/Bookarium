@@ -681,3 +681,32 @@ export function buildDiscoveryPageMetadata({
     },
   };
 }
+
+/**
+ * Formats a historical era year range with `BCE` suffixes for negative years
+ * (e.g. `-800, 500` → `'800 BCE–500'`, `-800, -1` → `'800 BCE–1 BCE'`).
+ */
+export function formatEraYearRange(startYear: number, endYear: number): string {
+  const formatYear = (year: number) => (year < 0 ? `${Math.abs(year)} BCE` : String(year));
+  return `${formatYear(startYear)}–${formatYear(endYear)}`;
+}
+
+/**
+ * Selects up to `limit` sibling hub entries while ensuring `currentSlug` remains included
+ * (replacing the final slot if ranked beyond `limit - 1`).
+ */
+export function selectHubSiblingEntries<T extends { slug: string }>(
+  entries: readonly T[],
+  currentSlug: string,
+  limit = 12
+): T[] {
+  const sliced = entries.slice(0, limit);
+  if (sliced.some((entry) => entry.slug === currentSlug)) {
+    return sliced;
+  }
+  const currentEntry = entries.find((entry) => entry.slug === currentSlug);
+  if (!currentEntry || sliced.length === 0) {
+    return sliced;
+  }
+  return [...sliced.slice(0, Math.max(0, limit - 1)), currentEntry];
+}

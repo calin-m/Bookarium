@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { NextRequest } from 'next/server';
-import { GET } from './route';
+import { GET, maxDuration } from './route';
 import { SITE_CONFIG } from '@/config/site-config';
 import { profileCardRateLimiter } from '@/lib/rate-limiter';
 import { encodeProfileCardShareToken } from '@/lib/profile-card-export';
@@ -74,15 +74,24 @@ describe('GET /api/profiles/card', () => {
       new NextRequest('http://localhost:3000/api/profiles/card?username=offline_scholar')
     );
 
-    for (const res of [missingHandleRes, privateRes]) {
-      expect(res.status).toBe(200);
-      expect(res.headers.get('Content-Type')).toContain('image/png');
-      expect(res.headers.get('Cache-Control')).toBe(
-        'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800'
-      );
-      expect(res.headers.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
-      expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
-    }
+    expect(missingHandleRes.status).toBe(200);
+    expect(maxDuration).toBe(15);
+    expect(missingHandleRes.headers.get('Content-Type')).toContain('image/png');
+    expect(missingHandleRes.headers.get('Cache-Control')).toBe(
+      'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800'
+    );
+    expect(missingHandleRes.headers.get('Vercel-Cache-Tag')).toBeNull();
+    expect(missingHandleRes.headers.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
+    expect(missingHandleRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
+
+    expect(privateRes.status).toBe(200);
+    expect(privateRes.headers.get('Content-Type')).toContain('image/png');
+    expect(privateRes.headers.get('Cache-Control')).toBe(
+      'public, max-age=300, s-maxage=300, stale-while-revalidate=3600'
+    );
+    expect(privateRes.headers.get('Vercel-Cache-Tag')).toBe('scholar-card,scholar-card:secret_scholar');
+    expect(privateRes.headers.get('Cross-Origin-Resource-Policy')).toBe('cross-origin');
+    expect(privateRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
 
     expect(unavailableRes.status).toBe(200);
     expect(unavailableRes.headers.get('Content-Type')).toContain('image/png');

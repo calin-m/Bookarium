@@ -1101,8 +1101,18 @@ describe('Navbar component', () => {
         vi.advanceTimersByTime(1);
         expect(onPrefetchCompendium).toHaveBeenCalledTimes(1);
 
-        // Deliberate keyboard focus fires immediately without timer delay
+        // Accidental brief focus-then-blur (< 120ms) must not trigger prefetch
         fireEvent.focus(compendiumLink);
+        vi.advanceTimersByTime(60);
+        fireEvent.blur(compendiumLink);
+        vi.advanceTimersByTime(200);
+        expect(onPrefetchCompendium).toHaveBeenCalledTimes(1);
+
+        // Sustained keyboard focus (>= 120ms) fires prefetch once
+        fireEvent.focus(compendiumLink);
+        vi.advanceTimersByTime(119);
+        expect(onPrefetchCompendium).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(1);
         expect(onPrefetchCompendium).toHaveBeenCalledTimes(2);
 
         // Clicking before 120ms cancels any pending hover timer cleanly

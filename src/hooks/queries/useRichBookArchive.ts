@@ -3,13 +3,12 @@
 /**
  * @module src/hooks/queries/useRichBookArchive
  * @scope Client React Query hook (`useRichBookArchive`) fetching, unpacking, and lifecycle-managing sanitized `.epub` and `.html.zip` `ParsedRichArchive` payloads from IndexedDB `archiveBlob` or `/api/books/content`.
- * @invariant Read IndexedDB `record.archiveBlob` directly via `Blob.arrayBuffer()` (never `fetch(blobUrl)` to honor CSP `connect-src`), fall back to `/api/books/content?id=<bookId>&type=<epub|html_zip>` with `LegalRestrictionError` on `HTTP 451`, keep `parseRichArchive` one-time per volume (leaving font-size re-pagination pure in `useMemo`), and revoke all generated `blob:` image URLs deterministically on `bookId` changes and unmount.
+ * @invariant Read IndexedDB `record.archiveBlob` directly via `Blob.arrayBuffer()` (never `fetch(blobUrl)` to honor CSP `connect-src`), fall back to `/api/books/content?id=<bookId>&type=<epub|html_zip>` with `LegalRestrictionError` on `HTTP 451`, keep `parseRichArchive` one-time per volume (leaving font-size re-pagination pure in `useMemo`), and revoke generated `blob:` image URLs strictly on `QueryCache` eviction (`removed`) or data replacement (`updated` when `prev !== next`) rather than on component unmount so cached archives stay intact across remounts and React StrictMode.
  * @rationale Separating one-time archive unpacking from synchronous font-size pagination prevents `blob:` URL thrashing and memory leaks across typography adjustments and translation switches.
  * @adr ADR-020, ADR-084, ADR-089
  */
 
-import { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryCache, type QueryClient } from '@tanstack/react-query';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
 import { getOfflineBookRecord } from '@/lib/offline-storage';
 import { parseRichArchive, type ParsedRichArchive } from '@/lib/epub/epub-reader';
@@ -121,11 +120,53 @@ async function fetchAndParseRichArchive(
   }
 }
 
+const registeredArchiveCaches = new WeakSet<QueryCache>();
+const trackedArchiveByQuery = new WeakMap<object, ParsedRichArchive>();
+
+function ensureRichArchiveCacheCleanup(queryClient: QueryClient): void {
+  const cache = queryClient.getQueryCache();
+  if (registeredArchiveCaches.has(cache)) {
+    return;
+  }
+  registeredArchiveCaches.add(cache);
+
+  cache.subscribe((event) => {
+    const query = event.query;
+    if (!Array.isArray(query.queryKey) || query.queryKey[0] !== 'rich-book-archive') {
+      return;
+    }
+
+    if (event.type === 'updated') {
+      const prev = trackedArchiveByQuery.get(query);
+      const next = query.state.data as ParsedRichArchive | undefined;
+      if (prev && prev !== next) {
+        prev.revokeAssetUrls?.();
+      }
+      if (next) {
+        trackedArchiveByQuery.set(query, next);
+      } else {
+        trackedArchiveByQuery.delete(query);
+      }
+      return;
+    }
+
+    if (event.type === 'removed') {
+      const tracked =
+        trackedArchiveByQuery.get(query) ?? (query.state.data as ParsedRichArchive | undefined);
+      tracked?.revokeAssetUrls?.();
+      trackedArchiveByQuery.delete(query);
+    }
+  });
+}
+
 export function useRichBookArchive(
   bookId: number,
   format: RichArchiveFormat | null | undefined,
   options?: { enabled?: boolean }
 ) {
+  const queryClient = useQueryClient();
+  ensureRichArchiveCacheCleanup(queryClient);
+
   const effectiveCountry = useJurisdictionStore((s) => s.overrideCountry || s.country || 'US');
   const isEnabled =
     Boolean(format === 'epub' || format === 'html_zip') &&
@@ -133,7 +174,7 @@ export function useRichBookArchive(
     bookId > 0 &&
     (options?.enabled ?? true);
 
-  const query = useQuery<ParsedRichArchive>({
+  return useQuery<ParsedRichArchive>({
     queryKey: ['rich-book-archive', bookId, format ?? 'none', effectiveCountry],
     queryFn: ({ signal }) =>
       fetchAndParseRichArchive(bookId, format as RichArchiveFormat, effectiveCountry, signal),
@@ -147,14 +188,4 @@ export function useRichBookArchive(
       return failureCount < 1;
     },
   });
-
-  // Deterministic blob: Object URL revocation on bookId/data change and unmount
-  const archiveData = query.data;
-  useEffect(() => {
-    return () => {
-      archiveData?.revokeAssetUrls();
-    };
-  }, [archiveData, bookId]);
-
-  return query;
 }

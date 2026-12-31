@@ -77,7 +77,7 @@ describe('scripts/lib/architecture/slice-builders', () => {
       utilities: [],
       configs: [],
       typeDefs: [],
-      swMeta: { cacheName: 'bookarium-app-shell-v11', versionLabel: 'v11' },
+      swMeta: { cacheName: 'bookarium-app-shell-v12', versionLabel: 'v12' },
       workers: [],
       testHarness: {
         harnessModules: [],

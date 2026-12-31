@@ -70,6 +70,29 @@ function createFakeIdb() {
               });
               return req;
             },
+            count: () => {
+              const req: { result?: number; onsuccess: (() => void) | null; onerror: (() => void) | null } = {
+                onsuccess: null,
+                onerror: null,
+              };
+              queueMicrotask(() => {
+                req.result = map.size;
+                req.onsuccess?.();
+              });
+              return req;
+            },
+            clear: () => {
+              map.clear();
+              const req: { onsuccess: (() => void) | null; onerror: (() => void) | null } = {
+                onsuccess: null,
+                onerror: null,
+              };
+              queueMicrotask(() => {
+                req.onsuccess?.();
+                txn.oncomplete?.();
+              });
+              return req;
+            },
             getAll: () => {
               const req: { result?: unknown[]; onsuccess: (() => void) | null; onerror: (() => void) | null } = {
                 onsuccess: null,
@@ -304,5 +327,73 @@ describe('offline-cover-cache', () => {
     } finally {
       Object.defineProperty(navigator, 'onLine', { configurable: true, value: originalOnline });
     }
+  });
+
+  it('guards getAll() behind count(), refreshes stale LRU cachedAt, and clears non-pinned covers via clearCoverCache()', async () => {
+    const { db, stores } = createFakeIdb();
+    const coverMap = stores.get('cover_cache')!;
+    const origTransaction = db.transaction.bind(db);
+    const getAllSpy = vi.fn();
+
+    const spiedDb = {
+      ...db,
+      transaction: (names: string | string[], mode?: IDBTransactionMode) => {
+        const txn = origTransaction(names, mode);
+        const origObjectStore = txn.objectStore.bind(txn);
+        txn.objectStore = (name: string) => {
+          const store = origObjectStore(name);
+          const origGetAll = store.getAll;
+          store.getAll = () => {
+            getAllSpy(name);
+            return origGetAll();
+          };
+          return store;
+        };
+        return txn;
+      },
+    } as unknown as IDBDatabase;
+
+    const cache = createOfflineCoverCache({
+      openDB: async () => spiedDb,
+      storeName: 'offline_books',
+      coverCacheStoreName: 'cover_cache',
+      maxCachedCovers: 2,
+      coverCacheTtlMs: 24 * 60 * 60 * 1000,
+      getOfflineBookIds: async () => [],
+      getOfflineBookRecord: async () => null,
+      notifyOfflineStorageChanged: () => {},
+    });
+
+    // Within maxCachedCovers (2): count() short-circuits getAll()
+    await cache.saveCachedCoverBlob(1, makeJpegBlob(10));
+    await cache.saveCachedCoverBlob(2, makeJpegBlob(20));
+    expect(getAllSpy).not.toHaveBeenCalled();
+
+    // Overflow (3 > 2): triggers getAll() and evicts oldest cover
+    const cover1 = coverMap.get(1) as { bookId: number; blob: Blob; cachedAt: number; byteSize: number };
+    const cover2 = coverMap.get(2) as { bookId: number; blob: Blob; cachedAt: number; byteSize: number };
+    cover1.cachedAt = Date.now() - 2 * 60 * 60 * 1000;
+    cover2.cachedAt = Date.now() - 5 * 60 * 1000;
+
+    // Touching stale cover 1 (> 1h) refreshes its cachedAt LRU timestamp
+    await cache.getOfflineBookCover(1);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect((coverMap.get(1) as { cachedAt: number }).cachedAt).toBeGreaterThan(Date.now() - 10_000);
+
+    await cache.saveCachedCoverBlob(3, makeJpegBlob(30));
+    expect(getAllSpy).toHaveBeenCalledWith('cover_cache');
+    expect(coverMap.has(1)).toBe(true);
+    expect(coverMap.has(2)).toBe(false);
+    expect(coverMap.has(3)).toBe(true);
+
+    // Pin offline book 100's cover URL; clearCoverCache() frees transient covers without revoking pinned URLs
+    const pinnedUrl = cache.getOrCreateMemoryCoverUrl(100, makeJpegBlob(40), { pin: true });
+    expect(pinnedUrl).not.toBeNull();
+    const freedBytes = await cache.clearCoverCache();
+    expect(freedBytes).toBeGreaterThan(0);
+    expect(coverMap.size).toBe(0);
+    expect(cache.getMemoryCachedCoverUrl(100)).toBe(pinnedUrl);
+    expect(cache.getMemoryCachedCoverUrl(3)).toBeNull();
   });
 });

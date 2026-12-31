@@ -409,4 +409,37 @@ describe('GET /api/books route handler', () => {
     isHealthySpy.mockRestore();
     searchBooksSpy.mockRestore();
   });
+
+  it('forwards include_quotes=true only when ids is present and tags responses catalog,quotes', async () => {
+    const { supabaseCatalogProvider } = await import('@/lib/catalog/supabase-provider');
+    const isHealthySpy = vi.spyOn(supabaseCatalogProvider, 'isHealthy').mockResolvedValue(true);
+    const searchBooksSpy = vi.spyOn(supabaseCatalogProvider, 'searchBooks').mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [],
+      source: 'supabase',
+      latencyMs: 3,
+      clientCountry: 'GLOBAL',
+      jurisdictionRule: 'US_PUBLIC_DOMAIN',
+    });
+
+    const res = await GET(
+      new NextRequest(
+        'http://localhost:3000/api/books?ids=1342&include_restricted_metadata=true&include_quotes=true'
+      )
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Vercel-Cache-Tag')).toBe('catalog,quotes');
+    expect(searchBooksSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ids: '1342',
+        includeRestrictedMetadata: true,
+        includeQuotes: true,
+      })
+    );
+
+    isHealthySpy.mockRestore();
+    searchBooksSpy.mockRestore();
+  });
 });

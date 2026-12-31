@@ -1,7 +1,7 @@
 /**
  * @module src/lib/offline-cover-cache
- * @scope Dependency-injected browser cover cache engine (`createOfflineCoverCache`) managing the in-memory `coverObjectUrlCache` MRU map, pinned offline cover protection (`pinnedOfflineCoverIds`), concurrency-bounded background cover warming (`warmCoverCache`, `resetCoverWarmState`), magic-byte raster validation, and bounded IndexedDB `cover_cache` LRU persistence and dual-store reads.
- * @invariant Validate raster cover image magic bytes (`isValidRasterImageBlob`) before persisting cover blobs; lookup cover art in-memory with MRU promotion and across IndexedDB via a single-transaction dual-store read (`[storeName, coverCacheStoreName]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `maxCachedCovers` and `coverCacheTtlMs`); populate via same-origin `/covers/<id>.jpg` (`buildR2CoverUrl`) with `{ cache: 'force-cache' }`; pin downloaded `offline_books` cover `blob:` URLs so LRU eviction never revokes live offline shelf artwork; honor HTTP `429 Retry-After` cooldowns on background warming; and maintain zero imports from `offline-storage.ts`.
+ * @scope Dependency-injected browser cover cache engine (`createOfflineCoverCache`) managing the in-memory `coverObjectUrlCache` MRU map, pinned offline cover protection (`pinnedOfflineCoverIds`), concurrency-bounded background cover warming (`warmCoverCache`, `resetCoverWarmState`), magic-byte raster validation, and bounded IndexedDB `cover_cache` LRU persistence, `clearCoverCache()`, and dual-store reads.
+ * @invariant Validate raster cover image magic bytes (`isValidRasterImageBlob`) before persisting cover blobs; lookup cover art in-memory with MRU promotion and across IndexedDB via a single-transaction dual-store read (`[storeName, coverCacheStoreName]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `maxCachedCovers` and `coverCacheTtlMs` with throttled `cachedAt` LRU touch past `COVER_LRU_TOUCH_THRESHOLD_MS`); guard overflow `store.getAll()` reads behind `store.count()` when supported, settle overflow deletes on `transaction.oncomplete`/`onerror`/`onabort`, and bound `warmedCoverIds` at `MAX_WARMED_COVER_IDS`; expose `clearCoverCache()` freeing transient covers while keeping pinned offline shelf artwork; populate via same-origin `/covers/<id>.jpg` (`buildR2CoverUrl`) with `{ cache: 'force-cache' }`; pin downloaded `offline_books` cover `blob:` URLs so LRU eviction never revokes live offline shelf artwork; honor HTTP `429 Retry-After` cooldowns on background warming; and maintain zero imports from `offline-storage.ts`.
  * @rationale Isolating cover LRU caching, `blob:` lifecycle management, and background warming behind a dependency-injected factory decouples `offline-storage.ts` with zero circular imports and enables fast deterministic unit testing.
  * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-082, ADR-086, ADR-089
  */
@@ -11,6 +11,7 @@ import { buildR2CoverUrl, isValidRasterImageBlob } from '@/lib/utils';
 const MAX_COVER_CACHE_BYTES = 2 * 1024 * 1024;
 const MAX_CONCURRENT_COVER_WARMS = 2;
 const DEFAULT_COVER_WARM_COOLDOWN_MS = 60_000;
+const COVER_LRU_TOUCH_THRESHOLD_MS = 60 * 60 * 1000;
 
 interface CoverCacheRecord {
   bookId: number;
@@ -43,6 +44,7 @@ export interface OfflineCoverCacheInstance {
     options?: { pin?: boolean }
   ) => string | null;
   saveCachedCoverBlob: (bookId: number, blob: Blob) => Promise<void>;
+  clearCoverCache: () => Promise<number>;
   warmCoverCache: (bookId: number) => void;
   resetCoverWarmState: () => void;
   getOfflineBookCover: (bookId: number) => Promise<Blob | null>;
@@ -75,8 +77,21 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
   const inFlightCoverWarms = new Set<number>();
   const warmedCoverIds = new Set<number>();
   const coverWarmQueue: number[] = [];
+  const MAX_WARMED_COVER_IDS = Math.max(1, maxCachedCovers * 2);
   let activeCoverWarmCount = 0;
   let coverWarmCooldownUntil = 0;
+
+  function markCoverIdWarmed(bookId: number): void {
+    if (warmedCoverIds.has(bookId)) {
+      warmedCoverIds.delete(bookId);
+    } else if (warmedCoverIds.size >= MAX_WARMED_COVER_IDS) {
+      const oldest = warmedCoverIds.values().next().value;
+      if (oldest !== undefined) {
+        warmedCoverIds.delete(oldest);
+      }
+    }
+    warmedCoverIds.add(bookId);
+  }
 
   function revokeCachedCoverObjectUrl(bookId: number): void {
     const cached = coverObjectUrlCache.get(bookId);
@@ -170,6 +185,18 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
       return null;
     }
 
+    if (Date.now() - record.cachedAt > COVER_LRU_TOUCH_THRESHOLD_MS) {
+      try {
+        const touchTxn = db.transaction(coverCacheStoreName, 'readwrite');
+        touchTxn.objectStore(coverCacheStoreName).put({
+          ...record,
+          cachedAt: Date.now(),
+        });
+      } catch {
+        // Non-blocking LRU timestamp refresh
+      }
+    }
+
     return record.blob;
   }
 
@@ -214,6 +241,32 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
         }
       });
 
+      // Check lightweight count() first to skip full-store Blob reads when within maxCachedCovers
+      let shouldCheckOverflow = true;
+      const countCheck = await new Promise<number | null>((resolve) => {
+        try {
+          const transaction = db.transaction(coverCacheStoreName, 'readonly');
+          const store = transaction.objectStore(coverCacheStoreName);
+          if (typeof store.count !== 'function') {
+            resolve(null);
+            return;
+          }
+          const req = store.count();
+          req.onsuccess = () =>
+            resolve(typeof req.result === 'number' ? req.result : null);
+          req.onerror = () => resolve(null);
+        } catch {
+          resolve(null);
+        }
+      });
+      if (countCheck !== null && countCheck <= maxCachedCovers) {
+        shouldCheckOverflow = false;
+      }
+
+      if (!shouldCheckOverflow) {
+        return;
+      }
+
       // Enforce bounded LRU eviction above maxCachedCovers entries
       const allCached = await new Promise<CoverCacheRecord[]>((resolve) => {
         try {
@@ -233,21 +286,27 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
         const offlineBookIds = new Set(await getOfflineBookIds());
 
         await new Promise<void>((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+          };
           try {
             const transaction = db.transaction(coverCacheStoreName, 'readwrite');
             const store = transaction.objectStore(coverCacheStoreName);
+            transaction.oncomplete = finish;
+            transaction.onerror = finish;
+            transaction.onabort = finish;
             for (const evicted of overflow) {
               store.delete(evicted.bookId);
+              warmedCoverIds.delete(evicted.bookId);
               if (!offlineBookIds.has(evicted.bookId)) {
                 revokeCachedCoverObjectUrl(evicted.bookId);
               }
             }
-            transaction.oncomplete = () => resolve();
-            transaction.onerror = () => resolve();
-            // Support simplified synchronous-timeout JSDOM mocks lacking oncomplete
-            setTimeout(resolve, 0);
           } catch {
-            resolve();
+            finish();
           }
         });
       }
@@ -346,7 +405,7 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
           const existing = await getOfflineBookCover(nextId);
           if (existing) {
             getOrCreateMemoryCoverUrl(nextId, existing);
-            warmedCoverIds.add(nextId);
+            markCoverIdWarmed(nextId);
             return;
           }
 
@@ -381,7 +440,7 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
                 (await isValidRasterImageBlob(blob))
               ) {
                 await saveCachedCoverBlob(nextId, blob);
-                warmedCoverIds.add(nextId);
+                markCoverIdWarmed(nextId);
               }
             }
           }
@@ -488,10 +547,103 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
     }
   }
 
+  async function clearCoverCache(): Promise<number> {
+    let freedBytes = 0;
+    try {
+      const db = await openDB();
+      if (!db.objectStoreNames.contains(coverCacheStoreName)) {
+        return 0;
+      }
+
+      freedBytes = await new Promise<number>((resolve) => {
+        try {
+          const transaction = db.transaction(coverCacheStoreName, 'readonly');
+          const store = transaction.objectStore(coverCacheStoreName);
+          if (typeof store.openCursor === 'function') {
+            let total = 0;
+            const cursorReq = store.openCursor();
+            cursorReq.onsuccess = (event) => {
+              const cursor =
+                (cursorReq.result as IDBCursorWithValue | null | undefined) ??
+                ((event?.target as { result?: IDBCursorWithValue | null } | null)?.result ?? null);
+              if (!cursor) {
+                resolve(total);
+                return;
+              }
+              const record = cursor.value as CoverCacheRecord | undefined;
+              const size =
+                record && typeof record.byteSize === 'number' && Number.isFinite(record.byteSize) && record.byteSize > 0
+                  ? record.byteSize
+                  : record?.blob?.size || 0;
+              total += size;
+              cursor.continue();
+            };
+            cursorReq.onerror = () => resolve(total);
+            transaction.onerror = () => resolve(total);
+            return;
+          }
+
+          if (typeof store.getAll === 'function') {
+            const req = store.getAll();
+            req.onsuccess = () => {
+              const records = (req.result as CoverCacheRecord[]) || [];
+              const total = records.reduce((sum, rec) => {
+                const size =
+                  rec && typeof rec.byteSize === 'number' && Number.isFinite(rec.byteSize) && rec.byteSize > 0
+                    ? rec.byteSize
+                    : rec?.blob?.size || 0;
+                return sum + size;
+              }, 0);
+              resolve(total);
+            };
+            req.onerror = () => resolve(0);
+            transaction.onerror = () => resolve(0);
+            return;
+          }
+
+          resolve(0);
+        } catch {
+          resolve(0);
+        }
+      });
+
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        try {
+          const transaction = db.transaction(coverCacheStoreName, 'readwrite');
+          const store = transaction.objectStore(coverCacheStoreName);
+          transaction.oncomplete = finish;
+          transaction.onerror = finish;
+          transaction.onabort = finish;
+          const clearReq = store.clear();
+          clearReq.onerror = finish;
+        } catch {
+          finish();
+        }
+      });
+
+      warmedCoverIds.clear();
+      for (const bookId of Array.from(coverObjectUrlCache.keys())) {
+        if (!pinnedOfflineCoverIds.has(bookId)) {
+          revokeCachedCoverObjectUrl(bookId);
+        }
+      }
+      return freedBytes;
+    } catch {
+      return 0;
+    }
+  }
+
   return {
     getMemoryCachedCoverUrl,
     getOrCreateMemoryCoverUrl,
     saveCachedCoverBlob,
+    clearCoverCache,
     warmCoverCache,
     resetCoverWarmState,
     getOfflineBookCover,

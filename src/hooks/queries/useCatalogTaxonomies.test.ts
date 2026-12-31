@@ -21,6 +21,7 @@ function createWrapper() {
     defaultOptions: {
       queries: {
         retry: false,
+        retryDelay: 0,
       },
     },
   });
@@ -79,24 +80,28 @@ describe('useCatalogTaxonomies hook & client loader', () => {
     expect(result.current.data?.categories[0]?.book_count).toBe(820);
   });
 
-  it('falls back deterministically to curated taxonomy lists on HTTP 503 or invalid JSON', async () => {
+  it('throws on HTTP 503 or malformed JSON so outages never poison React Query while UI still receives curated fallback', async () => {
     server.use(
       http.get('/api/books/taxonomies', () =>
         HttpResponse.json({ error: 'down' }, { status: 503 })
       )
     );
 
-    const fallbackFromError = await fetchCatalogTaxonomiesClient();
-    expect(fallbackFromError.source).toBe('cache');
-    expect(fallbackFromError.categories).toEqual(CURATED_CATEGORY_TAXONOMIES);
-    expect(fallbackFromError.readingLists).toEqual(CURATED_READING_LIST_TAXONOMIES);
+    await expect(fetchCatalogTaxonomiesClient()).rejects.toThrow(/Failed to fetch catalog taxonomies/i);
+
+    const { result } = renderHook(() => useCatalogTaxonomies({ enabled: true }), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+    expect(result.current.data.categories).toEqual(CURATED_CATEGORY_TAXONOMIES);
+    expect(result.current.data.readingLists).toEqual(CURATED_READING_LIST_TAXONOMIES);
 
     server.use(
       http.get('/api/books/taxonomies', () => HttpResponse.json({ invalid: true }))
     );
-    const fallbackMalformed = await fetchCatalogTaxonomiesClient();
-    expect(fallbackMalformed.source).toBe('cache');
-    expect(fallbackMalformed.categories.length).toBeGreaterThan(0);
+    await expect(fetchCatalogTaxonomiesClient()).rejects.toThrow(/malformed catalog taxonomies/i);
   });
 
   it('hydrates synchronously from initialData with zero /api/books/taxonomies requests within 1h staleTime', async () => {
@@ -193,15 +198,38 @@ describe('useCatalogTaxonomies hook & client loader', () => {
       source: 'supabase',
     });
 
-    const errored = await fetchAuthorStatsClient('error-author');
-    expect(errored).toEqual({ slug: 'error-author', stats: null, source: 'cache' });
+    await expect(fetchAuthorStatsClient('error-author')).rejects.toThrow(/Failed to fetch author stats/i);
 
+    const populatedClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const populatedWrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(QueryClientProvider, { client: populatedClient }, children);
     const { result } = renderHook(() => useAuthorStats('jane-austen', { enabled: true }), {
-      wrapper: createWrapper(),
+      wrapper: populatedWrapper,
     });
     await waitFor(() => {
       expect(result.current.data?.stats?.totalVolumes).toBe(330);
     });
+    const populatedQuery = populatedClient.getQueryCache().find({ queryKey: ['author-stats', 'jane-austen'] });
+    const populatedStaleTime = (populatedQuery?.options as { staleTime?: unknown } | undefined)?.staleTime;
+    expect(typeof populatedStaleTime === 'function' ? populatedStaleTime(populatedQuery) : populatedStaleTime).toBe(1000 * 60 * 60);
+
+    server.use(
+      http.get('/api/books/taxonomies', () =>
+        HttpResponse.json({ slug: 'pending-author', stats: null, source: 'supabase' })
+      )
+    );
+    const pendingClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const pendingWrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(QueryClientProvider, { client: pendingClient }, children);
+    const pendingHook = renderHook(() => useAuthorStats('pending-author', { enabled: true }), {
+      wrapper: pendingWrapper,
+    });
+    await waitFor(() => {
+      expect(pendingHook.result.current.isSuccess).toBe(true);
+    });
+    const pendingQuery = pendingClient.getQueryCache().find({ queryKey: ['author-stats', 'pending-author'] });
+    const pendingStaleTime = (pendingQuery?.options as { staleTime?: unknown } | undefined)?.staleTime;
+    expect(typeof pendingStaleTime === 'function' ? pendingStaleTime(pendingQuery) : pendingStaleTime).toBe(1000 * 60);
   });
 
   it('pre-warms the shared catalog-taxonomies query cache via prefetchCatalogTaxonomies', async () => {

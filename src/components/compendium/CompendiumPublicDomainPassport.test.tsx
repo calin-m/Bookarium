@@ -30,6 +30,7 @@ describe('CompendiumPublicDomainPassport', () => {
     );
 
     expect(screen.getByTestId('dossier-copyright-passport')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Public Domain Passport' })).toBeInTheDocument();
     expect(screen.getByTestId('dossier-passport-anchor')).toHaveTextContent('1946');
     expect(screen.getByTestId('dossier-passport-user-region')).toHaveTextContent('Your Region:');
 
@@ -58,8 +59,10 @@ describe('CompendiumPublicDomainPassport', () => {
       'aria-expanded',
       'false'
     );
-    expect(
-      screen.getByText('Protected under Life+80 in this jurisdiction.')
-    ).toBeInTheDocument();
+    const restrictionBanner = screen.getByText(
+      'Protected under Life+80 in this jurisdiction.'
+    );
+    expect(restrictionBanner).toBeInTheDocument();
+    expect(restrictionBanner.className).toContain('sepia:text-amber-300');
   });
 });

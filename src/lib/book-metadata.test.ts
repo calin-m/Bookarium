@@ -19,6 +19,8 @@ import {
   formatReaderDocumentTitle,
   truncateTextAtWordBoundary,
   resolveBookOpeningSnippet,
+  buildBookContentQueryKey,
+  isCorruptedBinaryBookText,
 } from './book-metadata';
 import type { CatalogBook, CatalogResponse } from '@/mocks/handlers';
 
@@ -756,6 +758,26 @@ describe('src/lib/book-metadata', () => {
         bookPayload: null,
         bookId: 1342,
       });
+    });
+
+    it('builds normalized 4-tuple book-content query keys and detects corrupted binary text', () => {
+      expect(buildBookContentQueryKey(1342, 'de', 'https://example.com/ignored')).toEqual([
+        'book-content',
+        undefined,
+        1342,
+        'DE',
+      ]);
+      expect(buildBookContentQueryKey(undefined, '', 'https://example.com/sample.txt')).toEqual([
+        'book-content',
+        'https://example.com/sample.txt',
+        undefined,
+        'US',
+      ]);
+      expect(isCorruptedBinaryBookText('')).toBe(false);
+      expect(isCorruptedBinaryBookText('Clean UTF-8 prose — naïve, œuvre, «bonjour».')).toBe(false);
+      expect(isCorruptedBinaryBookText('\x1f\uFFFD\x08\x00pf')).toBe(true);
+      expect(isCorruptedBinaryBookText('\uFFFD'.repeat(20) + 'abcde')).toBe(true);
+      expect(isCorruptedBinaryBookText('abc\x00def\x00ghi\x00jkl')).toBe(true);
     });
   });
 });

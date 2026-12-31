@@ -1,9 +1,9 @@
 /**
  * @module src/lib/server-rsc-nav
- * @scope Server-only App Router navigation header inspector isolating `next/headers` checks from client component bundles.
- * @invariant Read Next.js internal flight/prefetch headers (`rsc`, `next-router-state-tree`, `next-router-prefetch`, `accept`) defensively inside `try/catch`, returning `false` outside active request scopes and never importing client-side modules.
- * @rationale Keeping `next/headers` inside a dedicated server leaf lets layout utilities detect RSC transitions cleanly without failing `Pass 0.5` transitive client-to-server AST isolation checks.
- * @adr ADR-035, ADR-042
+ * @scope Server-only App Router navigation header inspector isolating `next/headers` checks (`isClientSideNavigation`, `isServiceWorkerPrecacheRequest`) from client component bundles.
+ * @invariant Read Next.js internal flight/prefetch headers (`rsc`, `next-router-state-tree`, `next-router-prefetch`, `accept`) and Service Worker precache marker (`x-bookarium-sw-precache: 1`) defensively inside `try/catch`, returning `false` outside active request scopes and never importing client-side modules.
+ * @rationale Keeping `next/headers` inside a dedicated server leaf lets layout and page utilities detect RSC transitions and lean SW shell warmups cleanly without failing `Pass 0.5` transitive client-to-server AST isolation checks.
+ * @adr ADR-035, ADR-042, ADR-091
  */
 
 import { headers } from 'next/headers';
@@ -21,6 +21,18 @@ export async function isClientSideNavigation(): Promise<boolean> {
       Boolean(headersList.get('next-router-prefetch')) ||
       headersList.get('accept')?.includes('text/x-component') === true
     );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Server-only helper detecting anonymous Service Worker App Shell precache requests (`x-bookarium-sw-precache: 1`).
+ */
+export async function isServiceWorkerPrecacheRequest(): Promise<boolean> {
+  try {
+    const headersList = await headers();
+    return headersList.get('x-bookarium-sw-precache') === '1';
   } catch {
     return false;
   }

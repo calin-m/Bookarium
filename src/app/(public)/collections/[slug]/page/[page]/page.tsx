@@ -1,7 +1,7 @@
 /**
  * @module src/app/(public)/collections/[slug]/page/[page]/page
- * @scope 24h ISR paginated collection discovery slice (`/collections/[slug]/page/[page]`, pages `2..MAX_HUB_PAGE`) enforcing clean canonical pagination while permanently redirecting `/page/1` and rejecting empty/out-of-range slices with `404`.
- * @invariant Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, redirect `page === '1'` permanently to `ROUTES.COLLECTION(taxonomy.slug)`, reject non-numeric pages, invalid slugs, or `page > MAX_HUB_PAGE` ahead of DB queries (`notFound()`), query canonical `'US'` catalog lists, and call `notFound()` when a trailing page returns zero books.
+ * @scope 7d ISR paginated collection discovery slice (`/collections/[slug]/page/[page]`, pages `2..MAX_HUB_PAGE`) enforcing clean canonical pagination while permanently redirecting `/page/1` and rejecting empty/out-of-range slices with `404`.
+ * @invariant Export `revalidate = 604800`, remain free of `cookies()`/`headers()`/`force-dynamic`, redirect `page === '1'` permanently to `ROUTES.COLLECTION(taxonomy.slug)` (also handled at Edge via `next.config.ts` `308`), reject non-numeric pages, invalid slugs, or `page > MAX_HUB_PAGE` ahead of DB queries (`notFound()`), query canonical `'US'` catalog lists, and call `notFound()` when a trailing page returns zero books.
  * @rationale Bounding pagination via Edge-cached path segments exposes deep collection titles cleanly to search crawlers with zero per-hit Fluid CPU.
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-091, ADR-092
  */
@@ -18,6 +18,7 @@ import {
   buildDiscoveryPageMetadata,
   parseBoundedHubPage,
   pickVerifiedAuthorsForBooks,
+  selectHubSiblingEntries,
 } from '@/lib/seo-hubs';
 import {
   SSR_HUB_BOOK_LIMIT,
@@ -28,7 +29,7 @@ import {
 import { DiscoveryHubView } from '@/components/presentation/DiscoveryHubView';
 
 export const dynamic = 'force-static';
-export const revalidate = 86400;
+export const revalidate = 604800;
 
 interface CollectionPaginatedPageProps {
   params: Promise<{ slug: string; page: string }>;
@@ -104,7 +105,7 @@ export default async function CollectionPaginatedPage({
     })),
   });
 
-  const siblingLinks = siblingTaxonomies.slice(0, 12).map((entry) => ({
+  const siblingLinks = selectHubSiblingEntries(siblingTaxonomies, taxonomy.slug, 12).map((entry) => ({
     href: ROUTES.COLLECTION(entry.slug),
     label: entry.label,
     isCurrent: entry.slug === taxonomy.slug,

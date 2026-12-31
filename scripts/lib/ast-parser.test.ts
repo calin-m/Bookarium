@@ -152,9 +152,8 @@ interface RuntimeSpecConstants {
   };
   caches: {
     metadataCacheTtlMs: number;
+    metadataCacheTtlMin: number;
     maxMetadataCacheEntries: number;
-    maxCachedBooks: number;
-    maxCacheableBookChars: number;
     maxCachedCovers: number;
     coverCacheTtlDays: number;
     offlineDbName: string;
@@ -162,6 +161,7 @@ interface RuntimeSpecConstants {
     maxPaginationCacheEntries: number;
     maxServerMetadataEntries: number;
     maxProfileCacheEntries: number;
+    profileCacheTtlSec: number;
     profileCacheTtlMin: number;
     maxExtractedPassages: number;
     extractedPassagesTtlDays: number;
@@ -1636,6 +1636,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(spec.caches.offlineDbVersion).toBe(7);
     expect(spec.caches.maxServerMetadataEntries).toBe(750);
     expect(spec.caches.maxProfileCacheEntries).toBe(250);
+    expect(spec.caches.profileCacheTtlSec).toBe(600);
     expect(spec.caches.profileCacheTtlMin).toBe(10);
     expect(spec.caches.maxExtractedPassages).toBe(150);
     expect(spec.caches.extractedPassagesTtlDays).toBe(14);
@@ -1836,7 +1837,10 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(liveSpec.caches.maxMetadataCacheEntries).toBe(1000);
     expect(liveSpec.caches.maxServerMetadataEntries).toBe(500);
     expect(liveSpec.caches.maxProfileCacheEntries).toBe(500);
-    expect(liveSpec.caches.profileCacheTtlMin).toBe(5);
+    expect(liveSpec.caches.metadataCacheTtlMs).toBe(300000);
+    expect(liveSpec.caches.metadataCacheTtlMin).toBe(5);
+    expect(liveSpec.caches.profileCacheTtlSec).toBe(15);
+    expect(liveSpec.caches.profileCacheTtlMin).toBe(0);
     expect(liveSpec.caches.maxExtractedPassages).toBe(100);
     expect(liveSpec.caches.extractedPassagesTtlDays).toBe(30);
     expect(liveSpec.caches.bookContentCacheTtlMin).toBe(60);
@@ -1861,8 +1865,10 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(liveSpec.hooks.passiveSyncCooldownMs).toBe(15000);
     expect(liveSpec.routeCache.booksQuotePool.sMaxAge).toBe(43200);
     expect(liveSpec.routeCache.booksLookup.sMaxAge).toBe(604800);
-    expect(liveSpec.routeCache.contentText.sMaxAge).toBe(86400);
-    expect(liveSpec.routeCache.contentArchive.sMaxAge).toBe(86400);
+    expect(liveSpec.routeCache.contentText.maxAge).toBe(3600);
+    expect(liveSpec.routeCache.contentText.sMaxAge).toBe(604800);
+    expect(liveSpec.routeCache.contentArchive.maxAge).toBe(3600);
+    expect(liveSpec.routeCache.contentArchive.sMaxAge).toBe(604800);
     expect(liveSpec.routeCache.contentCard.sMaxAge).toBe(86400);
     expect(liveSpec.routeCache.contentCover.sMaxAge).toBe(2592000);
     expect(liveSpec.routeCache.profileCardPublic.maxAge).toBe(300);

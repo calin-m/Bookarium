@@ -106,4 +106,42 @@ describe('CompendiumBottomDock', () => {
     fireEvent.click(screen.getByTestId('compendium-dock-top-btn'));
     expect(scrollToSpy).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
   });
+
+  it('hides the empty dock at scroll top on Historical Eras when no primary actions exist, and reveals once scrolled', () => {
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+    const { rerender } = render(
+      <CompendiumBottomDock
+        {...makeProps({
+          activeTab: 'eras',
+          showFiltersButton: false,
+          showQuickSortButton: false,
+        })}
+      />
+    );
+
+    expect(screen.getByTestId('compendium-bottom-dock')).toHaveClass('opacity-0');
+
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 300 });
+    fireEvent.scroll(window);
+    rerender(
+      <CompendiumBottomDock
+        {...makeProps({
+          activeTab: 'eras',
+          showFiltersButton: false,
+          showQuickSortButton: false,
+        })}
+      />
+    );
+    expect(screen.getByTestId('compendium-bottom-dock')).not.toHaveClass('opacity-0');
+    expect(screen.getByTestId('compendium-dock-top-btn')).not.toBeDisabled();
+
+    // COMP-12: Collection detail view shows Back to Directory button and hides inline search
+    rerender(
+      <CompendiumBottomDock
+        {...makeProps({ isCollectionView: true, isAuthorView: false })}
+      />
+    );
+    expect(screen.getByTestId('compendium-dock-back-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('compendium-dock-search-btn')).not.toBeInTheDocument();
+  });
 });

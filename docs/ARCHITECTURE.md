@@ -2,8 +2,8 @@
 
 > **Auto-Generated Living Architecture**: Programmatically compiled from Source AST via `scripts/lib/ast-parser.js` (Governance Rule 2).  
 > **Fast Subsystem Index**: For a compact 1-page lookup mapping subsystems to entrypoints, modules, tables/RPCs, diagrams, ADRs, and tests, see [`CODEBASE_MAP.md`](CODEBASE_MAP.md).  
-> **Last Synchronized**: `2026-12-29`  
-> **Topology Health**: `415` Modules Analyzed • `2084` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2026-12-31`  
+> **Topology Health**: `415` Modules Analyzed • `2095` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -18,7 +18,7 @@ flowchart TD
     User["👤 Reader / Scholar"]
 
     subgraph ClientLayer ["Client PWA & Offline Runtime (Next.js 16 + React 19)"]
-        AppShell["🖥️ App Shell, Providers & SW\n(providers.tsx • AppShellChromeProvider [<Navbar />] • ServiceWorkerRegister • v11 • Vercel Telemetry)"]
+        AppShell["🖥️ App Shell, Providers & SW\n(providers.tsx • AppShellChromeProvider [<Navbar />] • ServiceWorkerRegister • v12 • Vercel Telemetry)"]
         CatalogViews["📚 Catalog, Compendium, Discovery Hubs, Shelves, Bookmarks, Notebook & Sanctuary\n(/ • /compendium • /genres* • /collections* • /authors* • /eras* • /popular* • /languages/* • /bookshelf • /bookmarks • /notebook • /u/[username])"]
         ReaderRuntime["📖 Focus Reader, Web Speech & Drawers\n(/read/[id] • Worker Plain-Text AST • Pure-JSX EPUB/HTML-ZIP • Export)"]
         AccountLegal["🔐 Account Hub & Legal Governance\n(/account • Turnstile Auth • Privacy • Terms • Copyright)"]
@@ -29,9 +29,9 @@ flowchart TD
 
     subgraph EdgeLayer ["Vercel Global Edge, Proxy & Serverless Routes (dub1)"]
         RootProxy["🛡️ Root Proxy (src/proxy.ts)\n(Matched (app) HTML/Auth Routes • Excludes /api/books/content & (public) Hubs • Scraper 403 • CSP Nonce)"]
-        ApiCatalog["⚡ Catalog, Taxonomies & 24h ISR Discovery Hubs\n(/ • (public) 24h ISR /genres*../languages/* • /api/books • /api/books/taxonomies • /api/books/translations • /api/profiles/card & /revalidate • Sitemap)"]
+        ApiCatalog["⚡ Catalog, Taxonomies & 7d ISR Discovery Hubs\n(/ • (public) 7d ISR /genres*../languages/* • /api/books • /api/books/taxonomies • /api/books/translations • /api/profiles/card & /revalidate • Sitemap)"]
         ApiContent["📦 Non-OG R2 Proxy, OG Cards & Auth Gateways\n(/api/books/content [Life+100 Vary] • /covers/[file] • /og/books/[file] • public/og/site.png • /auth/callback)"]
-        PolicyEngine["⚖️ Multi-Jurisdiction & Safety Engine\n(US 1930, Life+70/80/100 • Joint/Translator • 24h LRU • Advisories)"]
+        PolicyEngine["⚖️ Multi-Jurisdiction & Safety Engine\n(US 1930, Life+70/80/100 • Joint/Translator • 5m LRU • Advisories)"]
         CuratedFallback["📚 Curated Fallback Archive\n(featured-books.ts • 27 Classics)"]
     end
 

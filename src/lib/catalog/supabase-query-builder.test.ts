@@ -288,4 +288,28 @@ describe('supabase-query-builder', () => {
       isPrefixQuery: false,
     });
   });
+
+  it('selects CATALOG_WITH_QUOTES_COLUMNS for includeQuotes without adding .neq quotes filter or facet RPC routing', () => {
+    const { chain, supabase } = createQueryChainMock();
+
+    expect(
+      buildCatalogFacetRpcParams(
+        { page: 1, limit: 1, bookshelf: 'Classics', includeQuotes: true, country: 'US' },
+        'US_PUBLIC_DOMAIN',
+        2026,
+        0,
+        1,
+        true
+      )
+    ).toBeNull();
+
+    buildCatalogSearchQuery(
+      supabase,
+      { page: 1, limit: 1, ids: '1342', includeQuotes: true, country: 'US' },
+      'US_PUBLIC_DOMAIN',
+      2026
+    );
+    expect(chain.select).toHaveBeenCalledWith(CATALOG_WITH_QUOTES_COLUMNS, { count: 'estimated' });
+    expect(chain.neq).not.toHaveBeenCalledWith('quotes', '[]');
+  });
 });

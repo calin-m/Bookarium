@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database.types';
 import {
+  MAX_IN_MEMORY_TRANSLATION_BYTES,
   MAX_IN_MEMORY_TRANSLATION_ROWS,
   TRANSLATIONS_QUERY_TIMEOUT_MS,
   clearBookTranslationIndexCache,
@@ -143,6 +144,24 @@ describe('translation-cluster-index', () => {
       { book_id: 20, language: 'fr', is_original: false },
     ]);
     expect(calls).toEqual(['head:estimated', 'eq:10', 'in:Q1']);
+  });
+
+  it('falls back to indexed lookup when serialized tuple index exceeds MAX_IN_MEMORY_TRANSLATION_BYTES', async () => {
+    expect(MAX_IN_MEMORY_TRANSLATION_BYTES).toBe(1_800_000);
+    const hugeWorkId = 'Q' + '1'.repeat(1_800_050);
+    const { client, calls } = makeIndexedClient([
+      { work_id: hugeWorkId, book_id: 10, language: 'en', is_original: true },
+      { work_id: hugeWorkId, book_id: 20, language: 'fr', is_original: false },
+    ]);
+
+    const editions = await resolveBookTranslationClusterEditions(client, 10, {
+      useGlobalCache: true,
+    });
+    expect(editions).toEqual([
+      { book_id: 10, language: 'en', is_original: true },
+      { book_id: 20, language: 'fr', is_original: false },
+    ]);
+    expect(calls).toContain('eq:10');
   });
 
   it('falls back to indexed lookup when client mock lacks .range()', async () => {

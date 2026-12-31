@@ -2,14 +2,13 @@
 
 /**
  * @module src/components/compendium/CompendiumClient
- * @scope Interactive client workspace for `/compendium` uniting the 7-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, `CollectionToolbar`-aligned inline `<form>` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with `Bibliography` default | lazy `Statistics` sub-tab, Works vs. Related partitioning, and in-memory Contemporaries), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
- * @invariant Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, seed `useCatalogTaxonomies({ initialData })` into the shared 1h `['catalog-taxonomies']` React Query cache (aligned with `/api/books/taxonomies` `max-age=3600`), honor `stickyScrollEnabled` via `useScrollDirection` and register chrome state with `useRegisterAppShellChrome` (rendering fallback `<Navbar />` only outside `<AppShellChromeProvider>`), support same-tab `Compendium` click reset back to directory root + smooth scroll-to-top, gate mobile horizontal view-swipe navigation (`useMobileViewSwipe` + `useViewSwipeTransition`) behind `useTouchDevice()` and mobile viewport checks (`data-view-transition-stage="true"` on `<main>`, disabled while the filter drawer or `?book=` dossier is open, with `data-no-swipe="true"` on `CompendiumBottomDock` and `EditorialUnderlineTabs`), synchronize staged inline filter drafts (`draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, `draftTaxonomySort`) during render via `prevInlineSync` (zero `setState`-in-`useEffect`) and commit them atomically on `<form>` submit (`Filter` button or `Enter`), persist directory `browseMode` (`pagination`/`load_more`) and `pageSize` (`12`/`24`/`48`, default `DEFAULT_COMPENDIUM_PAGE_SIZE = 24`) via `usePreferencesStore` gated by `useHasMounted()` + `schedulePreferencesCloudSync()`, query `/api/books` strictly with bounded `limit: 48` when `?author=` is active (treating `isPlaceholderData` as loading so author switches never flash stale results), hide `<CompendiumBottomDock />` while the full-page inline dossier view is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
+ * @scope Interactive client workspace for `/compendium` uniting the 7-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, delegated inline `<CompendiumDirectoryFilterBar />` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with `Bibliography` default | lazy `Statistics` sub-tab, Works vs. Related partitioning, and in-memory Contemporaries), `?collection=<slug>` inline `<CompendiumCollectionView />` (Reading Lists / Categories with sibling pills and live jurisdiction filtering), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
+ * @invariant Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/collection/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, keep `?author=` and `?collection=` mutually exclusive, seed `useCatalogTaxonomies({ initialData })` into the shared 1h `['catalog-taxonomies']` React Query cache (aligned with `/api/books/taxonomies` `max-age=3600`), honor `stickyScrollEnabled` via `useScrollDirection` and register chrome state with `useRegisterAppShellChrome` (rendering fallback `<Navbar />` only outside `<AppShellChromeProvider>`), support same-tab `Compendium` click reset back to directory root + smooth scroll-to-top, gate mobile horizontal view-swipe navigation (`useMobileViewSwipe` + `useViewSwipeTransition`) behind `useTouchDevice()` and mobile viewport checks (`data-view-transition-stage="true"` on `<main>`, disabled while the filter drawer or `?book=` dossier is open, with `data-no-swipe="true"` on `CompendiumBottomDock` and `EditorialUnderlineTabs`), delegate staged inline filter drafts (`<CompendiumDirectoryFilterBar />` via `onCommitFilters`, zero `setState`-in-`useEffect`), clear `query` when switching directory tabs so cross-tab filters do not leave subsequent tabs empty, persist directory `browseMode` (`pagination`/`load_more`) and `pageSize` (`12`/`24`/`48`, default `DEFAULT_COMPENDIUM_PAGE_SIZE = 24`) via `usePreferencesStore` gated by `useHasMounted()` + `schedulePreferencesCloudSync()`, query `/api/books` strictly with bounded `limit: 48` when `?author=` or `?collection=` is active (treating `isPlaceholderData` as loading so switches never flash stale results), hide `<CompendiumBottomDock />` while the full-page inline dossier view is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
  * @rationale Consolidating multi-facet exploration and bibliographic inspection into one app-shell atlas preserves strict CSP nonces, live country copyright filtering, and zero crawler parameter amplification.
  * @adr ADR-080, ADR-086, ADR-090, ADR-093
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import {
   ArrowLeft,
   CalendarRange,
@@ -65,6 +64,7 @@ import {
 import { Footer } from '@/components/presentation/Footer';
 import { CompendiumBookDossier } from '@/components/compendium/CompendiumBookDossier';
 import { CompendiumAuthorBibliographyView } from '@/components/compendium/CompendiumAuthorBibliographyView';
+import { CompendiumCollectionView } from '@/components/compendium/CompendiumCollectionView';
 import { CompendiumDirectoryFilterBar } from '@/components/compendium/CompendiumDirectoryFilterBar';
 import {
   CompendiumAuthorsGridPanel,
@@ -166,6 +166,9 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
   const [selectedAuthorParam, setSelectedAuthorParam] = useState<string | null>(
     () => searchParams.get('author')?.trim() || null
   );
+  const [selectedCollectionParam, setSelectedCollectionParam] = useState<string | null>(
+    () => searchParams.get('collection')?.trim().toLowerCase() || null
+  );
   const [selectedBookId, setSelectedBookId] = useState<number | null>(() =>
     parseBookIdParam(searchParams.get('book'))
   );
@@ -233,6 +236,7 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
     const params = new URLSearchParams(searchParamsKey);
     setActiveTab(parseCompendiumTab(params.get('tab')));
     setSelectedAuthorParam(params.get('author')?.trim() || null);
+    setSelectedCollectionParam(params.get('collection')?.trim().toLowerCase() || null);
     setSelectedBookId(parseBookIdParam(params.get('book')));
   }
 
@@ -243,6 +247,7 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
       const params = new URLSearchParams(window.location.search);
       setActiveTab(parseCompendiumTab(params.get('tab')));
       setSelectedAuthorParam(params.get('author')?.trim() || null);
+      setSelectedCollectionParam(params.get('collection')?.trim().toLowerCase() || null);
       setSelectedBookId(parseBookIdParam(params.get('book')));
     };
     window.addEventListener('popstate', handlePopState);
@@ -371,19 +376,21 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
   ]);
 
   const isAuthorView = Boolean(selectedAuthorParam);
+  const isCollectionView = !isAuthorView && Boolean(selectedCollectionParam);
+  const isDetailView = isAuthorView || isCollectionView;
   const showFiltersButton =
-    isAuthorView ||
+    isDetailView ||
     activeTab === 'authors' ||
     activeTab === 'reading_lists' ||
     activeTab === 'categories' ||
     activeTab === 'timeline';
   const showQuickSortButton =
-    isAuthorView ||
+    isDetailView ||
     activeTab === 'authors' ||
     activeTab === 'reading_lists' ||
     activeTab === 'categories';
 
-  const activeFilterCount = isAuthorView
+  const activeFilterCount = isDetailView
     ? bibSort !== 'popular'
       ? 1
       : 0
@@ -400,8 +407,10 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
       : 0
     : 0;
 
+  const hasDirectoryFilter = Boolean(query.trim()) || activeFilterCount > 0;
+
   const handleQuickSortToggle = () => {
-    if (isAuthorView) {
+    if (isDetailView) {
       setBibSort(bibSort === 'popular' ? 'descending' : 'popular');
       return;
     }
@@ -414,7 +423,7 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
     }
   };
 
-  const quickSortLabel = isAuthorView
+  const quickSortLabel = isDetailView
     ? bibSort === 'popular'
       ? 'Sort by newest added'
       : 'Sort by most popular'
@@ -480,9 +489,48 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
     [authorBooksResponse, selectedAuthorParam]
   );
 
+  const selectedCollectionTaxonomy = useMemo(() => {
+    if (!selectedCollectionParam) return null;
+    const target = selectedCollectionParam.trim().toLowerCase();
+    return (
+      [...taxonomies.readingLists, ...taxonomies.categories].find(
+        (entry) => entry.slug.toLowerCase() === target
+      ) ?? null
+    );
+  }, [taxonomies.readingLists, taxonomies.categories, selectedCollectionParam]);
+
+  const siblingCollections = useMemo(() => {
+    if (!selectedCollectionTaxonomy) return [];
+    return selectedCollectionTaxonomy.kind === 'reading_list'
+      ? taxonomies.readingLists
+      : taxonomies.categories;
+  }, [selectedCollectionTaxonomy, taxonomies.readingLists, taxonomies.categories]);
+
+  const selectedCollectionDisplayName =
+    selectedCollectionTaxonomy?.label || selectedCollectionParam || '';
+
+  const {
+    data: collectionBooksResponse,
+    isLoading: isLoadingCollectionBooks,
+    isPlaceholderData: isPlaceholderCollectionBooks,
+    isError: isCollectionBooksError,
+  } = useBooks(
+    {
+      bookshelf: selectedCollectionTaxonomy?.raw_value || undefined,
+      limit: 48,
+      sort: bibSort,
+    },
+    {
+      enabled: Boolean(
+        isCollectionView && selectedCollectionTaxonomy?.raw_value && !isNetworkOffline
+      ),
+    }
+  );
+
   const navigateCompendium = (next: {
     tab?: CompendiumTab;
     author?: string | null;
+    collection?: string | null;
     book?: number | null;
   }) => {
     const params = new URLSearchParams();
@@ -490,16 +538,29 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
     if (tabValue && tabValue !== 'authors') {
       params.set('tab', tabValue);
     }
-    const authorValue = next.author !== undefined ? next.author : selectedAuthorParam;
+    let authorValue = next.author !== undefined ? next.author : selectedAuthorParam;
+    let collectionValue =
+      next.collection !== undefined ? next.collection : selectedCollectionParam;
+    if (next.author) {
+      collectionValue = null;
+    } else if (next.collection) {
+      authorValue = null;
+    }
     if (authorValue) {
       params.set('author', authorValue);
+    } else if (collectionValue) {
+      params.set('collection', collectionValue.trim().toLowerCase());
     }
     const bookValue = next.book !== undefined ? next.book : selectedBookId;
     if (typeof bookValue === 'number' && bookValue > 0) {
       params.set('book', String(bookValue));
     }
+    if (next.tab !== undefined && next.tab !== activeTab) {
+      setQuery('');
+    }
     setActiveTab(tabValue);
     setSelectedAuthorParam(authorValue || null);
+    setSelectedCollectionParam(collectionValue ? collectionValue.trim().toLowerCase() : null);
     setSelectedBookId(typeof bookValue === 'number' && bookValue > 0 ? bookValue : null);
     const qs = params.toString();
     const nextUrl = qs ? `/compendium?${qs}` : ROUTES.COMPENDIUM;
@@ -520,12 +581,21 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
 
   const handleOpenAuthor = (authorName: string) => {
     setCachedSelectedBook(null);
-    navigateCompendium({ author: authorName, book: null });
+    navigateCompendium({ author: authorName, collection: null, book: null });
+  };
+
+  const handleOpenCollection = (slug: string) => {
+    setCachedSelectedBook(null);
+    navigateCompendium({ collection: slug, author: null, book: null });
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: resolveAccessibleScrollBehavior('smooth') });
+    }
   };
 
   const handleSameTabReset = () => {
     setCachedSelectedBook(null);
     setSelectedAuthorParam(null);
+    setSelectedCollectionParam(null);
     setSelectedBookId(null);
     setPageState({ key: windowKey, page: 1 });
     if (typeof window !== 'undefined') {
@@ -584,7 +654,7 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
 
       <main
         data-view-transition-stage="true"
-        className={`flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8 touch-pan-y overflow-x-clip ${transitionClassName}`}
+        className={`flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-8 touch-pan-y overflow-x-clip ${transitionClassName}`}
         onAnimationEnd={handleTransitionAnimationEnd}
       >
         {selectedBookId !== null ? (
@@ -594,7 +664,9 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
             backLabel={
               selectedAuthorParam
                 ? `Back to ${selectedAuthorDisplayName}`
-                : 'Back to Directory'
+                : isCollectionView
+                  ? `Back to ${selectedCollectionDisplayName}`
+                  : 'Back to Directory'
             }
             onClose={() => navigateCompendium({ book: null })}
             onSelectBook={(nextBookId) => {
@@ -609,13 +681,21 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
         ) : (
         <>
         {/* Header */}
-        <section className="space-y-3 pb-6 border-b border-border">
+        <section
+          className={
+            isDetailView
+              ? 'space-y-3 pb-6 border-b border-border'
+              : 'space-y-2'
+          }
+        >
           {selectedAuthorParam ? (
             <>
               <div className="flex items-center justify-between gap-4 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => navigateCompendium({ author: null, book: null })}
+                  onClick={() =>
+                    navigateCompendium({ author: null, collection: null, book: null })
+                  }
                   className="text-xs font-mono uppercase tracking-wider text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -630,30 +710,44 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
                 {selectedAuthorDisplayName}
               </h1>
               <p className="text-sm sm:text-base text-muted-foreground max-w-3xl leading-relaxed font-sans">
-                {`Explore public-domain works, contemporaries, translations, and scholarly editions for ${selectedAuthorDisplayName} filtered for ${country}.`}
+                {`Browse public-domain works, contemporaries, and edition details for ${selectedAuthorDisplayName} (${country}).`}
+              </p>
+            </>
+          ) : isCollectionView ? (
+            <>
+              <div className="flex items-center justify-between gap-4 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigateCompendium({ collection: null, author: null, book: null })
+                  }
+                  className="text-xs font-mono uppercase tracking-wider text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Back to Directory
+                </button>
+                <p className="text-[11px] font-mono uppercase tracking-widest text-primary font-semibold">
+                  {selectedCollectionTaxonomy?.kind === 'reading_list'
+                    ? 'Literary Compendium • Curated Reading List'
+                    : 'Literary Compendium • Archive Category'}
+                </p>
+              </div>
+
+              <h1 className="text-3xl sm:text-4xl font-serif font-bold tracking-tight text-balance">
+                {selectedCollectionDisplayName}
+              </h1>
+              <p className="text-sm sm:text-base text-muted-foreground max-w-3xl leading-relaxed font-sans">
+                {`Browse public-domain volumes in ${selectedCollectionDisplayName} filtered for ${country}.`}
               </p>
             </>
           ) : (
-            <>
-              <div className="flex items-center justify-start">
-                <Link
-                  href={ROUTES.HOME}
-                  prefetch={false}
-                  className="text-xs font-mono uppercase tracking-wider text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  Back to Catalog
-                </Link>
-              </div>
-
-              <SectionHeader
-                titleAs="h1"
-                eyebrow="Literary Compendium • Archive Reference Atlas"
-                title="Authors, Collections & Reference Index"
-                subtitle="Search, filter, and sort verified authors, reading lists, categories, genres, languages, and historical eras — then inspect full bibliographic dossiers and citations."
-                className="mb-0 sm:mb-0"
-              />
-            </>
+            <SectionHeader
+              titleAs="h1"
+              eyebrow="REFERENCE ATLAS • PUBLIC DOMAIN"
+              title="Literary Compendium"
+              subtitle="Browse verified authors, reading lists, genres, languages, and eras."
+              className="mb-0 sm:mb-0"
+            />
           )}
         </section>
 
@@ -661,7 +755,7 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
           <div
             role="status"
             data-testid="compendium-offline-banner"
-            className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 flex items-center gap-2.5 text-xs font-mono text-amber-800 dark:text-amber-300"
+            className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 flex items-center gap-2.5 text-xs font-mono text-amber-800 dark:text-amber-300 sepia:text-amber-300"
           >
             <WifiOff className="w-4 h-4 shrink-0" />
             <span>
@@ -693,9 +787,25 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
               navigateCompendium({ book: nextBookId });
             }}
           />
+        ) : isCollectionView ? (
+          <CompendiumCollectionView
+            selectedCollectionParam={selectedCollectionParam ?? ''}
+            selectedCollectionTaxonomy={selectedCollectionTaxonomy}
+            siblingCollections={siblingCollections}
+            country={country}
+            isNetworkOffline={isNetworkOffline}
+            collectionSort={bibSort}
+            onCollectionSortChange={setBibSort}
+            books={collectionBooksResponse?.results ?? []}
+            isLoadingBooks={isLoadingCollectionBooks}
+            isPlaceholderBooks={isPlaceholderCollectionBooks}
+            isBooksError={isCollectionBooksError}
+            onOpenCollection={handleOpenCollection}
+            onOpenBookDossier={handleOpenBookDossier}
+          />
         ) : (
           /* Directory Explorer Mode */
-          <div ref={directoryTopRef} className="space-y-6 scroll-mt-20" data-testid="compendium-directory-view">
+          <div ref={directoryTopRef} className="space-y-6 pb-20 scroll-mt-20" data-testid="compendium-directory-view">
             {/* Tabs */}
             <EditorialUnderlineTabs<CompendiumTab>
               variant="underline"
@@ -706,7 +816,7 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
               compactPadding
               activeTab={activeTab}
               onSelectTab={(tabId: CompendiumTab) =>
-                navigateCompendium({ tab: tabId, author: null, book: null })
+                navigateCompendium({ tab: tabId, author: null, collection: null, book: null })
               }
               tabs={TABS.map((tab) => {
                 const Icon = tab.icon;
@@ -754,6 +864,7 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
                 onBrowseModeChange={handleBrowseModeChange}
                 onShowMore={handleShowMore}
                 onOpenAuthor={handleOpenAuthor}
+                onResetFilters={hasDirectoryFilter ? handleResetFilters : undefined}
               />
             )}
 
@@ -768,6 +879,9 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
                 onPageSizeChange={handlePageSizeChange}
                 onBrowseModeChange={handleBrowseModeChange}
                 onShowMore={handleShowMore}
+                emptyMessage="No reading lists match these filters."
+                onResetFilters={hasDirectoryFilter ? handleResetFilters : undefined}
+                onOpenCollection={handleOpenCollection}
               />
             )}
 
@@ -782,15 +896,26 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
                 onPageSizeChange={handlePageSizeChange}
                 onBrowseModeChange={handleBrowseModeChange}
                 onShowMore={handleShowMore}
+                emptyMessage="No categories match these filters."
+                onResetFilters={hasDirectoryFilter ? handleResetFilters : undefined}
+                onOpenCollection={handleOpenCollection}
               />
             )}
 
             {activeTab === 'genres' && (
-              <CompendiumHubDirectoryGrid kind="genres" genres={filteredGenres} />
+              <CompendiumHubDirectoryGrid
+                kind="genres"
+                genres={filteredGenres}
+                onResetFilters={hasDirectoryFilter ? handleResetFilters : undefined}
+              />
             )}
 
             {activeTab === 'languages' && (
-              <CompendiumHubDirectoryGrid kind="languages" languages={filteredLanguages} />
+              <CompendiumHubDirectoryGrid
+                kind="languages"
+                languages={filteredLanguages}
+                onResetFilters={hasDirectoryFilter ? handleResetFilters : undefined}
+              />
             )}
 
             {activeTab === 'eras' && <CompendiumHubDirectoryGrid kind="eras" />}
@@ -809,6 +934,7 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
                 onBrowseModeChange={handleBrowseModeChange}
                 onShowMore={handleShowMore}
                 onOpenAuthor={handleOpenAuthor}
+                onResetFilters={hasDirectoryFilter ? handleResetFilters : undefined}
               />
             )}
           </div>
@@ -822,10 +948,13 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
       <CompendiumBottomDock
         isDossierOpen={selectedBookId !== null}
         isAuthorView={isAuthorView}
+        isCollectionView={isCollectionView}
         activeTab={activeTab}
         query={query}
         onQueryChange={setQuery}
-        onBackToDirectory={() => navigateCompendium({ author: null, book: null })}
+        onBackToDirectory={() =>
+          navigateCompendium({ author: null, collection: null, book: null })
+        }
         isFiltersOpen={isFilterDrawerOpen}
         onOpenFilters={() => setIsFilterDrawerOpen(true)}
         activeFilterCount={activeFilterCount}
@@ -839,6 +968,7 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
         isOpen={isFilterDrawerOpen}
         onClose={() => setIsFilterDrawerOpen(false)}
         isAuthorView={isAuthorView}
+        isCollectionView={isCollectionView}
         activeTab={activeTab}
         selectedEraId={selectedEraId}
         selectedLetter={selectedLetter}

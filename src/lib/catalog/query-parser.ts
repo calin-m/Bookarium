@@ -1,7 +1,7 @@
 /**
  * @module src/lib/catalog/query-parser
  * @scope Authoritative input parser and sanitizer (`parseCatalogQuery`) normalizing `/api/books` search parameters and resolving active client copyright jurisdiction.
- * @invariant Enforce strict upper bounds (`MAX_CATALOG_PAGE`, `MAX_SEARCH_LENGTH`, `MAX_TOPIC_LENGTH`, `MAX_BOOKSHELF_LENGTH`, `MAX_IDS_BATCH`, `MAX_LANGUAGES`, `MAX_MIME_TYPE_LENGTH`, `MIN_ERA_YEAR`..`MAX_ERA_YEAR`, and `DEFAULT_QUOTE_POOL_LIMIT` when `pool === 'quotes'`), gate `includeRestrictedMetadata` strictly on `Boolean(ids)`, validate regex patterns for ISO languages/IDs/MIME types, promote pure `#ID` `?search=` tokens via `parseBookIdSearchQuery` into bounded `ids`, and delegate jurisdiction resolution exclusively to `resolveClientCountry`.
+ * @invariant Enforce strict upper bounds (`MAX_CATALOG_PAGE`, `MAX_SEARCH_LENGTH`, `MAX_TOPIC_LENGTH`, `MAX_BOOKSHELF_LENGTH`, `MAX_IDS_BATCH`, `MAX_LANGUAGES`, `MAX_MIME_TYPE_LENGTH`, `MIN_ERA_YEAR`..`MAX_ERA_YEAR`, and `DEFAULT_QUOTE_POOL_LIMIT` when `pool === 'quotes'`), gate both `includeRestrictedMetadata` and `includeQuotes` strictly on `Boolean(ids)`, validate regex patterns for ISO languages/IDs/MIME types, promote pure `#ID` `?search=` tokens via `parseBookIdSearchQuery` into bounded `ids`, and delegate jurisdiction resolution exclusively to `resolveClientCountry`.
  * @rationale Bounding page offsets, ID batch counts, string lengths, and quote pool limits upfront shields the 78k-row PostgreSQL database and Vercel Edge cache keys from unconstrained offset scans and cache-busting payloads, while `#ID` promotion routes exact volume lookups to `books_pkey`.
  * @adr ADR-008, ADR-022, ADR-036, ADR-038, ADR-080, ADR-091
  */
@@ -141,6 +141,7 @@ export function parseCatalogQuery(request: NextRequest): CatalogQueryOptions {
       : '';
 
   const hasQuotes = searchParams.get('has_quotes') === 'true';
+  const includeQuotes = Boolean(ids) && searchParams.get('include_quotes') === 'true';
   const includeRestrictedMetadata =
     Boolean(ids) && searchParams.get('include_restricted_metadata') === 'true';
 
@@ -164,6 +165,7 @@ export function parseCatalogQuery(request: NextRequest): CatalogQueryOptions {
     mimeType,
     ids,
     hasQuotes: hasQuotes || undefined,
+    includeQuotes: includeQuotes || undefined,
     pool,
     country,
     includeRestrictedMetadata: includeRestrictedMetadata || undefined,

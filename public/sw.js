@@ -5,12 +5,12 @@
  *
  * @module public/sw
  * @scope Offline App Shell Service Worker managing `CACHE_NAME` precaching, bounded `CACHE_URLS` warmups, and network/cache routing strategies.
- * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), write general/navigation entries strictly for `200` `type === 'basic'` responses lacking `no-store`/`private` `Cache-Control` headers (`isCacheableSameOriginResponse`) while explicitly permitting anonymous unauthenticated `text/html` shells (`'/'`, `'/compendium'`, `'/account'`, and `/read/<id>`) fetched via `fetchPrecacheAsset` (`isCacheableAnonymousShellPrecache`), protecting cached anonymous route shells inside `isProtectedStaticCacheUrl()` against dynamic FIFO eviction, and deduplicating `/read/` warming across `CACHE_URLS` messages, refresh cached anonymous shells and prune unreferenced `/_next/static/*` chunks when `refreshAnonymousShellsOnBuildSkew()` detects post-deployment build skew, serve `.svg`/`.ico` alongside static chunks/icons/fonts/images cache-first with `{ ignoreSearch: true }` fallback for precached versioned icons (`STATIC_PRECACHE_SET`), track background cache writes inside `trackCacheBackgroundTask` (`event.waitUntil` + fail-safe rejection suppression) and fall back cleanly on static `caches.match()` errors, cap dynamic HTML/RSC/mutable asset/warmed `CACHE_URLS` cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via error-isolated FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to `MAX_EXTRACTED_HTML_ASSETS` (`40`) attribute/flight-quoted `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
+ * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), write general/navigation entries strictly for `200` `type === 'basic'` responses lacking `no-store`/`private` `Cache-Control` headers (`isCacheableSameOriginResponse`) while explicitly permitting anonymous unauthenticated `text/html` shells (`'/'`, `'/compendium'`, `'/account'`, and `/read/<id>`) fetched via `fetchPrecacheAsset` (`isCacheableAnonymousShellPrecache`), protecting cached anonymous route shells inside `isProtectedStaticCacheUrl()` against dynamic FIFO eviction, and deduplicating `/read/` warming across `CACHE_URLS` messages, refresh cached anonymous shells and prune unreferenced `/_next/static/*` chunks (retaining all sanitized shell chunks via `collectAllStaticAssetUrlsFromHtml`) when `refreshAnonymousShellsOnBuildSkew()` detects CSS skew, cached-shell JS skew, or core runtime chunk hash skew (`webpack-*.js`, `framework-*.js`, `main-app-*.js`, `polyfills-*.js`) across root and off-root landings, serve `.svg`/`.ico` alongside static chunks/icons/fonts/images cache-first with `{ ignoreSearch: true }` fallback for precached/versioned icons (`STATIC_PRECACHE_SET` or `/icons/`), lean core install precaching (`STATIC_PRECACHE` keeping icons `< 120 KB`, caching larger icons on demand), track background cache writes inside `trackCacheBackgroundTask` (`event.waitUntil` + fail-safe rejection suppression) and fall back cleanly on static `caches.match()` errors, cap dynamic HTML/RSC/mutable asset/warmed `CACHE_URLS` cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via error-isolated FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to `MAX_EXTRACTED_HTML_ASSETS` (`40`) attribute/flight-quoted `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
  * @rationale Bounding message-driven precaching and bypassing `/auth/*`, `/api/*`, `/covers/*`, `/og/*`, and cross-origin origins prevents CSWSH/cache poisoning, stale OAuth loops, and image-cache bloat while allowing anonymous precache shells (`/` and one `/read/<id>`) to store without triggering repeat SSR fetches on every navigation.
  * @adr ADR-016, ADR-020, ADR-073, ADR-080, ADR-091
  */
 
-const CACHE_NAME = 'bookarium-app-shell-v11';
+const CACHE_NAME = 'bookarium-app-shell-v12';
 const MAX_MESSAGE_PRECACHE_URLS = 100;
 const MAX_DYNAMIC_CACHE_ENTRIES = 50;
 const MAX_EXTRACTED_HTML_ASSETS = 40;
@@ -59,10 +59,6 @@ const STATIC_PRECACHE = [
   '/icon.svg',
   '/icons/apple-touch-icon.png',
   '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/icon-1024.png',
-  '/icons/icon-maskable-192.png',
-  '/icons/icon-maskable-512.png',
 ];
 
 const STATIC_PRECACHE_SET = new Set(STATIC_PRECACHE);
@@ -195,23 +191,72 @@ function extractStaticAssetUrlsFromHtml(htmlText) {
   return Array.from(discovered);
 }
 
+function collectAllStaticAssetUrlsFromHtml(htmlText) {
+  if (!htmlText || typeof htmlText !== 'string') return [];
+  const discovered = new Set();
+
+  const directAttrMatches = htmlText.matchAll(
+    /(?:src|href)=["'](\/_next\/static\/[^"'\s<>\\]+\.(?:js|css|woff2))["']/g
+  );
+  for (const match of directAttrMatches) {
+    const safeUrl = sanitizeStaticAssetUrl(match[1]);
+    if (safeUrl) {
+      discovered.add(safeUrl);
+    }
+  }
+
+  const flightChunkMatches = htmlText.matchAll(
+    /(?:"|')(static\/chunks\/[^"'\s<>\\]+\.(?:js|css))(?:"|')/g
+  );
+  for (const match of flightChunkMatches) {
+    const safeUrl = sanitizeStaticAssetUrl(`/_next/${match[1]}`);
+    if (safeUrl) {
+      discovered.add(safeUrl);
+    }
+  }
+
+  return Array.from(discovered);
+}
+
+const CORE_RUNTIME_CHUNK_PREFIXES = ['webpack-', 'framework-', 'main-app-', 'polyfills-'];
+
+function getCoreRuntimeChunkPrefix(assetPath) {
+  if (typeof assetPath !== 'string' || !assetPath.endsWith('.js')) return null;
+  const fileName = assetPath.slice(assetPath.lastIndexOf('/') + 1);
+  for (const prefix of CORE_RUNTIME_CHUNK_PREFIXES) {
+    if (fileName.startsWith(prefix)) {
+      return prefix;
+    }
+  }
+  return null;
+}
+
+function hasCoreRuntimeChunkSkew(incomingJs, cachedJs) {
+  if (incomingJs.length === 0 || cachedJs.length === 0) return false;
+  const cachedByPrefix = new Map();
+  for (const url of cachedJs) {
+    const prefix = getCoreRuntimeChunkPrefix(url);
+    if (prefix) {
+      cachedByPrefix.set(prefix, url);
+    }
+  }
+  for (const url of incomingJs) {
+    const prefix = getCoreRuntimeChunkPrefix(url);
+    if (!prefix) continue;
+    const cachedUrl = cachedByPrefix.get(prefix);
+    if (cachedUrl && cachedUrl !== url) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Refreshes cached anonymous app shells and prunes orphaned `/_next/static/*` chunks when incoming
- * loaded asset URLs indicate a newer production deployment than the cached `/` HTML shell.
+ * loaded asset URLs indicate a newer production deployment than cached HTML shells.
  */
 async function refreshAnonymousShellsOnBuildSkew(cache, sanitizedUrls, sourcePathname) {
   try {
-    const cachedHome = await cache.match('/', { ignoreSearch: true });
-    if (!cachedHome) return;
-
-    const cachedHomeCt = (cachedHome.headers?.get?.('content-type') || '').toLowerCase();
-    if (!cachedHomeCt.includes('text/html')) return;
-
-    const cachedHomeHtml = await cachedHome.clone().text();
-    const cachedDirectAssets = extractDirectStaticAssetUrlsFromHtml(cachedHomeHtml);
-    const cachedCss = cachedDirectAssets.filter((u) => u.endsWith('.css'));
-    const cachedJs = cachedDirectAssets.filter((u) => u.endsWith('.js'));
-
     const incomingStatic = sanitizedUrls.filter((u) => u.startsWith('/_next/static/'));
     if (incomingStatic.length === 0) return;
 
@@ -219,15 +264,58 @@ async function refreshAnonymousShellsOnBuildSkew(cache, sanitizedUrls, sourcePat
     const incomingJs = incomingStatic.filter((u) => u.endsWith('.js'));
     const incomingSet = new Set(incomingStatic);
 
-    const hasCssSkew =
-      incomingCss.length > 0 && cachedCss.length > 0 && incomingCss.every((u) => !cachedCss.includes(u));
+    const cachedHome = await cache.match('/', { ignoreSearch: true });
+    let cachedHomeCss = [];
+    let cachedHomeJs = [];
+    if (cachedHome) {
+      const cachedHomeCt = (cachedHome.headers?.get?.('content-type') || '').toLowerCase();
+      if (cachedHomeCt.includes('text/html')) {
+        const cachedHomeHtml = await cachedHome.clone().text();
+        const cachedDirectAssets = extractDirectStaticAssetUrlsFromHtml(cachedHomeHtml);
+        cachedHomeCss = cachedDirectAssets.filter((u) => u.endsWith('.css'));
+        cachedHomeJs = cachedDirectAssets.filter((u) => u.endsWith('.js'));
+      }
+    }
+
+    let cachedSourceCss = [];
+    let cachedSourceJs = [];
+    if (sourcePathname && sourcePathname !== '/' && isAnonymousAppShellPath(sourcePathname)) {
+      const cachedSource = await cache.match(sourcePathname, { ignoreSearch: true });
+      if (cachedSource) {
+        const cachedSourceCt = (cachedSource.headers?.get?.('content-type') || '').toLowerCase();
+        if (cachedSourceCt.includes('text/html')) {
+          const cachedSourceHtml = await cachedSource.clone().text();
+          const cachedSourceAssets = extractDirectStaticAssetUrlsFromHtml(cachedSourceHtml);
+          cachedSourceCss = cachedSourceAssets.filter((u) => u.endsWith('.css'));
+          cachedSourceJs = cachedSourceAssets.filter((u) => u.endsWith('.js'));
+        }
+      }
+    }
+
+    const hasHomeCssSkew =
+      incomingCss.length > 0 &&
+      cachedHomeCss.length > 0 &&
+      incomingCss.every((u) => !cachedHomeCss.includes(u));
+    const hasSourceCssSkew =
+      incomingCss.length > 0 &&
+      cachedSourceCss.length > 0 &&
+      incomingCss.every((u) => !cachedSourceCss.includes(u));
     const hasHomeJsSkew =
       sourcePathname === '/' &&
       incomingJs.length > 0 &&
-      cachedJs.length > 0 &&
-      cachedJs.some((u) => !incomingSet.has(u));
+      cachedHomeJs.length > 0 &&
+      cachedHomeJs.some((u) => !incomingSet.has(u));
+    const hasSourceJsSkew =
+      sourcePathname !== '/' &&
+      incomingJs.length > 0 &&
+      cachedSourceJs.length > 0 &&
+      cachedSourceJs.some((u) => !incomingSet.has(u));
+    const hasCoreChunkSkew =
+      sourcePathname !== '/' &&
+      cachedSourceJs.length === 0 &&
+      hasCoreRuntimeChunkSkew(incomingJs, cachedHomeJs);
 
-    if (!hasCssSkew && !hasHomeJsSkew) {
+    if (!hasHomeCssSkew && !hasSourceCssSkew && !hasHomeJsSkew && !hasSourceJsSkew && !hasCoreChunkSkew) {
       return;
     }
 
@@ -254,7 +342,7 @@ async function refreshAnonymousShellsOnBuildSkew(cache, sanitizedUrls, sourcePat
           refreshedAnyShell = true;
           await cache.put(shellPath, freshResp.clone());
           const freshHtml = await freshResp.clone().text();
-          for (const assetUrl of extractStaticAssetUrlsFromHtml(freshHtml)) {
+          for (const assetUrl of collectAllStaticAssetUrlsFromHtml(freshHtml)) {
             keepStaticSet.add(assetUrl);
           }
           await warmStaticAssetsFromHtmlResponse(cache, freshResp);
@@ -545,7 +633,7 @@ self.addEventListener('fetch', (event) => {
         .catch(() => null)
         .then((exactMatch) => {
           if (exactMatch) return exactMatch;
-          if (STATIC_PRECACHE_SET.has(url.pathname) && url.search) {
+          if ((STATIC_PRECACHE_SET.has(url.pathname) || url.pathname.startsWith('/icons/')) && url.search) {
             return caches.match(url.pathname, { ignoreSearch: true }).catch(() => null);
           }
           return null;

@@ -1,7 +1,7 @@
 /**
  * @module src/app/(public)/popular/page
- * @scope 24h ISR canonical SEO flagship hub (`/popular`) showcasing the most widely read canonical `'US'` public-domain books ordered by `download_count DESC` via `idx_books_readable_download_count` alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
- * @invariant Export `revalidate = 86400`, remain free of `cookies()`/`headers()`/`force-dynamic`, query `fetchPopularBooks('US', 1)` under 24h `unstable_cache`, guard page-1 `hasNextPage` against `MAX_HUB_PAGE`, link sibling discovery hubs and `/popular/page/2`, and verify credited authors.
+ * @scope 7d ISR canonical SEO flagship hub (`/popular`) showcasing the most widely read canonical `'US'` public-domain books ordered by `download_count DESC` via `idx_books_readable_download_count` alongside `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD.
+ * @invariant Export `revalidate = 604800`, remain free of `cookies()`/`headers()`/`force-dynamic`, query `fetchPopularBooks('US', 1)` under 24h `unstable_cache`, guard page-1 `hasNextPage` against `MAX_HUB_PAGE`, link sibling discovery hubs and `/popular/page/2`, and verify credited authors.
  * @rationale Edge-caching the flagship `/popular` hub serves broad head queries at CDN speed with zero per-hit Fluid CPU while `/read/[id]` and `/api/books/content` remain strict per-country `HTTP 451` gates.
  * @adr ADR-016, ADR-036, ADR-080, ADR-086, ADR-090, ADR-091, ADR-092
  */
@@ -25,7 +25,7 @@ import {
 } from '@/lib/catalog/seo-hub-data';
 import { DiscoveryHubView } from '@/components/presentation/DiscoveryHubView';
 
-export const revalidate = 86400;
+export const revalidate = 604800;
 
 export const metadata: Metadata = buildDiscoveryPageMetadata({
   title: POPULAR_HUB.metaTitle,
@@ -78,6 +78,7 @@ export default async function PopularBooksPage() {
         books={books}
         directoryHref={ROUTES.POPULAR}
         directoryLabel="Most Popular"
+        hideDirectoryBreadcrumb
         filterCatalogHref="/?sort=popular"
         filterCatalogLabel="Open Full Popular Catalog"
         siblingLinks={siblingLinks}

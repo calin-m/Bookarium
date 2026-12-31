@@ -2,8 +2,8 @@
 
 /**
  * @module src/components/compendium/CompendiumArchivePanels
- * @scope Directory grids (`CompendiumAuthorsGridPanel`, shared `CompendiumTaxonomyGridPanel`, `CompendiumHubDirectoryGrid`), archive timeline view (`CompendiumTimelinePanel`), and dual-mode footer (`CompendiumPaginationFooter`) for `/compendium`, supporting default pagination (`12/24/48` with `Prev`, numeric page jump, and `Next`) plus optional progressive `Load More` browsing.
- * @invariant Keep all directory grids and `CompendiumTimelinePanel` 100% in-memory over provided items/buckets, construct every hub route via `ROUTES.*`, and synchronize the editable page-jump input during render without `setState`-in-`useEffect`.
+ * @scope Directory grids (`CompendiumAuthorsGridPanel`, shared `CompendiumTaxonomyGridPanel`, `CompendiumHubDirectoryGrid`), archive timeline view (`CompendiumTimelinePanel`), shared filter empty-state card (`CompendiumEmptyFilterState`), and dual-mode footer (`CompendiumPaginationFooter`) for `/compendium`, supporting default pagination (`12/24/48` with `Prev`, numeric page jump, and `Next`) plus optional progressive `Load More` browsing.
+ * @invariant Keep all directory grids and `CompendiumTimelinePanel` 100% in-memory over provided items/buckets, render `CompendiumEmptyFilterState` (with optional `onResetFilters` trigger) across all 6 filterable directory tabs when zero entries match, construct every hub route via `ROUTES.*`, and synchronize the editable page-jump input during render without `setState`-in-`useEffect`.
  * @rationale Consolidating the directory grids and one shared pagination/load-more footer inside `CompendiumArchivePanels` deduplicates identical `reading_lists`/`categories` markup and trims ~170 lines from `CompendiumClient`.
  * @adr ADR-036, ADR-080, ADR-093
  */
@@ -12,7 +12,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
-import { ERA_HUBS, formatAuthorDisplayName } from '@/lib/seo-hubs';
+import { ERA_HUBS, formatAuthorDisplayName, formatEraYearRange } from '@/lib/seo-hubs';
 import type { CatalogTaxonomyItem } from '@/types/catalog.types';
 import type { CompendiumTimelineBucket } from '@/lib/compendium-utils';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
@@ -148,68 +148,70 @@ export const CompendiumPaginationFooter: React.FC<CompendiumPaginationFooterProp
       </div>
 
       {browseMode === 'pagination' ? (
-        <div className="flex items-center gap-1.5" aria-label="Compendium pagination">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={safePage <= 1}
-            onClick={() => onPageChange(safePage - 1)}
-            data-testid="compendium-prev-page-btn"
-            className="h-8 px-2.5 text-xs font-mono"
-            aria-label="Previous page"
-          >
-            <ChevronLeft className="w-3.5 h-3.5" />
-            <span>Prev</span>
-          </Button>
+        totalPages > 1 ? (
+          <div className="flex items-center gap-1.5" aria-label="Compendium pagination">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={safePage <= 1}
+              onClick={() => onPageChange(safePage - 1)}
+              data-testid="compendium-prev-page-btn"
+              className="h-9 px-2.5 text-xs font-mono"
+              aria-label="Previous page"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span>Prev</span>
+            </Button>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              commitJump(jumpInput);
-            }}
-            className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground"
-          >
-            <input
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={jumpInput}
-              onChange={(e) => setJumpInput(e.target.value.replace(/\D/g, ''))}
-              onFocus={(e) => {
-                setIsFocused(true);
-                e.target.select();
-              }}
-              onBlur={() => {
-                setIsFocused(false);
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
                 commitJump(jumpInput);
               }}
-              aria-label="Jump to compendium page"
-              data-testid="compendium-page-jump-input"
-              className="w-10 h-8 text-center text-xs font-mono font-bold rounded-md border border-border bg-card text-foreground focus:outline-hidden focus:border-primary focus:ring-1 focus:ring-primary"
-            />
-            <span>/ {totalPages.toLocaleString('en-US')}</span>
-          </form>
+              className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground"
+            >
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={jumpInput}
+                onChange={(e) => setJumpInput(e.target.value.replace(/\D/g, ''))}
+                onFocus={(e) => {
+                  setIsFocused(true);
+                  e.target.select();
+                }}
+                onBlur={() => {
+                  setIsFocused(false);
+                  commitJump(jumpInput);
+                }}
+                aria-label="Jump to compendium page"
+                data-testid="compendium-page-jump-input"
+                className="w-10 h-9 text-center text-xs font-mono font-bold rounded-md border border-border bg-card text-foreground focus:outline-hidden focus:border-primary focus:ring-1 focus:ring-primary"
+              />
+              <span>/ {totalPages.toLocaleString('en-US')}</span>
+            </form>
 
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={safePage >= totalPages}
-            onClick={() => onPageChange(safePage + 1)}
-            data-testid="compendium-next-page-btn"
-            className="h-8 px-2.5 text-xs font-mono"
-            aria-label="Next page"
-          >
-            <span>Next</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </Button>
-        </div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={safePage >= totalPages}
+              onClick={() => onPageChange(safePage + 1)}
+              data-testid="compendium-next-page-btn"
+              className="h-9 px-2.5 text-xs font-mono"
+              aria-label="Next page"
+            >
+              <span>Next</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        ) : null
       ) : remaining > 0 ? (
         <Button
           variant="outline"
           size="sm"
           data-testid="compendium-show-more-btn"
           onClick={onShowMore}
-          className="h-8 px-3.5 rounded-full text-xs font-mono uppercase tracking-wider self-start sm:self-auto"
+          className="h-9 px-3.5 rounded-full text-xs font-mono uppercase tracking-wider self-start sm:self-auto"
         >
           Show more ({remaining.toLocaleString('en-US')} remaining)
         </Button>
@@ -217,6 +219,35 @@ export const CompendiumPaginationFooter: React.FC<CompendiumPaginationFooterProp
     </div>
   );
 };
+
+interface CompendiumEmptyFilterStateProps {
+  message: string;
+  onResetFilters?: () => void;
+}
+
+const CompendiumEmptyFilterState: React.FC<CompendiumEmptyFilterStateProps> = ({
+  message,
+  onResetFilters,
+}) => (
+  <div
+    role="status"
+    data-testid="compendium-empty-state"
+    className="col-span-full rounded-xl border border-border bg-card py-10 px-6 text-center space-y-3"
+  >
+    <p className="text-sm text-muted-foreground font-sans">{message}</p>
+    {onResetFilters && (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        data-testid="compendium-empty-reset-btn"
+        onClick={onResetFilters}
+      >
+        Reset filters
+      </Button>
+    )}
+  </div>
+);
 
 export interface CompendiumTimelinePanelProps {
   buckets: readonly CompendiumTimelineBucket[];
@@ -231,6 +262,7 @@ export interface CompendiumTimelinePanelProps {
   onBrowseModeChange: (mode: CompendiumBrowseMode) => void;
   onShowMore: () => void;
   onOpenAuthor: (authorName: string) => void;
+  onResetFilters?: () => void;
 }
 
 export const CompendiumTimelinePanel: React.FC<CompendiumTimelinePanelProps> = ({
@@ -246,6 +278,7 @@ export const CompendiumTimelinePanel: React.FC<CompendiumTimelinePanelProps> = (
   onBrowseModeChange,
   onShowMore,
   onOpenAuthor,
+  onResetFilters,
 }) => {
   const activeBuckets = useMemo(
     () => (selectedBucketId ? buckets.filter((b) => b.id === selectedBucketId) : buckets),
@@ -262,9 +295,10 @@ export const CompendiumTimelinePanel: React.FC<CompendiumTimelinePanelProps> = (
 
   if (buckets.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground py-10 text-center rounded-xl border border-border bg-card">
-        No dated authors match these filters.
-      </p>
+      <CompendiumEmptyFilterState
+        message="No dated authors match these filters."
+        onResetFilters={onResetFilters}
+      />
     );
   }
 
@@ -355,7 +389,7 @@ export const CompendiumTimelinePanel: React.FC<CompendiumTimelinePanelProps> = (
                       type="button"
                       data-testid={`compendium-timeline-author-${author.slug}`}
                       onClick={() => onOpenAuthor(author.raw_value || displayName)}
-                      className="text-left rounded-xl border border-border bg-card p-3.5 shadow-booksaw hover:border-primary/60 hover:shadow-md transition-all space-y-2 cursor-pointer group"
+                      className="text-left rounded-xl border border-border bg-card p-3.5 shadow-booksaw hover:border-primary/60 hover:shadow-booksaw-hover transition-all space-y-2 cursor-pointer group"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-serif font-bold text-sm sm:text-base text-foreground group-hover:text-primary transition-colors truncate">
@@ -374,7 +408,8 @@ export const CompendiumTimelinePanel: React.FC<CompendiumTimelinePanelProps> = (
                       </div>
 
                       <span className="text-[11px] font-mono text-muted-foreground block">
-                        {author.book_count.toLocaleString('en-US')} volumes →
+                        {author.book_count.toLocaleString('en-US')}{' '}
+                        {author.book_count === 1 ? 'volume' : 'volumes'} →
                       </span>
                     </button>
                   );
@@ -411,6 +446,7 @@ export interface CompendiumAuthorsGridPanelProps {
   onBrowseModeChange: (mode: CompendiumBrowseMode) => void;
   onShowMore: () => void;
   onOpenAuthor: (authorName: string) => void;
+  onResetFilters?: () => void;
 }
 
 export const CompendiumAuthorsGridPanel: React.FC<CompendiumAuthorsGridPanelProps> = ({
@@ -424,6 +460,7 @@ export const CompendiumAuthorsGridPanel: React.FC<CompendiumAuthorsGridPanelProp
   onBrowseModeChange,
   onShowMore,
   onOpenAuthor,
+  onResetFilters,
 }) => {
   const sliced = sliceCompendiumItems(authors, browseMode, currentPage, pageSize, visibleCount);
   return (
@@ -437,22 +474,24 @@ export const CompendiumAuthorsGridPanel: React.FC<CompendiumAuthorsGridPanelProp
               key={author.slug}
               type="button"
               onClick={() => onOpenAuthor(author.raw_value || displayName)}
-              className="text-left p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-md transition-all space-y-1.5 group cursor-pointer"
+              className="text-left p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-booksaw-hover transition-all flex flex-col justify-between gap-1.5 group cursor-pointer"
             >
               <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
                 {displayName}
               </span>
               <span className="text-xs text-muted-foreground font-mono block">
                 {lifespan ? `${lifespan} • ` : ''}
-                {author.book_count.toLocaleString('en-US')} volumes →
+                {author.book_count.toLocaleString('en-US')}{' '}
+                {author.book_count === 1 ? 'volume' : 'volumes'} →
               </span>
             </button>
           );
         })}
         {authors.length === 0 && (
-          <p className="col-span-full text-sm text-muted-foreground py-8 text-center">
-            No authors match these filters.
-          </p>
+          <CompendiumEmptyFilterState
+            message="No authors match these filters."
+            onResetFilters={onResetFilters}
+          />
         )}
       </div>
       <CompendiumPaginationFooter
@@ -480,6 +519,9 @@ export interface CompendiumTaxonomyGridPanelProps {
   onPageSizeChange: (size: CompendiumPageSize) => void;
   onBrowseModeChange: (mode: CompendiumBrowseMode) => void;
   onShowMore: () => void;
+  emptyMessage?: string;
+  onResetFilters?: () => void;
+  onOpenCollection?: (slug: string) => void;
 }
 
 export const CompendiumTaxonomyGridPanel: React.FC<CompendiumTaxonomyGridPanelProps> = ({
@@ -492,26 +534,50 @@ export const CompendiumTaxonomyGridPanel: React.FC<CompendiumTaxonomyGridPanelPr
   onPageSizeChange,
   onBrowseModeChange,
   onShowMore,
+  emptyMessage = 'No collections match these filters.',
+  onResetFilters,
+  onOpenCollection,
 }) => {
   const sliced = sliceCompendiumItems(items, browseMode, currentPage, pageSize, visibleCount);
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
         {sliced.items.map((item) => (
           <Link
             key={item.slug}
-            href={ROUTES.COLLECTION(item.slug)}
+            href={
+              onOpenCollection
+                ? ROUTES.COMPENDIUM_COLLECTION(item.slug)
+                : ROUTES.COLLECTION(item.slug)
+            }
             prefetch={false}
-            className="p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-md transition-all space-y-1 group"
+            onClick={
+              onOpenCollection
+                ? (e) => {
+                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                      e.preventDefault();
+                      onOpenCollection(item.slug);
+                    }
+                  }
+                : undefined
+            }
+            className="p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-booksaw-hover transition-all flex flex-col justify-between gap-1.5 group"
           >
             <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
               {item.label}
             </span>
             <span className="text-xs text-muted-foreground font-mono block">
-              {item.book_count.toLocaleString('en-US')} volumes →
+              {item.book_count.toLocaleString('en-US')}{' '}
+              {item.book_count === 1 ? 'volume' : 'volumes'} →
             </span>
           </Link>
         ))}
+        {items.length === 0 && (
+          <CompendiumEmptyFilterState
+            message={emptyMessage}
+            onResetFilters={onResetFilters}
+          />
+        )}
       </div>
       <CompendiumPaginationFooter
         totalItems={items.length}
@@ -532,12 +598,14 @@ export interface CompendiumHubDirectoryGridProps {
   kind: 'genres' | 'languages' | 'eras';
   genres?: ReadonlyArray<{ slug: string; label: string }>;
   languages?: ReadonlyArray<{ code: string; label: string; englishName: string }>;
+  onResetFilters?: () => void;
 }
 
 export const CompendiumHubDirectoryGrid: React.FC<CompendiumHubDirectoryGridProps> = ({
   kind,
   genres = [],
   languages = [],
+  onResetFilters,
 }) => {
   if (kind === 'genres') {
     return (
@@ -547,7 +615,7 @@ export const CompendiumHubDirectoryGrid: React.FC<CompendiumHubDirectoryGridProp
             key={genre.slug}
             href={ROUTES.GENRE(genre.slug)}
             prefetch={false}
-            className="p-4 rounded-xl border border-border bg-card hover:border-primary/60 transition-colors space-y-1 group"
+            className="p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-booksaw-hover transition-all flex flex-col justify-between gap-1.5 group"
           >
             <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
               {genre.label}
@@ -557,6 +625,12 @@ export const CompendiumHubDirectoryGrid: React.FC<CompendiumHubDirectoryGridProp
             </span>
           </Link>
         ))}
+        {genres.length === 0 && (
+          <CompendiumEmptyFilterState
+            message="No genres match these filters."
+            onResetFilters={onResetFilters}
+          />
+        )}
       </div>
     );
   }
@@ -569,7 +643,7 @@ export const CompendiumHubDirectoryGrid: React.FC<CompendiumHubDirectoryGridProp
             key={lang.code}
             href={ROUTES.LANGUAGE(lang.code)}
             prefetch={false}
-            className="p-4 rounded-xl border border-border bg-card hover:border-primary/60 transition-colors space-y-1 group"
+            className="p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-booksaw-hover transition-all flex flex-col justify-between gap-1.5 group"
           >
             <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
               {lang.label}
@@ -579,6 +653,12 @@ export const CompendiumHubDirectoryGrid: React.FC<CompendiumHubDirectoryGridProp
             </span>
           </Link>
         ))}
+        {languages.length === 0 && (
+          <CompendiumEmptyFilterState
+            message="No languages match these filters."
+            onResetFilters={onResetFilters}
+          />
+        )}
       </div>
     );
   }
@@ -590,14 +670,16 @@ export const CompendiumHubDirectoryGrid: React.FC<CompendiumHubDirectoryGridProp
           key={era.slug}
           href={ROUTES.ERA(era.slug)}
           prefetch={false}
-          className="p-5 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-md transition-all space-y-2 group"
+          className="p-5 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-booksaw-hover transition-all flex flex-col justify-between gap-2 group"
         >
-          <span className="text-[11px] font-mono uppercase tracking-wider text-primary block">
-            {era.startYear}–{era.endYear}
-          </span>
-          <span className="font-serif font-bold text-lg block group-hover:text-primary transition-colors">
-            {era.label}
-          </span>
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-primary block">
+              {formatEraYearRange(era.startYear, era.endYear)}
+            </span>
+            <span className="font-serif font-bold text-lg block group-hover:text-primary transition-colors">
+              {era.label}
+            </span>
+          </div>
           <p className="text-xs text-muted-foreground font-sans line-clamp-2">
             {era.introCopy}
           </p>

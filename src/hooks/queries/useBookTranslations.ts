@@ -3,7 +3,7 @@
  * @scope Two-tier edition discovery hook (`useBookTranslations`) resolving alternate language editions
  *        via relational `/api/books/translations` links with root-title + author-surname fallback lookup.
  * @invariant Normalize titles and author surnames (`extractRootTitle`, `extractAuthorSurname`) while ignoring placeholder authors (`isPlaceholderAuthor`) when constructing fallback search queries, partition Tier-1 & Tier-2 query keys by normalized `effectiveCountry` so jurisdiction changes never reuse stale regional edition lists, and hydrate SSR-resolved editions (`initialTranslations`) without firing client API calls while `enabled` is false.
- * @invariant Deduplicate Tier-1 relational DB translations and Tier-2 `/api/books` fallback candidates against `currentBookId`, preserve `isOriginal` relational metadata on Tier-1 options, honor `enableFallbackSearch: false` opt-outs (e.g. `CompendiumBookDossier`) to skip noisy Tier-2 searches, and retain ISO-639-1 human-readable language labels via `resolveLanguageLabel`.
+ * @invariant Deduplicate Tier-1 relational DB translations and Tier-2 `/api/books` fallback candidates against `currentBookId`, throw on non-OK Tier-1 `/api/books/translations` HTTP responses so transient outages never cache empty `{ results: [] }` for 30 minutes (surfacing `isDbError` when `enableFallbackSearch: false` while allowing Tier-2 fallback when enabled), preserve `isOriginal` relational metadata on Tier-1 options, honor `enableFallbackSearch: false` opt-outs (e.g. `CompendiumBookDossier`) to skip noisy Tier-2 searches, and retain ISO-639-1 human-readable language labels via `resolveLanguageLabel`.
  * @rationale Combines exact Wikidata FRBR links from Supabase with deterministic catalog search fallback so unseeded or locally tested books still surface sibling translations reliably.
  * @adr ADR-010, ADR-038, ADR-086, ADR-093
  */
@@ -195,6 +195,7 @@ export function useBookTranslations(
   const {
     data: dbData,
     isLoading: isDbLoading,
+    isError: isDbError,
   } = useQuery<{
     results: {
       bookId: number;
@@ -209,7 +210,9 @@ export function useBookTranslations(
       if (!currentBookId || currentBookId <= 0) return { results: [] };
       const endpoint = `/api/books/translations?id=${currentBookId}`;
       const res = await fetch(endpoint);
-      if (!res.ok) return { results: [] };
+      if (!res.ok) {
+        throw new Error(`Failed to fetch relational translations: ${res.status}`);
+      }
       return res.json();
     },
     enabled: Boolean(enabled && currentBookId && currentBookId > 0),
@@ -363,6 +366,6 @@ export function useBookTranslations(
     translations,
     currentLanguage: resolvedCurrentLang,
     isLoading: isDbLoading || (enableFallbackSearch && !hasDbEditions && isAstLoading),
-    isError: Boolean(enableFallbackSearch && isAstError),
+    isError: Boolean(enableFallbackSearch ? isAstError : isDbError),
   };
 }

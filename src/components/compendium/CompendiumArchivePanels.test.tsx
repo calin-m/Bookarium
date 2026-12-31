@@ -352,4 +352,211 @@ describe('CompendiumArchivePanels', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All Periods' }));
     expect(onSelectBucket).toHaveBeenCalledWith('');
   });
+
+  it('renders shared empty states with Reset filters callback and aligned card elevation/grid classes across directory panels', () => {
+    const onResetFilters = vi.fn();
+
+    const { rerender } = render(
+      <CompendiumTimelinePanel
+        buckets={[]}
+        selectedBucketId=""
+        onSelectBucket={vi.fn()}
+        browseMode="pagination"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onBrowseModeChange={vi.fn()}
+        onShowMore={vi.fn()}
+        onOpenAuthor={vi.fn()}
+        onResetFilters={onResetFilters}
+      />
+    );
+    expect(screen.getByTestId('compendium-empty-state')).toHaveTextContent(
+      'No dated authors match these filters.'
+    );
+    fireEvent.click(screen.getByTestId('compendium-empty-reset-btn'));
+    expect(onResetFilters).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <CompendiumAuthorsGridPanel
+        authors={[]}
+        browseMode="pagination"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onBrowseModeChange={vi.fn()}
+        onShowMore={vi.fn()}
+        onOpenAuthor={vi.fn()}
+        onResetFilters={onResetFilters}
+      />
+    );
+    expect(screen.getByTestId('compendium-empty-state')).toHaveTextContent(
+      'No authors match these filters.'
+    );
+    fireEvent.click(screen.getByTestId('compendium-empty-reset-btn'));
+    expect(onResetFilters).toHaveBeenCalledTimes(2);
+
+    rerender(
+      <CompendiumTaxonomyGridPanel
+        items={[]}
+        browseMode="pagination"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onBrowseModeChange={vi.fn()}
+        onShowMore={vi.fn()}
+        emptyMessage="No reading lists match these filters."
+        onResetFilters={onResetFilters}
+      />
+    );
+    expect(screen.getByTestId('compendium-empty-state')).toHaveTextContent(
+      'No reading lists match these filters.'
+    );
+    expect(screen.getByTestId('compendium-empty-state').parentElement?.className).toContain(
+      'xl:grid-cols-4'
+    );
+    fireEvent.click(screen.getByTestId('compendium-empty-reset-btn'));
+    expect(onResetFilters).toHaveBeenCalledTimes(3);
+
+    rerender(
+      <CompendiumTaxonomyGridPanel
+        items={[]}
+        browseMode="pagination"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onBrowseModeChange={vi.fn()}
+        onShowMore={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('compendium-empty-state')).toHaveTextContent(
+      'No collections match these filters.'
+    );
+    expect(screen.queryByTestId('compendium-empty-reset-btn')).not.toBeInTheDocument();
+
+    rerender(<CompendiumHubDirectoryGrid kind="genres" genres={[]} onResetFilters={onResetFilters} />);
+    expect(screen.getByTestId('compendium-empty-state')).toHaveTextContent(
+      'No genres match these filters.'
+    );
+    fireEvent.click(screen.getByTestId('compendium-empty-reset-btn'));
+    expect(onResetFilters).toHaveBeenCalledTimes(4);
+
+    rerender(
+      <CompendiumHubDirectoryGrid kind="languages" languages={[]} onResetFilters={onResetFilters} />
+    );
+    expect(screen.getByTestId('compendium-empty-state')).toHaveTextContent(
+      'No languages match these filters.'
+    );
+    fireEvent.click(screen.getByTestId('compendium-empty-reset-btn'));
+    expect(onResetFilters).toHaveBeenCalledTimes(5);
+
+    rerender(
+      <CompendiumHubDirectoryGrid
+        kind="genres"
+        genres={[{ slug: 'fiction', label: 'Fiction' }]}
+      />
+    );
+    const genreLink = screen.getByRole('link', { name: /Fiction/i });
+    expect(genreLink.className).toContain('shadow-booksaw');
+    expect(genreLink.className).toContain('hover:shadow-booksaw-hover');
+
+    rerender(
+      <CompendiumHubDirectoryGrid
+        kind="languages"
+        languages={[{ code: 'fr', label: 'Français', englishName: 'French' }]}
+      />
+    );
+    const langLink = screen.getByRole('link', { name: /Français/i });
+    expect(langLink.className).toContain('shadow-booksaw');
+    expect(langLink.className).toContain('hover:shadow-booksaw-hover');
+
+    rerender(
+      <CompendiumTimelinePanel
+        buckets={sampleBuckets}
+        selectedBucketId=""
+        onSelectBucket={vi.fn()}
+        browseMode="pagination"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onBrowseModeChange={vi.fn()}
+        onShowMore={vi.fn()}
+        onOpenAuthor={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('compendium-timeline-author-jane-austen').className).toContain(
+      'hover:shadow-booksaw-hover'
+    );
+
+    // COMP-9 & COMP-10: BCE era formatting, singular volume pluralization, and hidden 1-page Prev/Next nav
+    rerender(<CompendiumHubDirectoryGrid kind="eras" />);
+    expect(screen.getByText('800 BCE–500')).toBeInTheDocument();
+
+    rerender(
+      <CompendiumAuthorsGridPanel
+        authors={[
+          {
+            kind: 'author',
+            slug: 'solo-author',
+            raw_value: 'Solo, Author',
+            label: 'Author Solo',
+            book_count: 1,
+            us_book_count: 1,
+          },
+        ]}
+        browseMode="pagination"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onBrowseModeChange={vi.fn()}
+        onShowMore={vi.fn()}
+        onOpenAuthor={vi.fn()}
+      />
+    );
+    expect(screen.getByText('1 volume →')).toBeInTheDocument();
+    expect(screen.queryByTestId('compendium-prev-page-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('compendium-next-page-btn')).not.toBeInTheDocument();
+
+    // COMP-12: Optional onOpenCollection intercepts plain clicks while routing href to ?collection=
+    const onOpenCollection = vi.fn();
+    rerender(
+      <CompendiumTaxonomyGridPanel
+        items={[
+          {
+            kind: 'reading_list',
+            slug: 'harvard-classics',
+            raw_value: 'Harvard Classics',
+            label: 'Harvard Classics',
+            book_count: 50,
+            us_book_count: 50,
+          },
+        ]}
+        browseMode="pagination"
+        currentPage={1}
+        pageSize={24}
+        visibleCount={24}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+        onBrowseModeChange={vi.fn()}
+        onShowMore={vi.fn()}
+        onOpenCollection={onOpenCollection}
+      />
+    );
+    const colLink = screen.getByRole('link', { name: /Harvard Classics/i });
+    expect(colLink).toHaveAttribute('href', '/compendium?collection=harvard-classics');
+    fireEvent.click(colLink);
+    expect(onOpenCollection).toHaveBeenCalledWith('harvard-classics');
+  });
 });

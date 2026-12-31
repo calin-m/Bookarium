@@ -8,6 +8,7 @@ import {
   fetchPublicScholarProfileSummary,
   fetchPublicScholarCardPayload,
   MAX_PROFILE_CACHE_ENTRIES,
+  PROFILE_CACHE_TTL_MS,
 } from './profile-layout-utils';
 import * as supabaseClientModule from '@/lib/supabase/client';
 
@@ -169,6 +170,7 @@ describe('profile-layout-utils', () => {
       globalThis as typeof globalThis & { __bookariumServerProfileCache?: Map<string, unknown> }
     ).__bookariumServerProfileCache;
     expect(globalCache?.has('persisted_scholar')).toBe(true);
+    expect(PROFILE_CACHE_TTL_MS).toBe(15_000);
     clearServerProfileCache();
     expect(globalCache?.size).toBe(0);
   });

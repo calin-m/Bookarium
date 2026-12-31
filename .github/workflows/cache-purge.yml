@@ -34,6 +34,26 @@ on:
         required: false
         type: boolean
         default: false
+      purge_books_metadata:
+        description: "Purge 'books-metadata' Data Cache tag (per-book content metadata & reader bundles)"
+        required: false
+        type: boolean
+        default: false
+      purge_sitemap:
+        description: "Purge 'sitemap' Data Cache tag (top-1000 dynamic sitemap.xml query)"
+        required: false
+        type: boolean
+        default: false
+      purge_taxonomies:
+        description: "Purge 'taxonomies' Data Cache tag (SSR catalog_taxonomies snapshots)"
+        required: false
+        type: boolean
+        default: false
+      custom_tags:
+        description: "Optional comma-separated surgical tags (e.g. 'book:1342,cover:84')"
+        required: false
+        type: string
+        default: ''
       target:
         description: 'Vercel deployment environment to invalidate'
         required: true
@@ -85,6 +105,10 @@ jobs:
           INPUT_PURGE_COVERS: ${{ inputs.purge_covers }}
           INPUT_PURGE_BOOK_CONTENT: ${{ inputs.purge_book_content }}
           INPUT_PURGE_BOOK_OG: ${{ inputs.purge_book_og }}
+          INPUT_PURGE_BOOKS_METADATA: ${{ inputs.purge_books_metadata }}
+          INPUT_PURGE_SITEMAP: ${{ inputs.purge_sitemap }}
+          INPUT_PURGE_TAXONOMIES: ${{ inputs.purge_taxonomies }}
+          INPUT_CUSTOM_TAGS: ${{ inputs.custom_tags }}
           INPUT_TARGET: ${{ inputs.target }}
           INPUT_HARD_DELETE: ${{ inputs.hard_delete }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
@@ -113,14 +137,37 @@ jobs:
           if [ "${INPUT_PURGE_BOOK_OG:-false}" = "true" ]; then
             TAGS+=("book-og")
           fi
+          if [ "${INPUT_PURGE_BOOKS_METADATA:-false}" = "true" ]; then
+            TAGS+=("books-metadata")
+          fi
+          if [ "${INPUT_PURGE_SITEMAP:-false}" = "true" ]; then
+            TAGS+=("sitemap")
+          fi
+          if [ "${INPUT_PURGE_TAXONOMIES:-false}" = "true" ]; then
+            TAGS+=("taxonomies")
+          fi
+          if [ -n "${INPUT_CUSTOM_TAGS:-}" ]; then
+            IFS=',' read -r -a RAW_CUSTOM_TAGS <<< "$INPUT_CUSTOM_TAGS"
+            for raw_tag in "${RAW_CUSTOM_TAGS[@]}"; do
+              tag="$(echo "$raw_tag" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+              if [ -z "$tag" ]; then
+                continue
+              fi
+              if [[ ! "$tag" =~ ^[A-Za-z0-9][A-Za-z0-9:_-]{0,63}$ ]]; then
+                echo "::error::Invalid custom cache tag '$tag' (must match ^[A-Za-z0-9][A-Za-z0-9:_-]{0,63}$)." >&2
+                exit 1
+              fi
+              TAGS+=("$tag")
+            done
+          fi
 
           if [ "${#TAGS[@]}" -eq 0 ]; then
-            echo "::error::At least one cache tag checkbox (purge_catalog, purge_quotes, purge_translations, purge_covers, purge_book_content, or purge_book_og) must be checked." >&2
+            echo "::error::At least one cache tag checkbox or custom_tags entry must be provided." >&2
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
                 echo "## ❌ Manual Cache Purge Aborted"
                 echo ""
-                echo "At least one cache tag checkbox (\`purge_catalog\`, \`purge_quotes\`, \`purge_translations\`, \`purge_covers\`, \`purge_book_content\`, or \`purge_book_og\`) must be checked before running this workflow."
+                echo "At least one cache tag checkbox (\`purge_catalog\`, \`purge_quotes\`, \`purge_translations\`, \`purge_covers\`, \`purge_book_content\`, \`purge_book_og\`, \`purge_books_metadata\`, \`purge_sitemap\`, \`purge_taxonomies\`) or \`custom_tags\` entry must be provided before running this workflow."
               } >> "$GITHUB_STEP_SUMMARY"
             fi
             exit 1

@@ -11,7 +11,7 @@
  * (e.g. local runs or community forks), logs a skip notice and exits cleanly with status 0.
  *
  * @module scripts/purge-vercel-cache
- * @scope Post-ingestion and R2 CDN invalidation CLI purging tagged Vercel Edge Cache entries (`catalog`, `quotes`, `translations`, `covers`, `book-content`).
+ * @scope Post-ingestion and R2 CDN invalidation CLI purging tagged Vercel Edge Cache and Next.js Data Cache entries (`catalog`, `quotes`, `translations`, `covers`, `book-content`, `book-og`, `books-metadata`, `sitemap`, `taxonomies`, and surgical `book:<id>`/`cover:<id>` tags).
  * @invariant Exit with status `0` cleanly (`skipped: true`) whenever `VERCEL_API_TOKEN` or `VERCEL_PROJECT_ID` is absent or `--dry-run` is active, so community forks and credential-free local runs never fail.
  * @invariant Allowlist cache tag formats strictly against `VALID_TAG_REGEX`, enforce `ALLOWED_PURGE_TARGETS` (`production` | `preview`), default to SWR `invalidate-by-tags` (opt-in `--hard-delete` for `dangerously-delete-by-tags`), chunk requests at `MAX_TAGS_PER_PURGE_REQUEST = 16`, apply bounded `Retry-After` / exponential retries (`<= 5` retries) on `429`/`5xx`, and log unified `H2` status markdown (`## 🧹 Vercel Edge Cache Purge`) to `$GITHUB_STEP_SUMMARY`.
  * @rationale Prevents stale Vercel Edge cache entries (`catalog`, `quotes`, `translations`, `covers`, `book-content`) after Sunday catalog/R2/quote/translation syncs or manual R2 overwrites/deletions while preserving zero-key fork safety and explicit CI observability.

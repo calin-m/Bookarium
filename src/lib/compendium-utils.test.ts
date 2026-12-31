@@ -339,10 +339,13 @@ describe('compendium-utils', () => {
       translators: [{ name: 'Garnett, Constance', birth_year: 1861, death_year: 1946 }],
     });
     const citations = buildAcademicCitations(book, 'https://bookarium.app/read/2554');
-    expect(citations.mla).toContain('Dostoyevsky, Fyodor');
+    expect(citations.mla).toContain('Dostoyevsky, Fyodor. Crime and Punishment.');
+    expect(citations.mla).not.toContain('*Crime and Punishment*');
     expect(citations.mla).toContain('Translated by Constance Garnett.');
     expect(citations.apa).toContain('(Constance Garnett, Trans.).');
+    expect(citations.apa).not.toContain('*Crime and Punishment*');
     expect(citations.chicago).toContain('Archive #2554');
+    expect(citations.chicago).not.toContain('*Crime and Punishment*');
     expect(citations.bibtex).toContain('@book{dostoyevsky_pg2554,');
     expect(citations.bibtex).toContain('translator = {Constance Garnett}');
   });

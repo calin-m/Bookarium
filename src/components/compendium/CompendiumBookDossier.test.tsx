@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CompendiumBookDossier } from './CompendiumBookDossier';
 import * as useBooksModule from '@/hooks/queries/useBooks';
 import * as useBookTranslationsModule from '@/hooks/queries/useBookTranslations';
+import * as useNetworkStatusModule from '@/hooks/useNetworkStatus';
 import * as useOfflineBooksModule from '@/hooks/useOfflineBooks';
 import type { CatalogBook } from '@/types/book.types';
 
@@ -196,6 +197,7 @@ describe('CompendiumBookDossier', () => {
     // Cold fetch resolved sampleBook
     expect(screen.getByRole('heading', { name: 'Pride and Prejudice' })).toBeInTheDocument();
     expect(screen.getByText(/It is a truth universally acknowledged/)).toBeInTheDocument();
+    expect(screen.getByText('Original').className).toContain('sepia:text-emerald-300');
 
     // Translator link
     fireEvent.click(screen.getByRole('link', { name: /Constance Garnett/i }));
@@ -234,5 +236,48 @@ describe('CompendiumBookDossier', () => {
     );
     fireEvent.click(screen.getByTestId('dossier-offline-toggle-btn'));
     expect(removeBook).toHaveBeenCalledWith(1342);
+  });
+
+  it('applies Sepia contrast token to offline uncached edition warning', () => {
+    vi.spyOn(useNetworkStatusModule, 'useNetworkStatus').mockReturnValue({
+      isOffline: true,
+      isOnline: false,
+    });
+    vi.spyOn(useBooksModule, 'useBooks').mockReturnValue({
+      data: { results: [], count: 0, source: 'supabase' },
+      isLoading: false,
+      isFetching: false,
+    } as unknown as ReturnType<typeof useBooksModule.useBooks>);
+
+    renderWithQuery(
+      <CompendiumBookDossier bookId={999999} initialBook={null} onClose={vi.fn()} />
+    );
+
+    const offlineNote = screen.getByText(/Connect to the internet to inspect uncached volumes/i);
+    expect(offlineNote.className).toContain('sepia:text-amber-300');
+  });
+
+  it('requests includeQuotes: true on cold dossier fetch and skips useFeaturedQuotes when quotes array is present', () => {
+    const useBooksSpy = vi.spyOn(useBooksModule, 'useBooks').mockReturnValue({
+      data: { results: [{ ...sampleBook, quotes: [] }], count: 1, source: 'supabase' },
+      isLoading: false,
+      isFetching: false,
+    } as unknown as ReturnType<typeof useBooksModule.useBooks>);
+    const featuredQuotesSpy = vi.spyOn(useBooksModule, 'useFeaturedQuotes');
+
+    renderWithQuery(
+      <CompendiumBookDossier bookId={1342} initialBook={null} onClose={vi.fn()} />
+    );
+
+    expect(useBooksSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ids: 1342,
+        includeRestrictedMetadata: true,
+        includeQuotes: true,
+      }),
+      expect.objectContaining({ enabled: true })
+    );
+    expect(featuredQuotesSpy).toHaveBeenLastCalledWith([]);
+    expect(screen.getByRole('heading', { level: 2, name: 'Contributors' })).toBeInTheDocument();
   });
 });
