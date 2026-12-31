@@ -2,7 +2,7 @@
 
 /**
  * @module src/components/compendium/CompendiumArchivePanels
- * @scope Directory grids (`CompendiumAuthorsGridPanel`, shared `CompendiumTaxonomyGridPanel`, `CompendiumHubDirectoryGrid`), archive timeline view (`CompendiumTimelinePanel`), shared filter empty-state card (`CompendiumEmptyFilterState`), and dual-mode footer (`CompendiumPaginationFooter`) for `/compendium`, supporting default pagination (`12/24/48` with `Prev`, numeric page jump, and `Next`) plus optional progressive `Load More` browsing.
+ * @scope Directory grids (`CompendiumAuthorsGridPanel`, shared `CompendiumTaxonomyGridPanel`, `CompendiumHubDirectoryGrid` with live Genre/Language/Era volume counts, compact Language Distribution Share Bar, and clickable 6-Era Corpus strip), archive timeline view with zero-network interactive 7-century Author/Volume distribution histogram (`CompendiumTimelinePanel`), shared filter empty-state card (`CompendiumEmptyFilterState`), and dual-mode footer (`CompendiumPaginationFooter`) for `/compendium`, supporting default pagination (`12/24/48` with `Prev`, numeric page jump, and `Next`) plus optional progressive `Load More` browsing.
  * @invariant Keep all directory grids and `CompendiumTimelinePanel` 100% in-memory over provided items/buckets, render `CompendiumEmptyFilterState` (with optional `onResetFilters` trigger) across all 6 filterable directory tabs when zero entries match, construct every hub route via `ROUTES.*`, and synchronize the editable page-jump input during render without `setState`-in-`useEffect`.
  * @rationale Consolidating the directory grids and one shared pagination/load-more footer inside `CompendiumArchivePanels` deduplicates identical `reading_lists`/`categories` markup and trims ~170 lines from `CompendiumClient`.
  * @adr ADR-036, ADR-080, ADR-093
@@ -18,6 +18,7 @@ import type { CompendiumTimelineBucket } from '@/lib/compendium-utils';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Button } from '@/components/ui/Button';
 import { formatAuthorLifespan } from '@/lib/book-metadata';
+import { CHART_SLICE_COLORS } from './CompendiumChartPrimitives';
 import type {
   CompendiumBrowseMode,
   CompendiumPageSize,
@@ -280,10 +281,33 @@ export const CompendiumTimelinePanel: React.FC<CompendiumTimelinePanelProps> = (
   onOpenAuthor,
   onResetFilters,
 }) => {
+  const [histogramMetric, setHistogramMetric] = useState<'authors' | 'volumes'>('authors');
+
   const activeBuckets = useMemo(
     () => (selectedBucketId ? buckets.filter((b) => b.id === selectedBucketId) : buckets),
     [buckets, selectedBucketId]
   );
+
+  const histogramBars = useMemo(() => {
+    const entries = buckets.map((bucket) => {
+      const authorsCount = bucket.authors.length;
+      const volumesCount = bucket.authors.reduce(
+        (sum, author) => sum + Math.max(0, author.book_count || 0),
+        0
+      );
+      const value = histogramMetric === 'authors' ? authorsCount : volumesCount;
+      const shortLabel = bucket.label
+        .replace(/\s+Era$/i, '')
+        .replace(/\s+Century/i, ' C.')
+        .replace(/\s*\+/i, '+');
+      return { bucket, shortLabel, authorsCount, volumesCount, value };
+    });
+    const maxVal = entries.reduce((max, entry) => Math.max(max, entry.value), 0);
+    return entries.map((entry) => ({
+      ...entry,
+      heightPct: maxVal > 0 ? Math.max(8, Math.round((entry.value / maxVal) * 100)) : 8,
+    }));
+  }, [buckets, histogramMetric]);
 
   const flatEntries = useMemo(
     () =>
@@ -321,6 +345,91 @@ export const CompendiumTimelinePanel: React.FC<CompendiumTimelinePanelProps> = (
 
   return (
     <div className="space-y-6" data-testid="compendium-timeline-panel">
+      {/* Zero-Network Century Distribution Histogram */}
+      <section
+        data-testid="compendium-timeline-histogram"
+        aria-label="Century distribution histogram"
+        className="rounded-2xl border border-border bg-card shadow-booksaw p-4 sm:p-5 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
+              Century Distribution
+            </h2>
+            <p className="text-[11px] font-sans text-muted-foreground">
+              Click any century bar to filter the timeline below.
+            </p>
+          </div>
+          <SegmentedControl<'authors' | 'volumes'>
+            ariaLabel="Histogram metric"
+            value={histogramMetric}
+            onChange={setHistogramMetric}
+            className="inline-flex rounded-lg border border-border bg-background p-0.5"
+            optionClassName="px-2.5 py-1 rounded-md text-[11px] font-mono transition-colors cursor-pointer"
+            activeClassName="bg-primary text-primary-foreground font-semibold"
+            inactiveClassName="text-muted-foreground hover:text-foreground"
+            options={[
+              {
+                value: 'authors',
+                label: 'Authors',
+                testId: 'timeline-histogram-metric-authors',
+              },
+              {
+                value: 'volumes',
+                label: 'Volumes',
+                testId: 'timeline-histogram-metric-volumes',
+              },
+            ]}
+          />
+        </div>
+
+        <div
+          className="grid gap-2 items-end"
+          style={{ gridTemplateColumns: `repeat(${Math.max(1, histogramBars.length)}, minmax(0, 1fr))` }}
+          role="group"
+          aria-label="Filter timeline using century distribution bars"
+        >
+          {histogramBars.map((bar) => {
+            const isSelected = selectedBucketId === bar.bucket.id;
+            const formattedValue = bar.value.toLocaleString('en-US');
+            return (
+              <button
+                key={bar.bucket.id}
+                type="button"
+                data-testid={`timeline-histogram-bar-${bar.bucket.id}`}
+                aria-pressed={isSelected}
+                aria-label={`${bar.bucket.label}: ${formattedValue} ${histogramMetric}`}
+                onClick={() =>
+                  onSelectBucket(isSelected ? '' : bar.bucket.id)
+                }
+                className="group flex flex-col items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg p-1"
+              >
+                <span className="text-[10px] font-mono tabular-nums text-muted-foreground group-hover:text-foreground">
+                  {formattedValue}
+                </span>
+                <div className="w-full h-24 rounded-md bg-muted/60 flex items-end overflow-hidden p-0.5">
+                  <div
+                    className={`w-full rounded-sm transition-all duration-300 motion-reduce:transition-none ${
+                      isSelected
+                        ? 'bg-primary'
+                        : 'bg-primary/55 group-hover:bg-primary/85'
+                    }`}
+                    style={{ height: `${bar.heightPct}%` }}
+                  />
+                </div>
+                <span
+                  className={`text-[10px] font-mono text-center leading-tight truncate w-full ${
+                    isSelected ? 'text-primary font-semibold' : 'text-muted-foreground'
+                  }`}
+                >
+                  {bar.shortLabel}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Century Jump Bar */}
       <div
         className="flex flex-wrap items-center gap-1.5"
@@ -594,10 +703,35 @@ export const CompendiumTaxonomyGridPanel: React.FC<CompendiumTaxonomyGridPanelPr
   );
 };
 
+export interface CompendiumGenreDirectoryItem {
+  slug: string;
+  label: string;
+  bookCount?: number | null;
+}
+
+export interface CompendiumLanguageDirectoryItem {
+  code: string;
+  label: string;
+  englishName: string;
+  bookCount?: number | null;
+}
+
+export interface CompendiumEraDirectoryItem {
+  slug: string;
+  label: string;
+  startYear: number;
+  endYear: number;
+  introCopy: string;
+  bookCount?: number | null;
+  authorCount?: number | null;
+}
+
 export interface CompendiumHubDirectoryGridProps {
   kind: 'genres' | 'languages' | 'eras';
-  genres?: ReadonlyArray<{ slug: string; label: string }>;
-  languages?: ReadonlyArray<{ code: string; label: string; englishName: string }>;
+  genres?: ReadonlyArray<CompendiumGenreDirectoryItem>;
+  languages?: ReadonlyArray<CompendiumLanguageDirectoryItem>;
+  eras?: ReadonlyArray<CompendiumEraDirectoryItem>;
+  allLanguages?: ReadonlyArray<CompendiumLanguageDirectoryItem>;
   onResetFilters?: () => void;
 }
 
@@ -605,26 +739,35 @@ export const CompendiumHubDirectoryGrid: React.FC<CompendiumHubDirectoryGridProp
   kind,
   genres = [],
   languages = [],
+  eras,
+  allLanguages,
   onResetFilters,
 }) => {
   if (kind === 'genres') {
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-        {genres.map((genre) => (
-          <Link
-            key={genre.slug}
-            href={ROUTES.GENRE(genre.slug)}
-            prefetch={false}
-            className="p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-booksaw-hover transition-all flex flex-col justify-between gap-1.5 group"
-          >
-            <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
-              {genre.label}
-            </span>
-            <span className="text-xs text-muted-foreground font-mono block">
-              Explore genre →
-            </span>
-          </Link>
-        ))}
+        {genres.map((genre) => {
+          const hasCount = typeof genre.bookCount === 'number' && genre.bookCount > 0;
+          return (
+            <Link
+              key={genre.slug}
+              href={ROUTES.GENRE(genre.slug)}
+              prefetch={false}
+              className="p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-booksaw-hover transition-all flex flex-col justify-between gap-1.5 group"
+            >
+              <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
+                {genre.label}
+              </span>
+              <span className="text-xs text-muted-foreground font-mono tabular-nums block">
+                {hasCount
+                  ? `${genre.bookCount!.toLocaleString('en-US')} ${
+                      genre.bookCount === 1 ? 'volume' : 'volumes'
+                    } →`
+                  : 'Explore genre →'}
+              </span>
+            </Link>
+          );
+        })}
         {genres.length === 0 && (
           <CompendiumEmptyFilterState
             message="No genres match these filters."
@@ -636,55 +779,245 @@ export const CompendiumHubDirectoryGrid: React.FC<CompendiumHubDirectoryGridProp
   }
 
   if (kind === 'languages') {
+    const shareSource = (allLanguages ?? languages)
+      .filter((lang) => typeof lang.bookCount === 'number' && lang.bookCount > 0)
+      .sort(
+        (a, b) =>
+          (b.bookCount ?? 0) - (a.bookCount ?? 0) ||
+          a.englishName.localeCompare(b.englishName)
+      );
+    const totalLanguageVolumes = shareSource.reduce(
+      (sum, lang) => sum + (lang.bookCount ?? 0),
+      0
+    );
+    const topShare = shareSource.slice(0, 5);
+    const otherShareCount = shareSource
+      .slice(5)
+      .reduce((sum, lang) => sum + (lang.bookCount ?? 0), 0);
+    const shareSegments =
+      totalLanguageVolumes > 0
+        ? [
+            ...topShare.map((lang, idx) => ({
+              key: lang.code,
+              label: lang.englishName,
+              count: lang.bookCount ?? 0,
+              percent: Math.round(((lang.bookCount ?? 0) / totalLanguageVolumes) * 100),
+              color: CHART_SLICE_COLORS[idx % CHART_SLICE_COLORS.length],
+            })),
+            ...(otherShareCount > 0
+              ? [
+                  {
+                    key: 'other',
+                    label: `Other (${shareSource.length - 5})`,
+                    count: otherShareCount,
+                    percent: Math.round((otherShareCount / totalLanguageVolumes) * 100),
+                    color: CHART_SLICE_COLORS[5 % CHART_SLICE_COLORS.length],
+                  },
+                ]
+              : []),
+          ]
+        : [];
+
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-        {languages.map((lang) => (
-          <Link
-            key={lang.code}
-            href={ROUTES.LANGUAGE(lang.code)}
-            prefetch={false}
-            className="p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-booksaw-hover transition-all flex flex-col justify-between gap-1.5 group"
+      <div className="space-y-5">
+        {shareSegments.length > 0 && (
+          <section
+            data-testid="compendium-language-share-bar"
+            aria-label="Language distribution share"
+            className="rounded-2xl border border-border bg-card shadow-booksaw p-4 space-y-3"
           >
-            <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
-              {lang.label}
-            </span>
-            <span className="text-xs text-muted-foreground font-mono block">
-              Browse {lang.englishName} →
-            </span>
-          </Link>
-        ))}
-        {languages.length === 0 && (
-          <CompendiumEmptyFilterState
-            message="No languages match these filters."
-            onResetFilters={onResetFilters}
-          />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
+                Language Distribution
+              </h2>
+              <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+                {totalLanguageVolumes.toLocaleString('en-US')} indexed volume assignments
+              </span>
+            </div>
+            <div
+              className="h-3 w-full rounded-full bg-muted overflow-hidden flex"
+              role="img"
+              aria-label={`Language distribution: ${shareSegments
+                .map((s) => `${s.label} ${s.percent}%`)
+                .join(', ')}`}
+            >
+              {shareSegments.map((seg) => (
+                <div
+                  key={seg.key}
+                  className="h-full transition-all duration-300 motion-reduce:transition-none"
+                  style={{
+                    width: `${Math.max(1, seg.percent)}%`,
+                    backgroundColor: seg.color,
+                  }}
+                  title={`${seg.label}: ${seg.count.toLocaleString('en-US')} (${seg.percent}%)`}
+                />
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-mono text-muted-foreground">
+              {shareSegments.map((seg) => (
+                <span key={seg.key} className="inline-flex items-center gap-1.5">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: seg.color }}
+                    aria-hidden="true"
+                  />
+                  <span className="text-foreground">{seg.label}</span>
+                  <span className="tabular-nums">{seg.percent}%</span>
+                </span>
+              ))}
+            </div>
+          </section>
         )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+          {languages.map((lang) => {
+            const hasCount = typeof lang.bookCount === 'number' && lang.bookCount > 0;
+            return (
+              <Link
+                key={lang.code}
+                href={ROUTES.LANGUAGE(lang.code)}
+                prefetch={false}
+                className="p-4 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-booksaw-hover transition-all flex flex-col justify-between gap-1.5 group"
+              >
+                <span className="font-serif font-bold text-base block group-hover:text-primary transition-colors">
+                  {lang.label}
+                </span>
+                <span className="text-xs text-muted-foreground font-mono tabular-nums block">
+                  {hasCount
+                    ? `${lang.bookCount!.toLocaleString('en-US')} ${
+                        lang.bookCount === 1 ? 'volume' : 'volumes'
+                      } →`
+                    : `Browse ${lang.englishName} →`}
+                </span>
+              </Link>
+            );
+          })}
+          {languages.length === 0 && (
+            <CompendiumEmptyFilterState
+              message="No languages match these filters."
+              onResetFilters={onResetFilters}
+            />
+          )}
+        </div>
       </div>
     );
   }
 
+  const resolvedEras: readonly CompendiumEraDirectoryItem[] = eras ?? ERA_HUBS;
+  const hasEraVolumeCounts = resolvedEras.some(
+    (era) => typeof era.bookCount === 'number' && era.bookCount > 0
+  );
+  const hasEraAuthorCounts = resolvedEras.some(
+    (era) => typeof era.authorCount === 'number' && era.authorCount > 0
+  );
+  const showEraStrip = hasEraVolumeCounts || hasEraAuthorCounts;
+  const eraStripMax = showEraStrip
+    ? resolvedEras.reduce(
+        (max, era) =>
+          Math.max(
+            max,
+            hasEraVolumeCounts ? (era.bookCount ?? 0) : (era.authorCount ?? 0)
+          ),
+        0
+      )
+    : 0;
+
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      {ERA_HUBS.map((era) => (
-        <Link
-          key={era.slug}
-          href={ROUTES.ERA(era.slug)}
-          prefetch={false}
-          className="p-5 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-booksaw-hover transition-all flex flex-col justify-between gap-2 group"
+    <div className="space-y-5">
+      {showEraStrip && eraStripMax > 0 && (
+        <section
+          data-testid="compendium-era-distribution-bar"
+          aria-label="Corpus across historical eras"
+          className="rounded-2xl border border-border bg-card shadow-booksaw p-4 space-y-3"
         >
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-primary block">
-              {formatEraYearRange(era.startYear, era.endYear)}
-            </span>
-            <span className="font-serif font-bold text-lg block group-hover:text-primary transition-colors">
-              {era.label}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
+              {hasEraVolumeCounts
+                ? 'Corpus Across 6 Historical Eras'
+                : 'Verified Authors Across 6 Historical Eras'}
+            </h2>
+            <span className="text-[11px] font-mono text-muted-foreground">
+              {hasEraVolumeCounts
+                ? 'Weekly pre-aggregated volume counts'
+                : 'Derived from verified author lifespans'}
             </span>
           </div>
-          <p className="text-xs text-muted-foreground font-sans line-clamp-2">
-            {era.introCopy}
-          </p>
-        </Link>
-      ))}
+          <div className="space-y-2">
+            {resolvedEras.map((era) => {
+              const value = hasEraVolumeCounts
+                ? (era.bookCount ?? 0)
+                : (era.authorCount ?? 0);
+              const pct = eraStripMax > 0 ? Math.max(value > 0 ? 4 : 0, Math.round((value / eraStripMax) * 100)) : 0;
+              return (
+                <Link
+                  key={era.slug}
+                  href={ROUTES.ERA(era.slug)}
+                  prefetch={false}
+                  className="group flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 rounded-lg hover:bg-primary/5 px-2 py-1 -mx-2 transition-colors"
+                >
+                  <span className="sm:w-56 text-xs font-sans text-foreground group-hover:text-primary truncate shrink-0">
+                    {era.label}
+                  </span>
+                  <div className="flex-1 h-2.5 rounded-full bg-muted overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-primary/75 group-hover:bg-primary transition-all duration-300 motion-reduce:transition-none"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-mono tabular-nums text-muted-foreground sm:w-28 sm:text-right shrink-0">
+                    {value.toLocaleString('en-US')}{' '}
+                    {hasEraVolumeCounts
+                      ? value === 1
+                        ? 'volume'
+                        : 'volumes'
+                      : value === 1
+                        ? 'author'
+                        : 'authors'}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {resolvedEras.map((era) => {
+          const hasVol = typeof era.bookCount === 'number' && era.bookCount > 0;
+          const hasAuth = typeof era.authorCount === 'number' && era.authorCount > 0;
+          return (
+            <Link
+              key={era.slug}
+              href={ROUTES.ERA(era.slug)}
+              prefetch={false}
+              className="p-5 rounded-xl border border-border bg-card shadow-booksaw hover:border-primary/60 hover:shadow-booksaw-hover transition-all flex flex-col justify-between gap-2 group"
+            >
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-primary block">
+                  {formatEraYearRange(era.startYear, era.endYear)}
+                </span>
+                <span className="font-serif font-bold text-lg block group-hover:text-primary transition-colors">
+                  {era.label}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground font-sans line-clamp-2">
+                {era.introCopy}
+              </p>
+              {(hasVol || hasAuth) && (
+                <span className="text-xs text-muted-foreground font-mono tabular-nums block pt-1">
+                  {hasVol
+                    ? `${era.bookCount!.toLocaleString('en-US')} ${
+                        era.bookCount === 1 ? 'volume' : 'volumes'
+                      } →`
+                    : `${era.authorCount!.toLocaleString('en-US')} verified ${
+                        era.authorCount === 1 ? 'author' : 'authors'
+                      } →`}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+      </div>
     </div>
   );
 };

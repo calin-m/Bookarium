@@ -1,6 +1,6 @@
 /**
  * @module src/app/(app)/compendium/page
- * @scope Async Server Component entrypoint for `/compendium` hydrating 24h `unstable_cache`-backed `public.catalog_taxonomies` (`author`, `reading_list`, `category`) into the interactive `<CompendiumClient />` Reference Atlas under strict per-request nonce CSP.
+ * @scope Async Server Component entrypoint for `/compendium` hydrating 24h `unstable_cache`-backed `public.catalog_taxonomies` (`author`, `reading_list`, `category`, `genre`, `language`, `era`) into the interactive `<CompendiumClient />` Reference Atlas under strict per-request nonce CSP.
  * @invariant Skip redundant SSR taxonomy queries on client-side App Router RSC transitions (`isClientSideNavigation()`) and anonymous Service Worker shell precaches (`isServiceWorkerPrecacheRequest()`), wrap `<CompendiumClient />` in `<Suspense>` with a `150ms`-delayed in-content fallback beneath the persistent `<Navbar />` shell for `useSearchParams()`, inherit full `<Providers>` and SSR jurisdiction hydration from `(app)/layout.tsx`, and degrade gracefully to `initialTaxonomies={null}` whenever Supabase is unconfigured or unavailable.
  * @rationale Placing `/compendium` under `(app)` keeps strict CSP nonces, React Query, `GlobalTitleTooltip`, and live country resolution active while 24h Data Caching keeps origin database load negligible.
  * @adr ADR-090, ADR-092, ADR-093
@@ -47,15 +47,21 @@ export default async function CompendiumPage() {
 
   if (!isClientTransition && !isSwPrecache) {
     try {
-      const [authors, readingLists, categories] = await Promise.all([
+      const [authors, readingLists, categories, genres, languages, eras] = await Promise.all([
         fetchCatalogTaxonomiesByKind('author'),
         fetchCatalogTaxonomiesByKind('reading_list'),
         fetchCatalogTaxonomiesByKind('category'),
+        fetchCatalogTaxonomiesByKind('genre'),
+        fetchCatalogTaxonomiesByKind('language'),
+        fetchCatalogTaxonomiesByKind('era'),
       ]);
       initialTaxonomies = {
         authors,
         readingLists,
         categories,
+        genres,
+        languages,
+        eras,
         source: 'supabase',
       };
     } catch {

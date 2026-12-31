@@ -26,21 +26,21 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ## 📊 Contract Coverage Telemetry (Across All Executable Modules)
 
-- **Total Scanned Executable Modules**: `478` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
-- **Annotated Contract Modules**: `341` (**71.3%** coverage; `33` Tier-1 + `51` Tier-2 + `84` Tier-3 + `101` Tier-4 = `269` Protected)
-- **Extracted Module Invariants**: `374`
+- **Total Scanned Executable Modules**: `484` (`src/**`, `scripts/**/*.js`, `next.config.ts`, `public/sw.js`)
+- **Annotated Contract Modules**: `347` (**71.7%** coverage; `33` Tier-1 + `51` Tier-2 + `87` Tier-3 + `101` Tier-4 = `272` Protected)
+- **Extracted Module Invariants**: `380`
 - **Symbol-Level Contracts**: `1`
 - **Pending Annotation Queue**: `137` *(auto-ranked below by AST blast radius & external boundary exposure)*
 
 | Architectural Layer | Total Modules | Contracted | Pending | Coverage | Contract Slice |
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | **Edge Proxy & API Routes** | `16` | `16` | `0` | 100.0% | [`contracts/edge-and-api.md`](contracts/edge-and-api.md) |
-| **Domain Engines & Adapters** | `84` | `83` | `1` | 98.8% | [`contracts/domain-engines.md`](contracts/domain-engines.md) |
+| **Domain Engines & Adapters** | `87` | `86` | `1` | 98.9% | [`contracts/domain-engines.md`](contracts/domain-engines.md) |
 | **State Stores (Zustand)** | `10` | `10` | `0` | 100.0% | [`contracts/stores-and-workers.md`](contracts/stores-and-workers.md) |
 | **React Hooks & Queries** | `59` | `59` | `0` | 100.0% | [`contracts/hooks-and-queries.md`](contracts/hooks-and-queries.md) |
 | **Web Workers** | `2` | `2` | `0` | 100.0% | [`contracts/stores-and-workers.md`](contracts/stores-and-workers.md) |
 | **App Router Pages & Layouts** | `47` | `47` | `0` | 100.0% | [`contracts/edge-and-api.md`](contracts/edge-and-api.md) |
-| **UI & Feature Components** | `180` | `58` | `122` | 32.2% | [`contracts/ui-components.md`](contracts/ui-components.md) |
+| **UI & Feature Components** | `183` | `61` | `122` | 33.3% | [`contracts/ui-components.md`](contracts/ui-components.md) |
 | **Config & Type Contracts** | `19` | `12` | `7` | 63.2% | [`contracts/stores-and-workers.md`](contracts/stores-and-workers.md) |
 | **CLI Pipelines & Governance** | `61` | `54` | `7` | 88.5% | [`contracts/cli-and-governance.md`](contracts/cli-and-governance.md) |
 
@@ -48,15 +48,15 @@ Annotate a module header (above imports or tagged `@module`) or an exported func
 
 ## 🛡️ Active Behavioral Contracts & Invariants
 
-Full per-module behavioral contracts (`341` contracted modules) are sharded across **6 focused layer slices** under `docs/contracts/*.md` for fast targeted reading:
+Full per-module behavioral contracts (`347` contracted modules) are sharded across **6 focused layer slices** under `docs/contracts/*.md` for fast targeted reading:
 
 | Slice Document | Architectural Layers | Contracted Modules | Scope Summary |
 | :--- | :--- | :---: | :--- |
 | [`contracts/edge-and-api.md`](contracts/edge-and-api.md) | Edge Proxy & API Routes, App Router Pages & Layouts | `63` | Edge middleware (`src/proxy.ts`), server instrumentation (`src/instrumentation.ts`), Next.js API & asset route handlers, `next.config.ts`, `public/sw.js`, and App Router layouts/pages. |
-| [`contracts/domain-engines.md`](contracts/domain-engines.md) | Domain Engines & Adapters | `83` | Pure copyright, catalog, Gutenberg/EPUB, R2 client, CSP, offline IndexedDB, and cloud sync engines. |
+| [`contracts/domain-engines.md`](contracts/domain-engines.md) | Domain Engines & Adapters | `86` | Pure copyright, catalog, Gutenberg/EPUB, R2 client, CSP, offline IndexedDB, and cloud sync engines. |
 | [`contracts/stores-and-workers.md`](contracts/stores-and-workers.md) | State Stores (Zustand), Web Workers, Config & Type Contracts | `24` | Client Zustand state stores, off-thread Gutenberg Web Worker, design/routing configs, and canonical TypeScript models. |
 | [`contracts/hooks-and-queries.md`](contracts/hooks-and-queries.md) | React Hooks & Queries | `59` | TanStack Query hooks, Focus Reader controllers, offline/network hooks, and collection orchestration hooks. |
-| [`contracts/ui-components.md`](contracts/ui-components.md) | UI & Feature Components | `58` | Contracted Focus Reader, Compendium, Account, Auth, Fellowship, and Catalog UI components. |
+| [`contracts/ui-components.md`](contracts/ui-components.md) | UI & Feature Components | `61` | Contracted Focus Reader, Compendium, Account, Auth, Fellowship, and Catalog UI components. |
 | [`contracts/cli-and-governance.md`](contracts/cli-and-governance.md) | CLI Pipelines & Governance | `54` | Gutenberg/R2/Wikidata/Quote CLI scripts, custom ESLint security rules, stateless SAST validators, and AST parsers. |
 
 ---
@@ -70,7 +70,7 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | Priority Score | Module | Layer | Callers (Runtime / Type) | Cross-Boundary Touchpoints |
 | :---: | :--- | :--- | :---: | :--- |
 | `31` | [`src/config/catalog-filters.ts`](../src/config/catalog-filters.ts) | Config & Type Contracts | `15` / `1` | Pure / internal |
-| `23` | [`src/types/catalog.types.ts`](../src/types/catalog.types.ts) | Config & Type Contracts | `4` / `15` | Pure / internal |
+| `27` | [`src/types/catalog.types.ts`](../src/types/catalog.types.ts) | Config & Type Contracts | `4` / `19` | Pure / internal |
 | `22` | [`src/components/presentation/Footer.tsx`](../src/components/presentation/Footer.tsx) | UI & Feature Components | `10` / `0` | Pure / internal |
 | `16` | [`src/components/profile/ScholarIdentityLink.tsx`](../src/components/profile/ScholarIdentityLink.tsx) | UI & Feature Components | `8` / `0` | Pure / internal |
 | `14` | [`src/components/profile/PublicProfileView.tsx`](../src/components/profile/PublicProfileView.tsx) | UI & Feature Components | `1` / `6` | Pure / internal |
@@ -82,6 +82,7 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `12` | [`src/components/reader/ReaderShareModal.tsx`](../src/components/reader/ReaderShareModal.tsx) | UI & Feature Components | `3` / `0` | Pure / internal |
 | `12` | [`src/components/symposium/SymposiumInviteModal.tsx`](../src/components/symposium/SymposiumInviteModal.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
 | `12` | [`src/components/ui/Alert.tsx`](../src/components/ui/Alert.tsx) | UI & Feature Components | `6` / `0` | Pure / internal |
+| `12` | [`src/components/ui/EditorialUnderlineTabs.tsx`](../src/components/ui/EditorialUnderlineTabs.tsx) | UI & Feature Components | `8` / `0` | Pure / internal |
 | `11` | [`src/components/presentation/CollectionSortDropdown.tsx`](../src/components/presentation/CollectionSortDropdown.tsx) | UI & Feature Components | `4` / `3` | Pure / internal |
 | `10` | [`src/components/motion/ContentCrossfade.tsx`](../src/components/motion/ContentCrossfade.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
 | `10` | [`src/components/presentation/BookPreviewModal.tsx`](../src/components/presentation/BookPreviewModal.tsx) | UI & Feature Components | `2` / `0` | Pure / internal |
@@ -90,7 +91,6 @@ Unannotated modules ranked automatically by AST **fan-in blast radius** and **cr
 | `10` | [`src/components/presentation/NotebookView.tsx`](../src/components/presentation/NotebookView.tsx) | UI & Feature Components | `1` / `0` | Pure / internal |
 | `10` | [`src/components/presentation/OfflineUnavailableNotice.tsx`](../src/components/presentation/OfflineUnavailableNotice.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
 | `10` | [`src/components/ui/BrandLogo.tsx`](../src/components/ui/BrandLogo.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
-| `10` | [`src/components/ui/EditorialUnderlineTabs.tsx`](../src/components/ui/EditorialUnderlineTabs.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
 | `10` | [`src/components/ui/RemoveOfflineBookModal.tsx`](../src/components/ui/RemoveOfflineBookModal.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
 | `10` | [`src/components/ui/StarRating.tsx`](../src/components/ui/StarRating.tsx) | UI & Feature Components | `5` / `0` | Pure / internal |
 | `9` | [`scripts/generate-changelog.js`](../scripts/generate-changelog.js) | CLI Pipelines & Governance | `3` / `0` | Helpers: `scripts/lib/ast-parser.js` |

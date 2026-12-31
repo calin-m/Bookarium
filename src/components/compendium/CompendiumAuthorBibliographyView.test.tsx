@@ -191,4 +191,52 @@ describe('CompendiumAuthorBibliographyView', () => {
 
     expect(screen.getByText(/Unable to load works right now/i)).toBeInTheDocument();
   });
+
+  it('unblocks Statistics tab immediately when cached fullStats are already available', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['author-stats', 'jane-austen'], {
+      slug: 'jane-austen',
+      source: 'supabase',
+      stats: {
+        version: 1,
+        totalVolumes: 12,
+        totalReads: 125000,
+        distinctLanguages: 2,
+        topWorks: [{ id: 1342, title: 'Pride and Prejudice', downloadCount: 50000 }],
+        topSubjects: [{ label: 'Fiction', count: 12 }],
+        topBookshelves: [{ label: 'Best Books Ever', count: 10 }],
+        formats: { txt: 12 },
+        languages: { en: 10, fr: 2 },
+        authorship: { solo: 12, coAuthored: 0, translated: 0 },
+        clearance: { us: 12, life70: 12, life80: 12, life100: 12 },
+      },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <CompendiumAuthorBibliographyView
+          selectedAuthorParam="Austen, Jane"
+          selectedAuthorDisplayName="Jane Austen"
+          selectedAuthorTaxonomy={sampleAuthor}
+          allAuthors={[sampleAuthor]}
+          contemporaries={[]}
+          country="US"
+          isNetworkOffline={false}
+          bibSort="popular"
+          onBibSortChange={vi.fn()}
+          bibliography={{ worksByAuthor: [], relatedWorks: [] }}
+          isLoadingAuthorBooks={true}
+          isPlaceholderAuthorBooks={false}
+          isAuthorBooksError={false}
+          onOpenAuthor={vi.fn()}
+          onOpenBookDossier={vi.fn()}
+          onOpenBookById={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(screen.getByTestId('compendium-author-tab-statistics'));
+    expect(await screen.findByTestId('compendium-author-stats')).toBeInTheDocument();
+    expect(screen.queryByText(/Loading works for Jane Austen/i)).not.toBeInTheDocument();
+  });
 });

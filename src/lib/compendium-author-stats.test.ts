@@ -100,6 +100,7 @@ describe('compendium-author-stats', () => {
       version: 1,
       totalVolumes: 100,
       totalReads: 250_000,
+      distinctLanguages: 14,
       topWorks: [{ id: 99, title: 'Oliver Twist', downloadCount: 80_000 }],
       topSubjects: [{ label: 'Victorian', count: 40 }],
       topBookshelves: [{ label: 'Classics', count: 30 }],
@@ -123,7 +124,7 @@ describe('compendium-author-stats', () => {
     expect(snap.sourceMode).toBe('full_catalog');
     expect(snap.isSampled).toBe(false);
     expect(snap.sampleReadsTotal).toBe(250_000);
-    expect(snap.distinctLanguagesCount).toBe(6);
+    expect(snap.distinctLanguagesCount).toBe(14);
     expect(snap.languageSlices.at(-1)?.key).toBe('other');
     expect(snap.clearanceMeters.find((m) => m.rule === 'LIFE_100')).toMatchObject({
       clearedCount: 90,

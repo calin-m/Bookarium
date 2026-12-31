@@ -23,7 +23,7 @@ afterEach(() => {
 
 describe('scripts/lib/ast/contracts-catalog', () => {
   it('preserves exact protection tiers and parses JSDoc contract tags', () => {
-    expect(contracts.PROTECTED_CONTRACTED_MODULES.length).toBe(269);
+    expect(contracts.PROTECTED_CONTRACTED_MODULES.length).toBe(272);
     expect(contracts.CONTRACT_LAYER_ORDER.length).toBeGreaterThan(0);
 
     const parsed = contracts.parseJsDocContractTags(`/**

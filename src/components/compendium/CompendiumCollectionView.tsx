@@ -2,25 +2,45 @@
 
 /**
  * @module src/components/compendium/CompendiumCollectionView
- * @scope Inline Reading List / Archive Category detail view (`data-testid="compendium-collection-view"`) for `/compendium?collection=<slug>` combining taxonomy metadata, public SEO hub link, sibling collection pills, sort controls, and text-only edition tiles routing into `<CompendiumBookDossier />`.
- * @invariant Keep all sibling switching strictly in-SPA via `onOpenCollection`, route canonical SEO links through `ROUTES.COLLECTION(slug)` with `prefetch={false}`, treat `isPlaceholderBooks` as loading so collection switches never flash stale results, display explicit capped-48 disclosure when `book_count > books.length && books.length >= 48`, render zero runtime book covers, and show clear empty/unknown-collection and offline states.
- * @rationale Providing an inline `?collection=` view keeps Reading List and Category browsing inside the persistent `/compendium` app shell with live visitor copyright filtering and React Query caching while preserving canonical `(public)` `/collections/[slug]` pages for search engines.
+ * @scope Inline Reading List / Archive Category detail view (`data-testid="compendium-collection-view"`) for `/compendium?collection=<slug>` combining taxonomy metadata, public SEO hub link, sibling collection pills, `Volumes` / lazy `Statistics` sub-tabs (`next/dynamic` `CompendiumCollectionStats` + `useCollectionStats`), sort controls, and text-only edition tiles routing into `<CompendiumBookDossier />`.
+ * @invariant Reset `collectionSubTab` back to `'volumes'` during render whenever `selectedCollectionParam` changes (zero `setState`-in-`useEffect`), keep all sibling switching strictly in-SPA via `onOpenCollection`, route canonical SEO links through `ROUTES.COLLECTION(slug)` with `prefetch={false}`, treat `isPlaceholderBooks` as loading on `Volumes` while unblocking `Statistics` immediately when `collectionStatsQuery.data?.stats` is already cached, gate `useCollectionStats` strictly to when the `Statistics` tab is active and online, display explicit capped-48 disclosure when `book_count > books.length && books.length >= 48`, render zero runtime book covers, and show clear empty/unknown-collection and offline states.
+ * @rationale Providing an inline `?collection=` view with lazy full-corpus statistics keeps Reading List and Category exploration inside the persistent `/compendium` app shell with live visitor copyright filtering and React Query caching while preserving canonical `(public)` `/collections/[slug]` pages for search engines.
  * @adr ADR-080, ADR-090, ADR-093
  */
 
-import React from 'react';
+import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { BookOpen, Layers, ListChecks } from 'lucide-react';
+import { BarChart3, BookOpen, Layers, ListChecks } from 'lucide-react';
 import type { CatalogBook } from '@/types/book.types';
 import type { CatalogTaxonomyItem } from '@/types/catalog.types';
 import { ROUTES } from '@/config/routes';
 import { selectHubSiblingEntries } from '@/lib/seo-hubs';
+import { useCollectionStats } from '@/hooks/queries/useCatalogTaxonomies';
 import {
   CollectionSortDropdown,
   type SortOption,
 } from '@/components/presentation/CollectionSortDropdown';
+import { EditorialUnderlineTabs } from '@/components/ui/EditorialUnderlineTabs';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { formatAuthorNames } from '@/lib/utils';
+
+const CompendiumCollectionStats = dynamic(
+  () =>
+    import('@/components/compendium/CompendiumCollectionStats').then(
+      (mod) => mod.CompendiumCollectionStats
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm font-mono text-muted-foreground">
+        Loading collection statistics…
+      </div>
+    ),
+  }
+);
+
+type CollectionSubTab = 'volumes' | 'statistics';
 
 const COLLECTION_SORT_OPTIONS: SortOption[] = [
   { value: 'popular', label: 'Most Popular' },
@@ -32,6 +52,7 @@ export interface CompendiumCollectionViewProps {
   selectedCollectionParam: string;
   selectedCollectionTaxonomy: CatalogTaxonomyItem | null;
   siblingCollections: readonly CatalogTaxonomyItem[];
+  allAuthors?: readonly CatalogTaxonomyItem[];
   country: string;
   isNetworkOffline: boolean;
   collectionSort: 'popular' | 'descending' | 'ascending';
@@ -41,13 +62,16 @@ export interface CompendiumCollectionViewProps {
   isPlaceholderBooks: boolean;
   isBooksError: boolean;
   onOpenCollection: (slug: string) => void;
+  onOpenAuthor?: (authorName: string) => void;
   onOpenBookDossier: (book: CatalogBook) => void;
+  onOpenBookById?: (bookId: number) => void;
 }
 
 export const CompendiumCollectionView: React.FC<CompendiumCollectionViewProps> = ({
   selectedCollectionParam,
   selectedCollectionTaxonomy,
   siblingCollections,
+  allAuthors = [],
   country,
   isNetworkOffline,
   collectionSort,
@@ -57,8 +81,37 @@ export const CompendiumCollectionView: React.FC<CompendiumCollectionViewProps> =
   isPlaceholderBooks,
   isBooksError,
   onOpenCollection,
+  onOpenAuthor,
   onOpenBookDossier,
+  onOpenBookById,
 }) => {
+  const [collectionSubTab, setCollectionSubTab] = useState<CollectionSubTab>('volumes');
+  const [prevCollectionForSubTab, setPrevCollectionForSubTab] = useState<string>(
+    selectedCollectionParam
+  );
+
+  if (selectedCollectionParam !== prevCollectionForSubTab) {
+    setPrevCollectionForSubTab(selectedCollectionParam);
+    setCollectionSubTab('volumes');
+  }
+
+  const collectionKind =
+    selectedCollectionTaxonomy?.kind === 'reading_list'
+      ? 'reading_list'
+      : selectedCollectionTaxonomy?.kind === 'category'
+        ? 'category'
+        : null;
+
+  const collectionStatsQuery = useCollectionStats(
+    collectionKind,
+    selectedCollectionTaxonomy?.slug,
+    {
+      enabled:
+        collectionSubTab === 'statistics' &&
+        Boolean(collectionKind && selectedCollectionTaxonomy?.slug) &&
+        !isNetworkOffline,
+    }
+  );
   const displayName = selectedCollectionTaxonomy?.label || selectedCollectionParam;
   const kindLabel =
     selectedCollectionTaxonomy?.kind === 'reading_list'
@@ -166,7 +219,35 @@ export const CompendiumCollectionView: React.FC<CompendiumCollectionViewProps> =
         )}
       </section>
 
-      {/* Collection Volumes */}
+      {/* Collection View Sub-Tabs: Volumes (default) | Statistics */}
+      {selectedCollectionTaxonomy && (
+        <EditorialUnderlineTabs<CollectionSubTab>
+          variant="underline"
+          ariaLabel="Collection view sections"
+          navRole={null}
+          buttonRole={null}
+          selectionAttr="aria-pressed"
+          compactPadding
+          activeTab={collectionSubTab}
+          onSelectTab={setCollectionSubTab}
+          tabs={[
+            {
+              id: 'volumes',
+              label: 'Volumes',
+              testId: 'compendium-collection-tab-volumes',
+              icon: <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+            },
+            {
+              id: 'statistics',
+              label: 'Statistics',
+              testId: 'compendium-collection-tab-statistics',
+              icon: <BarChart3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+            },
+          ]}
+        />
+      )}
+
+      {/* Collection Volumes / Statistics */}
       {!selectedCollectionTaxonomy ? (
         <div
           role="status"
@@ -180,6 +261,20 @@ export const CompendiumCollectionView: React.FC<CompendiumCollectionViewProps> =
             Try returning to the directory to browse available reading lists and categories.
           </p>
         </div>
+      ) : collectionSubTab === 'statistics' && collectionStatsQuery.data?.stats ? (
+        <CompendiumCollectionStats
+          collectionDisplayName={displayName}
+          country={country}
+          books={books}
+          collectionTaxonomy={selectedCollectionTaxonomy}
+          siblingCollections={siblingCollections}
+          allAuthors={allAuthors}
+          fullStats={collectionStatsQuery.data.stats}
+          isLoadingFullStats={collectionStatsQuery.isFetching}
+          onSelectBook={onOpenBookDossier}
+          onSelectBookId={onOpenBookById}
+          onSelectAuthor={onOpenAuthor}
+        />
       ) : isLoadingBooks || isPlaceholderBooks ? (
         <div role="status" className="space-y-4">
           <span className="sr-only">Loading volumes for {displayName}…</span>
@@ -204,6 +299,20 @@ export const CompendiumCollectionView: React.FC<CompendiumCollectionViewProps> =
         <div className="py-12 text-center text-sm font-mono text-destructive">
           Unable to load collection volumes right now. Please try again.
         </div>
+      ) : collectionSubTab === 'statistics' ? (
+        <CompendiumCollectionStats
+          collectionDisplayName={displayName}
+          country={country}
+          books={books}
+          collectionTaxonomy={selectedCollectionTaxonomy}
+          siblingCollections={siblingCollections}
+          allAuthors={allAuthors}
+          fullStats={collectionStatsQuery.data?.stats ?? null}
+          isLoadingFullStats={collectionStatsQuery.isFetching}
+          onSelectBook={onOpenBookDossier}
+          onSelectBookId={onOpenBookById}
+          onSelectAuthor={onOpenAuthor}
+        />
       ) : (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

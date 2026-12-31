@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Thu, 31 Dec 2026 16:46:08 GMT  
+**Last Generated**: Thu, 31 Dec 2026 20:45:33 GMT  
 **Overall Status**: 🟢 PASSED  
-**Total Test Suites**: 465 passed  
-**Total Verified Tests**: 3975 passed  
+**Total Test Suites**: 471 passed  
+**Total Verified Tests**: 4003 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,9 +17,9 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Single-Pass Full-Tree `npm audit --json` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` (plus optional `.husky/pre-push`) Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`next typegen && tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Zero-spawn verification from Pass 3 `coverage/test-results.json` across `src/hooks/queries`, `src/app/api`, `src/app/auth/callback`, `src/app/covers`, & `src/app/og` (with on-disk suite-count parity) |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **465/465 test suites passed** (3975 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **471/471 test suites passed** (4003 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `docs/CODEBASE_MAP.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `docs/contracts/*.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
-| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 93 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 269 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (14 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
+| **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 93 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 272 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (14 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
 | **Pass 7** | Next.js Production Build & Live HTTP Probe | ✅ Passed | Production bundle compiled within budget with `.next/routes-manifest.json` security header audit & live `127.0.0.1` loopback HTTP/redirect smoke verification |
 
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.57%** (28156/29154) — *Target: $\ge$ 95%*
-- **Statements**: **95.26%** (30065/31558) — *Target: $\ge$ 95%*
-- **Functions**: **95%** (5631/5927) — *Target: $\ge$ 92%*
-- **Branches**: **87.77%** (28122/32038) — *Target: $\ge$ 85%*
+- **Lines**: **96.58%** (28596/29606) — *Target: $\ge$ 95%*
+- **Statements**: **95.27%** (30539/32055) — *Target: $\ge$ 95%*
+- **Functions**: **95.03%** (5748/6048) — *Target: $\ge$ 92%*
+- **Branches**: **87.7%** (28672/32692) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (465 Suites / 3975 Tests)
+## 🧪 Comprehensive Test Suite Catalog (471 Suites / 4003 Tests)
 
-### 🚀 App Routes & Pages (62 Suites · 365 Tests)
+### 🚀 App Routes & Pages (62 Suites · 367 Tests)
 
 <details>
 <summary><b><code>src/app/(app)/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -607,7 +607,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/api/books/taxonomies/route.test.ts</code></b> (7 tests)</summary>
+<summary><b><code>src/app/api/books/taxonomies/route.test.ts</code></b> (9 tests)</summary>
 
 - ✔ `rejects disallowed scraper bots with 403 private, no-store ahead of rate limiting`
 - ✔ `rejects unexpected query params and invalid taxonomy kinds with 400 no-store`
@@ -616,6 +616,8 @@
 - ✔ `serves live Supabase rows with 24h Edge cache headers, falls back to no-store when empty, and returns 503 no-store on errors`
 - ✔ `serves repeated live requests from L4 cache and coalesces concurrent cold misses into one query`
 - ✔ `serves on-demand single-row ?author_slug= full-corpus stats with strict validation and dedicated L4 cache`
+- ✔ `serves on-demand single-row ?collection_kind=&collection_slug= full-corpus stats with strict validation and L4 cache`
+- ✔ `serves global archive observatory stats via ?corpus_stats=1 with validation and 1-entry L4 cache`
 
 </details>
 
@@ -775,12 +777,20 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (66 Suites · 739 Tests)
+### 🎨 Catalog & Presentation (69 Suites · 752 Tests)
 
 <details>
 <summary><b><code>src/components/compendium/CompendiumAcademicCitations.test.tsx</code></b> (1 tests)</summary>
 
 - ✔ `switches between MLA/APA/Chicago/BibTeX styles and copies citation with confirmation`
+
+</details>
+
+<details>
+<summary><b><code>src/components/compendium/CompendiumArchiveObservatory.test.tsx</code></b> (2 tests)</summary>
+
+- ✔ `switches across all 4 observatory views and fires book/author callbacks`
+- ✔ `renders directory-index fallback notice when fullStats is absent`
 
 </details>
 
@@ -796,10 +806,11 @@
 </details>
 
 <details>
-<summary><b><code>src/components/compendium/CompendiumAuthorBibliographyView.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/compendium/CompendiumAuthorBibliographyView.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders metadata, contemporaries, Works & Related grids, and handles drill-down actions`
 - ✔ `shows loading/error states and resets Statistics sub-tab when author changes`
+- ✔ `unblocks Statistics tab immediately when cached fullStats are already available`
 
 </details>
 
@@ -838,7 +849,17 @@
 </details>
 
 <details>
-<summary><b><code>src/components/compendium/CompendiumClient.test.tsx</code></b> (15 tests)</summary>
+<summary><b><code>src/components/compendium/CompendiumChartPrimitives.test.tsx</code></b> (4 tests)</summary>
+
+- ✔ `renders KPI card and scope notice`
+- ✔ `handles ranked popularity bar clicks and empty state`
+- ✔ `renders interactive and static horizontal metric bars`
+- ✔ `renders semantic donut card and clearance meters with accessible labels`
+
+</details>
+
+<details>
+<summary><b><code>src/components/compendium/CompendiumClient.test.tsx</code></b> (18 tests)</summary>
 
 - ✔ `renders Directory Explorer with activeView="compendium", filters authors client-side, and navigates via history.pushState (0 RSC pushes)`
 - ✔ `synchronizes active tab, author, and book dossier on browser popstate navigation`
@@ -855,22 +876,34 @@
 - ✔ `suppresses swipes on non-tactile desktop viewports and resets to directory root on same-tab Compendium click`
 - ✔ `renders compact Directory chrome without Back to Catalog, clears query across tab switches, shows empty-state reset, and styles offline banner for Sepia`
 - ✔ `opens Reading Lists inline via ?collection=<slug> with 0 RSC pushes, Dossier backLabel, and same-tab reset`
+- ✔ `cross-navigates from Collection Statistics Top Authors directly to inline ?author= view`
+- ✔ `sorts Genres/Languages by weekly bookCount and falls back to verified author counts on Eras pre-sync`
+- ✔ `opens the lazy Archive Observatory tab via ?tab=observatory with 0 RSC pushes`
 
 </details>
 
 <details>
-<summary><b><code>src/components/compendium/CompendiumCollectionView.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/compendium/CompendiumCollectionStats.test.tsx</code></b> (1 tests)</summary>
+
+- ✔ `renders 4 KPIs, switches across all 4 views, and triggers book/author callbacks`
+
+</details>
+
+<details>
+<summary><b><code>src/components/compendium/CompendiumCollectionView.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders metadata, public page link, sibling pills, sort dropdown, capped-48 notice, and opens book dossiers`
 - ✔ `renders unknown collection, loading skeleton, error, and offline/empty states`
+- ✔ `switches to lazy Statistics sub-tab, unblocks on cached fullStats, and resets on collection switch`
 
 </details>
 
 <details>
-<summary><b><code>src/components/compendium/CompendiumDirectoryFilterBar.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/compendium/CompendiumDirectoryFilterBar.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `stages draft input and commits atomically on submit, supporting Escape and clear controls`
 - ✔ `toggles active letter off and hides form on eras tab`
+- ✔ `shows taxonomy sort dropdown on genres and languages tabs`
 
 </details>
 
@@ -3911,7 +3944,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (60 Suites · 676 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (63 Suites · 685 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -4246,6 +4279,33 @@
 - ✔ `defines all four statutory passport representatives`
 - ✔ `builds sampled stats snapshot in memory with clearance meters and timeline`
 - ✔ `prefers pre-aggregated fullStats when version === 1 and totalVolumes > 0`
+
+</details>
+
+<details>
+<summary><b><code>src/lib/compendium-collection-stats.test.ts</code></b> (2 tests)</summary>
+
+- ✔ `prefers full_catalog stats and links verified top authors in-SPA`
+- ✔ `falls back cleanly to loaded sample books when fullStats is absent`
+
+</details>
+
+<details>
+<summary><b><code>src/lib/compendium-corpus-stats.test.ts</code></b> (2 tests)</summary>
+
+- ✔ `prefers full_catalog CorpusFullStats and links verified authors in-SPA`
+- ✔ `falls back cleanly to directory index metrics when fullStats is absent`
+
+</details>
+
+<details>
+<summary><b><code>src/lib/compendium-stats-helpers.test.ts</code></b> (5 tests)</summary>
+
+- ✔ `exposes the 4 canonical statutory representatives`
+- ✔ `resolves language labels and rolls up >5 languages into Other (N)`
+- ✔ `builds format slices, ranked bars, and popularity bars cleanly`
+- ✔ `clamps clearance meters and evaluates fullStats and sample books`
+- ✔ `orders era bars chronologically and ignores zero counts`
 
 </details>
 
@@ -4949,7 +5009,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (59 Suites · 482 Tests)
+### 🔄 Hooks & React Query (59 Suites · 484 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (24 tests)</summary>
@@ -5045,12 +5105,14 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/queries/useCatalogTaxonomies.test.ts</code></b> (6 tests)</summary>
+<summary><b><code>src/hooks/queries/useCatalogTaxonomies.test.ts</code></b> (8 tests)</summary>
 
 - ✔ `fetches live pre-aggregated taxonomies from /api/books/taxonomies and populates defaults safely`
 - ✔ `throws on HTTP 503 or malformed JSON so outages never poison React Query while UI still receives curated fallback`
 - ✔ `hydrates synchronously from initialData with zero /api/books/taxonomies requests within 1h staleTime`
 - ✔ `fetches per-author full-corpus stats via ?author_slug= and degrades safely on error`
+- ✔ `fetches per-collection stats via ?collection_kind=&collection_slug= with 1h/60s staleTime gating`
+- ✔ `fetches global archive observatory stats via ?corpus_stats=1 with 1h/60s staleTime gating`
 - ✔ `pre-warms the shared catalog-taxonomies query cache via prefetchCatalogTaxonomies`
 - ✔ `uses retry: 0 and 24h gcTime in prefetchCatalogTaxonomies even when the QueryClient defaults to retry: 1`
 
@@ -5787,7 +5849,7 @@
 
 </details>
 
-### 🤖 CLI Ingestion, AST & Docs Pipelines (40 Suites · 273 Tests)
+### 🤖 CLI Ingestion, AST & Docs Pipelines (40 Suites · 275 Tests)
 
 <details>
 <summary><b><code>scripts/approval-gate.test.ts</code></b> (5 tests)</summary>
@@ -5984,10 +6046,12 @@
 </details>
 
 <details>
-<summary><b><code>scripts/lib/catalog/taxonomy-aggregator.test.ts</code></b> (3 tests)</summary>
+<summary><b><code>scripts/lib/catalog/taxonomy-aggregator.test.ts</code></b> (5 tests)</summary>
 
 - ✔ `normalizes slugs and formats category, reading-list, and author labels`
 - ✔ `builds taxonomy rows honoring MIN_TAXONOMY_BOOK_COUNT and author stats bounds`
+- ✔ `tracks uncapped distinctLanguages on authors and classifies era buckets`
+- ✔ `keeps HUB_GENRE_DEFS, HUB_LANGUAGE_DEFS, and HUB_ERA_DEFS in 1:1 parity with seo-hubs.ts and counts hub rows`
 - ✔ `skips stale pruning when syncCatalogTaxonomies runs on partial scopes`
 
 </details>

@@ -114,4 +114,66 @@ describe('CompendiumDirectoryFilterBar', () => {
 
     expect(screen.queryByTestId('compendium-filter-form')).not.toBeInTheDocument();
   });
+
+  it('shows taxonomy sort dropdown on genres and languages tabs', () => {
+    const { rerender } = render(
+      <CompendiumDirectoryFilterBar
+        activeTab="genres"
+        query=""
+        minBooksInput=""
+        selectedEraId=""
+        selectedLetter=""
+        authorSort="books_desc"
+        taxonomySort="books_desc"
+        activeFilterCount={0}
+        activeTabCounts={{ filtered: 32, total: 32 }}
+        onCommitFilters={vi.fn()}
+        onClearQuery={vi.fn()}
+        onClearMinBooks={vi.fn()}
+        onResetFilters={vi.fn()}
+        onSelectLetter={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('compendium-taxonomy-sort-select')).toBeInTheDocument();
+
+    rerender(
+      <CompendiumDirectoryFilterBar
+        activeTab="languages"
+        query=""
+        minBooksInput=""
+        selectedEraId=""
+        selectedLetter=""
+        authorSort="books_desc"
+        taxonomySort="name_asc"
+        activeFilterCount={1}
+        activeTabCounts={{ filtered: 20, total: 20 }}
+        onCommitFilters={vi.fn()}
+        onClearQuery={vi.fn()}
+        onClearMinBooks={vi.fn()}
+        onResetFilters={vi.fn()}
+        onSelectLetter={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('compendium-taxonomy-sort-select')).toHaveValue('name_asc');
+
+    rerender(
+      <CompendiumDirectoryFilterBar
+        activeTab="observatory"
+        query=""
+        minBooksInput=""
+        selectedEraId=""
+        selectedLetter=""
+        authorSort="books_desc"
+        taxonomySort="books_desc"
+        activeFilterCount={0}
+        activeTabCounts={null}
+        onCommitFilters={vi.fn()}
+        onClearQuery={vi.fn()}
+        onClearMinBooks={vi.fn()}
+        onResetFilters={vi.fn()}
+        onSelectLetter={vi.fn()}
+      />
+    );
+    expect(screen.queryByTestId('compendium-filter-form')).not.toBeInTheDocument();
+  });
 });

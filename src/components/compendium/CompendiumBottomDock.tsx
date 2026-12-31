@@ -3,7 +3,7 @@
 /**
  * @module src/components/compendium/CompendiumBottomDock
  * @scope Floating bottom capsule dock for `/compendium` built on `AmbientCapsuleDock` and `useAmbientDockScrollState`, offering quick Search (or Back to Directory in `?author=` / `?collection=` modes), a slide-in `CompendiumFilterDrawer` trigger with active counter badge, 1-tap Quick Sort toggle, and context-aware Scroll to Top.
- * @invariant Reuse `AmbientCapsuleDock` + `useAmbientDockScrollState` + `resolveAccessibleScrollBehavior('smooth')`, delegate multi-field filtering to `<CompendiumFilterDrawer />` via `onOpenFilters` (mirroring `CatalogMobileBottomDock`), hide cleanly whenever `isDossierOpen` is true while the full-page inline book dossier view is open, hide the empty disabled Scroll-to-Top capsule at scroll top when no primary actions are available (e.g. `Historical Eras`), pin awake while Search or Filter drawer is open, dismiss open Search popover on `Escape` or outside `pointerdown`, and perform `0` network calls.
+ * @invariant Reuse `AmbientCapsuleDock` + `useAmbientDockScrollState` + `resolveAccessibleScrollBehavior('smooth')`, delegate multi-field filtering to `<CompendiumFilterDrawer />` via `onOpenFilters` (mirroring `CatalogMobileBottomDock`), hide cleanly whenever `isDossierOpen` is true while the full-page inline book dossier view is open, hide the empty disabled Scroll-to-Top capsule at scroll top when no primary actions are available (e.g. `Historical Eras`, `Observatory`), pin awake while Search or Filter drawer is open, dismiss open Search popover on `Escape` or outside `pointerdown`, and perform `0` network calls.
  * @rationale Adapting Bookarium's shared frosted capsule dock gives `/compendium` mobile-friendly one-handed search, drawer filtering, sorting, and back-to-top ergonomics consistent with Catalog, Bookshelf, Notebook, and Account.
  * @adr ADR-080, ADR-093
  */
@@ -110,7 +110,8 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
   }
 
   const isDetailView = isAuthorView || isCollectionView;
-  const showSearchButton = !isDetailView && activeTab !== 'eras';
+  const showSearchButton =
+    !isDetailView && activeTab !== 'eras' && activeTab !== 'observatory';
   const hasPrimaryActions =
     isDetailView || showSearchButton || showFiltersButton || showQuickSortButton;
 

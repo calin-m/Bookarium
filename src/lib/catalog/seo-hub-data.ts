@@ -487,7 +487,8 @@ export async function fetchRelatedBooksForReader(
 function getCuratedTaxonomyFallback(kind: TaxonomyKind): CatalogTaxonomyItem[] {
   if (kind === 'category') return [...CURATED_CATEGORY_TAXONOMIES];
   if (kind === 'reading_list') return [...CURATED_READING_LIST_TAXONOMIES];
-  return [...CURATED_AUTHOR_TAXONOMIES];
+  if (kind === 'author') return [...CURATED_AUTHOR_TAXONOMIES];
+  return [];
 }
 
 async function queryCatalogTaxonomiesByKindRaw(
@@ -517,7 +518,7 @@ const fetchCachedCatalogTaxonomiesByKind = createOptionalDataCache(
 );
 
 /**
- * Fetches pre-aggregated PG Categories, Reading Lists, or Top Authors from `public.catalog_taxonomies`
+ * Fetches pre-aggregated taxonomy rows (`category`, `reading_list`, `author`, `genre`, `language`, `era`, `corpus`) from `public.catalog_taxonomies`
  * via 24h Data Cache (`tags: ['catalog', 'taxonomies']`) and `5m` isolate LRU, falling back cleanly to static curated constants in Mode 0 or empty databases.
  */
 export const fetchCatalogTaxonomiesByKind = cache(

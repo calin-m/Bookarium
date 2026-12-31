@@ -25,7 +25,14 @@ export interface CatalogQueryOptions {
   includeRestrictedMetadata?: boolean;
 }
 
-export type TaxonomyKind = 'category' | 'reading_list' | 'author';
+export type TaxonomyKind =
+  | 'category'
+  | 'reading_list'
+  | 'author'
+  | 'genre'
+  | 'language'
+  | 'era'
+  | 'corpus';
 
 export interface CatalogTaxonomyItem {
   kind: TaxonomyKind;
@@ -42,6 +49,9 @@ export interface CatalogTaxonomiesResponse {
   categories: CatalogTaxonomyItem[];
   readingLists: CatalogTaxonomyItem[];
   authors: CatalogTaxonomyItem[];
+  genres?: CatalogTaxonomyItem[];
+  languages?: CatalogTaxonomyItem[];
+  eras?: CatalogTaxonomyItem[];
   source: 'supabase' | 'cache';
 }
 
@@ -49,6 +59,7 @@ export interface AuthorFullStats {
   version: 1;
   totalVolumes: number;
   totalReads: number;
+  distinctLanguages?: number;
   topWorks: Array<{ id: number; title: string; downloadCount: number }>;
   topSubjects: Array<{ label: string; count: number }>;
   topBookshelves: Array<{ label: string; count: number }>;
@@ -70,6 +81,58 @@ export interface AuthorFullStats {
 export interface AuthorStatsResponse {
   slug: string;
   stats: AuthorFullStats | null;
+  source: 'supabase' | 'cache';
+}
+
+export interface CollectionFullStats {
+  version: 1;
+  totalVolumes: number;
+  totalReads: number;
+  uniqueAuthors: number;
+  distinctLanguages: number;
+  topWorks: Array<{ id: number; title: string; downloadCount: number }>;
+  topAuthors: Array<{ name: string; slug: string | null; count: number; reads: number }>;
+  topSubjects: Array<{ label: string; count: number }>;
+  eras: Record<string, number>;
+  formats: Record<string, number>;
+  languages: Record<string, number>;
+  clearance: {
+    us: number;
+    life70: number;
+    life80: number;
+    life100: number;
+  };
+}
+
+export interface CollectionStatsResponse {
+  kind: 'category' | 'reading_list';
+  slug: string;
+  stats: CollectionFullStats | null;
+  source: 'supabase' | 'cache';
+}
+
+export interface CorpusFullStats {
+  version: 1;
+  totalVolumes: number;
+  totalReads: number;
+  datedAuthorsCount: number;
+  distinctLanguages: number;
+  topWorks: Array<{ id: number; title: string; downloadCount: number }>;
+  topAuthors: Array<{ name: string; slug: string | null; count: number; reads: number }>;
+  topSubjects: Array<{ label: string; count: number }>;
+  centuries: Record<string, number>;
+  formats: Record<string, number>;
+  languages: Record<string, number>;
+  clearance: {
+    us: number;
+    life70: number;
+    life80: number;
+    life100: number;
+  };
+}
+
+export interface CorpusStatsResponse {
+  stats: CorpusFullStats | null;
   source: 'supabase' | 'cache';
 }
 

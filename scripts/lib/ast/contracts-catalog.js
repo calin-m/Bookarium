@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/ast/contracts-catalog
  * @scope Layer-1 behavioral contract extractor exporting `TIER_1_CONTRACTED_MODULES`, `TIER_2_CONTRACTED_MODULES`, `TIER_3_CONTRACTED_MODULES`, `TIER_4_CONTRACTED_MODULES`, `PROTECTED_CONTRACTED_MODULES`, `CONTRACT_LAYER_ORDER`, `parseJsDocContractTags`, and `extractBehavioralContractsCatalog` across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`.
- * @invariant Preserve exact Tier-1..Tier-4 protected module lists (`269` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
+ * @invariant Preserve exact Tier-1..Tier-4 protected module lists (`272` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
  * @rationale Extracting JSDoc contract parsing and protection-tier registries isolates contract taxonomy rules cleanly behind the `ast-parser.js` facade.
  * @adr ADR-079, ADR-080, ADR-081, ADR-084
  */
@@ -131,7 +131,10 @@ const TIER_3_CONTRACTED_MODULES = [
   'src/app/(app)/u/[username]/layout.tsx',
   'src/app/(app)/compendium/page.tsx',
   'src/lib/compendium-utils.ts',
+  'src/lib/compendium-stats-helpers.ts',
   'src/lib/compendium-author-stats.ts',
+  'src/lib/compendium-collection-stats.ts',
+  'src/lib/compendium-corpus-stats.ts',
   'src/app/covers/[file]/route.ts',
   'src/app/og/books/[file]/route.ts',
   'src/app/api/books/content/cover-asset.ts',

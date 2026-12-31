@@ -131,8 +131,17 @@ describe('CompendiumArchivePanels', () => {
       />
     );
 
+    expect(screen.getByTestId('compendium-timeline-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('compendium-timeline-histogram')).toBeInTheDocument();
     expect(screen.getByTestId('compendium-timeline-author-jane-austen')).toBeInTheDocument();
     expect(screen.queryByTestId('compendium-timeline-author-leo-tolstoy')).not.toBeInTheDocument();
+
+    // Histogram toggle (Authors -> Volumes) and bar click filter
+    expect(screen.getByTestId('timeline-histogram-bar-c19')).toHaveTextContent('1');
+    fireEvent.click(screen.getByTestId('timeline-histogram-metric-volumes'));
+    expect(screen.getByTestId('timeline-histogram-bar-c19')).toHaveTextContent('42');
+    fireEvent.click(screen.getByTestId('timeline-histogram-bar-c18'));
+    expect(onSelectBucket).toHaveBeenCalledWith('c18');
 
     fireEvent.click(screen.getByRole('button', { name: /19th Century \(1\)/i }));
     expect(onSelectBucket).toHaveBeenCalledWith('c19');
@@ -197,12 +206,47 @@ describe('CompendiumArchivePanels', () => {
           onBrowseModeChange={vi.fn()}
           onShowMore={vi.fn()}
         />
-        <CompendiumHubDirectoryGrid kind="genres" genres={[{ slug: 'fiction', label: 'Fiction' }]} />
+        <CompendiumHubDirectoryGrid
+          kind="genres"
+          genres={[
+            { slug: 'fiction', label: 'Fiction', bookCount: 14210 },
+            { slug: 'poetry', label: 'Poetry', bookCount: null },
+          ]}
+        />
         <CompendiumHubDirectoryGrid
           kind="languages"
-          languages={[{ code: 'en', label: 'English', englishName: 'English' }]}
+          languages={[
+            { code: 'en', label: 'English', englishName: 'English', bookCount: 60000 },
+            { code: 'fr', label: 'French (Français)', englishName: 'French', bookCount: 4000 },
+            { code: 'de', label: 'German (Deutsch)', englishName: 'German', bookCount: 2000 },
+            { code: 'es', label: 'Spanish (Español)', englishName: 'Spanish', bookCount: 1000 },
+            { code: 'it', label: 'Italian (Italiano)', englishName: 'Italian', bookCount: 500 },
+            { code: 'la', label: 'Latin', englishName: 'Latin', bookCount: 500 },
+          ]}
         />
-        <CompendiumHubDirectoryGrid kind="eras" />
+        <CompendiumHubDirectoryGrid
+          kind="eras"
+          eras={[
+            {
+              slug: 'victorian',
+              label: '19th Century Victorian',
+              startYear: 1800,
+              endYear: 1900,
+              introCopy: 'Golden age.',
+              bookCount: 25000,
+              authorCount: 120,
+            },
+            {
+              slug: 'antiquity',
+              label: 'Antiquity',
+              startYear: -800,
+              endYear: 500,
+              introCopy: 'Ancient works.',
+              bookCount: null,
+              authorCount: 8,
+            },
+          ]}
+        />
       </>
     );
 
@@ -212,9 +256,17 @@ describe('CompendiumArchivePanels', () => {
       'href',
       '/collections/harvard-classics'
     );
-    expect(screen.getByRole('link', { name: /Fiction\s*Explore genre/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Fiction\s*14,210 volumes/i })).toHaveAttribute(
       'href',
       '/genres/fiction'
+    );
+    expect(screen.getByRole('link', { name: /Poetry\s*Explore genre/i })).toHaveAttribute(
+      'href',
+      '/genres/poetry'
+    );
+    expect(screen.getByTestId('compendium-language-share-bar')).toHaveTextContent(/Other \(1\)/i);
+    expect(screen.getByTestId('compendium-era-distribution-bar')).toHaveTextContent(
+      /Corpus Across 6 Historical Eras/i
     );
     expect(screen.getByRole('link', { name: /English/i })).toHaveAttribute('href', '/languages/en');
   });

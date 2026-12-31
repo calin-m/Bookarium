@@ -447,8 +447,8 @@ const ROADMAP_MILESTONES = [
     description: 'Interactive `/compendium` Reference Atlas with persistent app-shell navigation chrome and cross-surface deep-linking, paired with unified 19-key cloud/guest preferences, cross-tab sync, and surgical public profile cache revalidation.',
     features: [
       {
-        title: '[v2.9.198] Literary Compendium Reference Atlas (`/compendium`), Persistent App Shell & Cross-Surface Deep-Linking',
-        description: 'Dedicated `/compendium` atlas (`src/app/(app)/compendium/page.tsx`, `CompendiumClient.tsx`) indexing authors, works, eras, and taxonomies with `useCatalogTaxonomies` SWR caching, touch-swipe ergonomics, persistent app-shell underline navigation (`AppShellChromeProvider.tsx`), and deep-linking across Catalog, Favorites, Bookmarks, and Highlights.',
+        title: '[v2.9.198] Literary Compendium Reference Atlas (`/compendium`), Collection & Author Statistics, Timeline Histogram & Persistent App Shell',
+        description: 'Dedicated `/compendium` atlas (`src/app/(app)/compendium/page.tsx`, `CompendiumClient.tsx`) indexing authors, works, eras, and taxonomies with inline `?collection=` and `?author=` `Volumes/Bibliography | Statistics` panels (`CompendiumCollectionStats.tsx`, `CompendiumAuthorStats.tsx`, shared zero-dep `CompendiumChartPrimitives.tsx`), weekly `Genre`/`Language`/`Era` hub volume counts with compact Language Share & 6-Era distribution strips, lazy macro `Observatory` tab (`CompendiumArchiveObservatory.tsx`), zero-network `Timeline` century histogram, `useCatalogTaxonomies` / `useCollectionStats` / `useCorpusStats` caching, touch-swipe ergonomics, persistent app-shell underline navigation (`AppShellChromeProvider.tsx`), and deep-linking across Catalog, Favorites, Bookmarks, and Highlights.',
         check: () =>
           fileExists('src/app/(app)/compendium/page.tsx') &&
           fileExists('src/components/compendium/CompendiumClient.tsx') &&

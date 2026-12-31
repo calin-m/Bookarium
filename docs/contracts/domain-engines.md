@@ -4,7 +4,7 @@
 
 > **Auto-Generated Contract Slice**: Compiled by [`scripts/generate-contracts-docs.js`](../../scripts/generate-contracts-docs.js) (`npm run docs:contracts` / `npm run docs:sync`). Pure copyright, catalog, Gutenberg/EPUB, R2 client, CSP, offline IndexedDB, and cloud sync engines.
 
-### Layer: Domain Engines & Adapters (83 Contracted)
+### Layer: Domain Engines & Adapters (86 Contracted)
 
 #### [`src/lib/accolades-engine.ts`](../../src/lib/accolades-engine.ts) *(Tier-3 Protected)*
 
@@ -306,13 +306,49 @@
 
 - **Intended Scope (`@scope`)**: Pure client+server author statistics aggregation engine (`buildAuthorStatsSnapshot`, `PASSPORT_REPRESENTATIVES`) and `AuthorStats*` snapshot contracts for `/compendium` author dossiers, synthesizing popularity bars, ranked subject/bookshelf lists, language/format proportion slices, authorship splits, 4-statute clearance meters, and lifespan Gantt timelines purely in memory.
 - **Behavioral Invariants (`@invariant`)**:
-  - Contain zero React, component, hook, network, or `compendium-utils.ts` imports; prefer weekly pre-aggregated `AuthorFullStats` when `version === 1 && totalVolumes > 0` and fall back seamlessly to already-loaded `worksByAuthor` (`limit: 48`) with explicit `isSampled` flagging; evaluate all four statutory regimes via `PASSPORT_REPRESENTATIVES` and `isBookPublicDomainInJurisdiction`; and clamp cleared/restricted percentages deterministically within `[0, 100]`.
+  - Contain zero React, component, hook, network, or `compendium-utils.ts` imports; delegate shared rollup primitives to `src/lib/compendium-stats-helpers.ts`; prefer weekly pre-aggregated `AuthorFullStats` when `version === 1 && totalVolumes > 0` (including uncapped `distinctLanguages` when present) and fall back seamlessly to already-loaded `worksByAuthor` (`limit: 48`) with explicit `isSampled` flagging; evaluate all four statutory regimes via `PASSPORT_REPRESENTATIVES` and `isBookPublicDomainInJurisdiction`; and clamp cleared/restricted percentages deterministically within `[0, 100]`.
 - **Design Rationale (`@rationale`)**:
-  - Extracting author statistics rollup and shared `PASSPORT_REPRESENTATIVES` into a leaf module cuts `compendium-utils.ts` in half with strictly unidirectional imports (`compendium-utils.ts -> compendium-author-stats.ts`) and enables focused unit testing.
+  - Extracting author statistics rollup and delegating shared math to `compendium-stats-helpers.ts` keeps `compendium-utils.ts` lean with strictly unidirectional imports (`compendium-utils.ts -> compendium-author-stats.ts -> compendium-stats-helpers.ts`).
 - **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/lib/compendium-utils.ts`](../../src/lib/compendium-utils.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/compendium-author-stats.test.ts`](../../src/lib/compendium-author-stats.test.ts) (3 tests)
+
+#### [`src/lib/compendium-collection-stats.ts`](../../src/lib/compendium-collection-stats.ts) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: Pure client+server collection statistics aggregation engine (`buildCollectionStatsSnapshot`) and snapshot contracts for `/compendium?collection=<slug>` inline Reading Lists and Archive Categories, synthesizing popularity bars, linked top-author rankings, subject distributions, chronological era spreads, format/language donuts, and 4-statute clearance meters purely in memory.
+- **Behavioral Invariants (`@invariant`)**:
+  - Contain zero React, component, hook, network, or `compendium-utils.ts` imports; prefer weekly pre-aggregated `CollectionFullStats` when `version === 1 && totalVolumes > 0` and fall back gracefully to loaded `books` (`limit: 48`) with explicit `isSampled` flagging; link verified `topAuthors` against `allAuthors` using `normalizeAuthorSlug` so clicking verified contributors navigates in-SPA; and delegate shared rollup math to `src/lib/compendium-stats-helpers.ts`.
+- **Design Rationale (`@rationale`)**:
+  - Mirroring `compendium-author-stats.ts` as a focused leaf module enables zero-schema Reading List & Category analytics with clean unidirectional dependencies and targeted unit testing.
+- **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-093](../decisions/adr-093-110.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/compendium/CompendiumCollectionStats.tsx`](../../src/components/compendium/CompendiumCollectionStats.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/lib/compendium-collection-stats.test.ts`](../../src/lib/compendium-collection-stats.test.ts) (2 tests)
+
+#### [`src/lib/compendium-corpus-stats.ts`](../../src/lib/compendium-corpus-stats.ts) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: Pure client+server macro archive observatory rollup engine (`buildCorpusStatsSnapshot`) and snapshot contracts for `/compendium?tab=observatory`, combining weekly full-corpus `CorpusFullStats` (`kind = 'corpus', slug = 'global'`) with an instant in-memory directory-index fallback synthesized from `CatalogTaxonomiesResponse`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Contain zero React, component, hook, network, or `compendium-utils.ts` imports; prefer weekly pre-aggregated `CorpusFullStats` when `version === 1 && totalVolumes > 0` and fall back deterministically to `taxonomies` (`sourceMode: 'directory_fallback'`) without fabricating zero clearances; link verified `topAuthors` against `allAuthors` using `normalizeAuthorSlug`; order centuries chronologically via `buildEraBars`; and delegate shared rollup math to `src/lib/compendium-stats-helpers.ts`.
+- **Design Rationale (`@rationale`)**:
+  - Keeping macro archive statistics pure and leaf-scoped isolates `/compendium`'s Archive Observatory from runtime `GROUP BY` scans and lets offline or pre-sync visitors explore instant catalog insights.
+- **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-093](../decisions/adr-093-110.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/compendium/CompendiumArchiveObservatory.tsx`](../../src/components/compendium/CompendiumArchiveObservatory.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/lib/compendium-corpus-stats.test.ts`](../../src/lib/compendium-corpus-stats.test.ts) (2 tests)
+
+#### [`src/lib/compendium-stats-helpers.ts`](../../src/lib/compendium-stats-helpers.ts) *(Tier-3 Protected)*
+
+- **Intended Scope (`@scope`)**: Pure leaf statistical helper primitives shared by `/compendium` author and collection analytics engines (`PASSPORT_REPRESENTATIVES`, `FORMAT_DISPLAY_NAMES`, `getLanguageDisplayLabel`, `buildLanguageSlices`, `buildFormatSlices`, `buildRankedBars`, `buildPopularityBars`, `buildClearanceMeter`, `buildClearanceMetersFromFullStats`, `buildClearanceMetersFromBooks`, `resolveCollectionEraLabel`, `buildEraBars`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Contain zero React, component, hook, network, or sibling compendium-utils imports; evaluate copyright regimes exclusively via `PASSPORT_REPRESENTATIVES` and `isBookPublicDomainInJurisdiction`; clamp cleared/restricted percentages deterministically within `[0, 100]`; cap language donuts at 5 named entries plus an `Other (N)` rollup while returning the uncapped `distinctCount`; and order era bars chronologically from `antiquity` through `c20`.
+- **Design Rationale (`@rationale`)**:
+  - Centralizing shared rollup math and statutory representative constants eliminates drift between `compendium-author-stats.ts` and `compendium-collection-stats.ts` with a strictly unidirectional leaf dependency graph.
+- **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-093](../decisions/adr-093-110.md)
+- **AST Blast Radius**: 3 runtime, 1 type-only ([`src/lib/compendium-author-stats.ts`](../../src/lib/compendium-author-stats.ts), [`src/lib/compendium-collection-stats.ts`](../../src/lib/compendium-collection-stats.ts), [`src/lib/compendium-corpus-stats.ts`](../../src/lib/compendium-corpus-stats.ts), [`src/components/compendium/CompendiumChartPrimitives.tsx`](../../src/components/compendium/CompendiumChartPrimitives.tsx) *(type)*)
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/lib/compendium-stats-helpers.test.ts`](../../src/lib/compendium-stats-helpers.test.ts) (5 tests)
 
 #### [`src/lib/compendium-utils.ts`](../../src/lib/compendium-utils.ts) *(Tier-3 Protected)*
 
@@ -347,7 +383,7 @@
 - **Design Rationale (`@rationale`)**:
   - Centralizing legal rules, typed `HTTP 451` errors, and term-year lookups (`getJurisdictionTermYears` shared with SQL query cutoff builders) in a pure zero-network module guarantees SSR, Edge routes, catalog queries, offline archives, exports, and Reader `HTTP 451` checks produce identical deterministic decisions without layer violations.
 - **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-044](../decisions/adr-036-065.md), [ADR-070](../decisions/adr-066-079.md), [ADR-086](../decisions/adr-085-092.md), [ADR-089](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 29 runtime, 4 type-only ([`src/app/(app)/read/[id]/page.tsx`](<../../src/app/(app)/read/[id]/page.tsx>), [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/api/books/content/jurisdiction-gate.ts`](../../src/app/api/books/content/jurisdiction-gate.ts), [`src/app/api/books/content/metadata-cache.ts`](../../src/app/api/books/content/metadata-cache.ts), [`src/app/api/books/content/asset-renders.ts`](../../src/app/api/books/content/asset-renders.ts) *(type)*, [`src/components/presentation/NotablePassagesSpread.tsx`](../../src/components/presentation/NotablePassagesSpread.tsx) *(type)*, …)
+- **AST Blast Radius**: 31 runtime, 4 type-only ([`src/app/(app)/read/[id]/page.tsx`](<../../src/app/(app)/read/[id]/page.tsx>), [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/api/books/content/jurisdiction-gate.ts`](../../src/app/api/books/content/jurisdiction-gate.ts), [`src/app/api/books/content/metadata-cache.ts`](../../src/app/api/books/content/metadata-cache.ts), [`src/app/api/books/content/asset-renders.ts`](../../src/app/api/books/content/asset-renders.ts) *(type)*, [`src/components/presentation/NotablePassagesSpread.tsx`](../../src/components/presentation/NotablePassagesSpread.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/copyright-engine.test.ts`](../../src/lib/copyright-engine.test.ts) (39 tests)
 
@@ -866,7 +902,7 @@
 - **Design Rationale (`@rationale`)**:
   - Centralizing indexable genre, reading-list, author, era, popular, and language hub definitions guarantees `sitemap.xml`, `robots.txt`, `BreadcrumbList` structured data, Footer links, and App Router pages stay 100% synchronized with `catalog-filters.ts` without cache-key or URL drift.
 - **Governing Decisions (`@adr`)**: [ADR-016](../decisions/adr-001-035.md), [ADR-090](../decisions/adr-085-092.md), [ADR-091](../decisions/adr-085-092.md), [ADR-092](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 27 runtime, 0 type-only ([`src/app/(app)/read/[id]/page.tsx`](<../../src/app/(app)/read/[id]/page.tsx>), [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/(public)/authors/[slug]/page.tsx`](<../../src/app/(public)/authors/[slug]/page.tsx>), [`src/app/(public)/authors/page.tsx`](<../../src/app/(public)/authors/page.tsx>), …)
+- **AST Blast Radius**: 30 runtime, 0 type-only ([`src/app/(app)/read/[id]/page.tsx`](<../../src/app/(app)/read/[id]/page.tsx>), [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../../src/app/(app)/read/[id]/reader-layout-utils.ts>), [`src/app/(public)/authors/[slug]/page.tsx`](<../../src/app/(public)/authors/[slug]/page.tsx>), [`src/app/(public)/authors/page.tsx`](<../../src/app/(public)/authors/page.tsx>), …)
 - **Cross-Boundary Coupling**: API Calls: `/og/site.png`
 - **Test Contract**: [`src/lib/seo-hubs.test.ts`](../../src/lib/seo-hubs.test.ts) (8 tests)
 

@@ -369,6 +369,9 @@ describe('seo-hub-data SSR discovery gateways', () => {
     expect((await fetchGenreHubBooks('gothic', 'US', 1)).length).toBeGreaterThan(0);
     expect((await fetchLanguageHubBooks('en', 'US')).length).toBeGreaterThan(0);
     expect((await fetchCatalogTaxonomiesByKind('reading_list')).length).toBeGreaterThan(0);
+    expect(await fetchCatalogTaxonomiesByKind('genre')).toEqual([]);
+    expect(await fetchCatalogTaxonomiesByKind('language')).toEqual([]);
+    expect(await fetchCatalogTaxonomiesByKind('era')).toEqual([]);
     expect(await fetchCollectionHubBooks('Gothic Fiction', 'US', 2)).toEqual([]);
     expect((await fetchAuthorHubBooks('jane-austen', 'Jane Austen', 'US')).length).toBeGreaterThan(0);
     expect((await fetchEraHubBooks(ERA_HUBS[0].slug, 'US'))).toBeDefined();

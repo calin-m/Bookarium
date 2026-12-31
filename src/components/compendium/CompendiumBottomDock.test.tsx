@@ -143,5 +143,20 @@ describe('CompendiumBottomDock', () => {
     );
     expect(screen.getByTestId('compendium-dock-back-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('compendium-dock-search-btn')).not.toBeInTheDocument();
+
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+    fireEvent.scroll(window);
+    rerender(
+      <CompendiumBottomDock
+        {...makeProps({
+          activeTab: 'observatory',
+          isCollectionView: false,
+          isAuthorView: false,
+          showFiltersButton: false,
+          showQuickSortButton: false,
+        })}
+      />
+    );
+    expect(screen.getByTestId('compendium-bottom-dock')).toHaveClass('opacity-0');
   });
 });

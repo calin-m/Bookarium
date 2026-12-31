@@ -42,7 +42,10 @@ describe('CompendiumPage', () => {
     const element = await CompendiumPage();
     render(element);
 
-    expect(mockFetchCatalogTaxonomiesByKind).toHaveBeenCalledTimes(3);
+    expect(mockFetchCatalogTaxonomiesByKind).toHaveBeenCalledTimes(6);
+    expect(mockFetchCatalogTaxonomiesByKind).toHaveBeenCalledWith('genre');
+    expect(mockFetchCatalogTaxonomiesByKind).toHaveBeenCalledWith('language');
+    expect(mockFetchCatalogTaxonomiesByKind).toHaveBeenCalledWith('era');
     expect(screen.getByTestId('mock-compendium-client')).toHaveTextContent('hydrated:1');
   });
 

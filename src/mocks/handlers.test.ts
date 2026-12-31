@@ -178,8 +178,45 @@ describe('MSW test isolation handlers & fail-closed guard', () => {
     await expect(statsRes.json()).resolves.toMatchObject({
       slug: 'jane-austen',
       source: 'cache',
-      stats: { version: 1, totalVolumes: 1 },
+      stats: { version: 1, totalVolumes: 1, distinctLanguages: 1 },
     });
+
+    const colConflictRes = await fetch(
+      `${origin}/api/books/taxonomies?kind=category&collection_kind=category&collection_slug=novels`
+    );
+    expect(colConflictRes.status).toBe(400);
+
+    const colStatsRes = await fetch(
+      `${origin}/api/books/taxonomies?collection_kind=reading_list&collection_slug=best-books-ever`
+    );
+    expect(colStatsRes.status).toBe(200);
+    await expect(colStatsRes.json()).resolves.toMatchObject({
+      kind: 'reading_list',
+      slug: 'best-books-ever',
+      source: 'cache',
+      stats: { version: 1, totalVolumes: 12, uniqueAuthors: 6 },
+    });
+
+    const genreKindRes = await fetch(`${origin}/api/books/taxonomies?kind=genre`);
+    expect(genreKindRes.status).toBe(200);
+    await expect(genreKindRes.json()).resolves.toMatchObject({
+      genres: [],
+      languages: [],
+      eras: [],
+      source: 'cache',
+    });
+
+    const corpusRes = await fetch(`${origin}/api/books/taxonomies?corpus_stats=1`);
+    expect(corpusRes.status).toBe(200);
+    await expect(corpusRes.json()).resolves.toMatchObject({
+      source: 'cache',
+      stats: { version: 1, totalVolumes: 78215, distinctLanguages: 68 },
+    });
+
+    const corpusConflictRes = await fetch(
+      `${origin}/api/books/taxonomies?kind=author&corpus_stats=1`
+    );
+    expect(corpusConflictRes.status).toBe(400);
 
     // 3. /api/books/content archive modes, invalid ID 400, and EPUB-only 55179 404
     const badContentIdRes = await fetch(`${origin}/api/books/content?id=abc`);

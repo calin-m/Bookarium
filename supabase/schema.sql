@@ -1691,11 +1691,11 @@ REVOKE EXECUTE ON FUNCTION public.query_books_by_facet(TEXT[], TEXT[], INTEGER, 
 GRANT EXECUTE ON FUNCTION public.query_books_by_facet(TEXT[], TEXT[], INTEGER, INTEGER, INTEGER, TEXT[], TEXT, INTEGER, INTEGER, BOOLEAN) TO anon, authenticated;
 
 -- ============================================================================
--- 9b. Pre-Aggregated Catalog Taxonomies (Categories, Reading Lists & Authors)
+-- 9b. Pre-Aggregated Catalog Taxonomies (Categories, Reading Lists, Authors, Fixed Hubs & Global Corpus)
 -- Updated weekly during GitHub Actions catalog:sync (< 150 KB, zero runtime GROUP BY)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.catalog_taxonomies (
-  kind TEXT NOT NULL CHECK (kind IN ('category', 'reading_list', 'author')),
+  kind TEXT NOT NULL CHECK (kind IN ('category', 'reading_list', 'author', 'genre', 'language', 'era', 'corpus')),
   slug TEXT NOT NULL,
   raw_value TEXT NOT NULL,
   label TEXT NOT NULL,
@@ -1708,8 +1708,15 @@ CREATE TABLE IF NOT EXISTS public.catalog_taxonomies (
   PRIMARY KEY (kind, slug)
 );
 
--- Idempotent additive migration for existing instances (NULL for category/reading_list; populated weekly for authors)
+-- Idempotent additive migration for existing instances (populated weekly for author/category/reading_list/corpus; NULL for genre/language/era)
 ALTER TABLE public.catalog_taxonomies ADD COLUMN IF NOT EXISTS stats JSONB;
+
+-- Idempotent CHECK constraint expansion supporting weekly hub counts ('genre', 'language', 'era') and global snapshot ('corpus')
+ALTER TABLE public.catalog_taxonomies DROP CONSTRAINT IF EXISTS catalog_taxonomies_kind_check;
+ALTER TABLE public.catalog_taxonomies DROP CONSTRAINT IF EXISTS chk_catalog_taxonomies_kind_valid;
+ALTER TABLE public.catalog_taxonomies
+  ADD CONSTRAINT chk_catalog_taxonomies_kind_valid
+  CHECK (kind IN ('category', 'reading_list', 'author', 'genre', 'language', 'era', 'corpus'));
 
 CREATE INDEX IF NOT EXISTS idx_catalog_taxonomies_kind_count
   ON public.catalog_taxonomies (kind, book_count DESC);

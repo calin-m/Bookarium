@@ -94,6 +94,12 @@ describe('CompendiumFilterDrawer', () => {
     expect(screen.getByRole('radio', { name: 'Most Volumes' })).toBeInTheDocument();
     expect(screen.queryByTestId('compendium-drawer-min-books-input')).not.toBeInTheDocument();
 
+    rerender(<CompendiumFilterDrawer {...makeProps({ activeTab: 'genres' })} />);
+    expect(screen.getByRole('radio', { name: 'Most Volumes' })).toBeInTheDocument();
+
+    rerender(<CompendiumFilterDrawer {...makeProps({ activeTab: 'languages' })} />);
+    expect(screen.getByRole('radio', { name: 'Name A–Z' })).toBeInTheDocument();
+
     rerender(<CompendiumFilterDrawer {...makeProps({ isAuthorView: true })} />);
     expect(screen.getByRole('radio', { name: 'Newest Added' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Load More' })).not.toBeInTheDocument();

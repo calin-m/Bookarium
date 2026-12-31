@@ -194,7 +194,12 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
     if (activeTab === 'timeline') {
       return (parsedMin > 0 ? 1 : 0) + (draftTimelineBucketId ? 1 : 0);
     }
-    if (activeTab === 'reading_lists' || activeTab === 'categories') {
+    if (
+      activeTab === 'reading_lists' ||
+      activeTab === 'categories' ||
+      activeTab === 'genres' ||
+      activeTab === 'languages'
+    ) {
       return draftTaxonomySort !== 'books_desc' ? 1 : 0;
     }
     return 0;
@@ -442,8 +447,12 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
         </div>
       )}
 
-      {/* Reading Lists / Categories Sort */}
-      {!isDetailView && (activeTab === 'reading_lists' || activeTab === 'categories') && (
+      {/* Reading Lists / Categories / Genres / Languages Sort */}
+      {!isDetailView &&
+        (activeTab === 'reading_lists' ||
+          activeTab === 'categories' ||
+          activeTab === 'genres' ||
+          activeTab === 'languages') && (
         <div className="space-y-2.5">
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-primary">
             Sort Order

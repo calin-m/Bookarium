@@ -63,6 +63,7 @@ describe('CompendiumAuthorStats', () => {
   it('renders KPI strip, sample notice, and switches cleanly across all 4 chart views with click-through', () => {
     const onSelectBook = vi.fn();
     const onSelectAuthor = vi.fn();
+    const onSelectCollection = vi.fn();
 
     render(
       <CompendiumAuthorStats
@@ -72,9 +73,20 @@ describe('CompendiumAuthorStats', () => {
         relatedWorksCount={3}
         authorTaxonomy={sampleAuthors[0]}
         allAuthors={sampleAuthors}
+        allCollections={[
+          {
+            kind: 'reading_list',
+            slug: 'best-books-ever',
+            raw_value: 'Best Books Ever Listings',
+            label: 'Best Books Ever',
+            book_count: 100,
+            us_book_count: 100,
+          },
+        ]}
         contemporaries={[sampleAuthors[1]]}
         onSelectBook={onSelectBook}
         onSelectAuthor={onSelectAuthor}
+        onSelectCollection={onSelectCollection}
       />
     );
 
@@ -97,11 +109,13 @@ describe('CompendiumAuthorStats', () => {
     fireEvent.click(emmaBar);
     expect(onSelectBook).toHaveBeenCalledWith(sampleWorks[1]);
 
-    // View 2: Subjects & Themes
+    // View 2: Subjects & Themes + clickable Archive Shelves link
     fireEvent.click(screen.getByTestId('author-stats-tab-subjects'));
     const subjectsView = screen.getByTestId('author-stats-view-subjects');
     expect(subjectsView).toHaveTextContent('Courtship -- Fiction');
     expect(subjectsView).toHaveTextContent('Best Books Ever Listings');
+    fireEvent.click(screen.getByTestId('author-stats-shelf-link-best-books-ever'));
+    expect(onSelectCollection).toHaveBeenCalledWith('best-books-ever');
 
     // View 3: Formats & Languages semantic SVG donuts + authorship + 3-color clearance bars
     fireEvent.click(screen.getByTestId('author-stats-tab-formats'));

@@ -2170,9 +2170,24 @@ describe('sync-gutenberg-catalog parser', () => {
       const authorRow = rows.find((r: { kind: string; slug: string }) => r.kind === 'author' && r.slug === 'jane-austen');
 
       expect(catRow?.book_count).toBe(3);
-      expect(catRow?.stats).toBeNull();
+      expect(catRow?.stats).toMatchObject({
+        version: 1,
+        totalVolumes: 3,
+        totalReads: 80000,
+        uniqueAuthors: 1,
+        distinctLanguages: 2,
+        formats: { txt: 2, epub: 1 },
+        languages: { en: 3, fr: 1 },
+        clearance: { us: 3, life70: 2, life80: 1, life100: 1 },
+      });
       expect(listRow?.book_count).toBe(3);
-      expect(listRow?.stats).toBeNull();
+      expect(listRow?.stats).toMatchObject({
+        version: 1,
+        totalVolumes: 3,
+        totalReads: 80000,
+        uniqueAuthors: 1,
+        distinctLanguages: 2,
+      });
       expect(authorRow?.book_count).toBe(3);
       expect(authorRow?.stats).toMatchObject({
         version: 1,

@@ -1027,9 +1027,9 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(catalog.validationIssues).toEqual([]);
     expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(33);
     expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(51);
-    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(84);
+    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(87);
     expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(101);
-    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(269);
+    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(272);
     expect(astParser.TIER_3_CONTRACTED_MODULES).toEqual(
       expect.arrayContaining([
         'src/hooks/useAccountSessionsManager.ts',

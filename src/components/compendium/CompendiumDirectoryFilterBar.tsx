@@ -3,7 +3,7 @@
 /**
  * @module src/components/compendium/CompendiumDirectoryFilterBar
  * @scope Inline search, minimum-books, historical-era, sort filter form (`data-testid="compendium-filter-form"`) and A–Z initial-letter jump bar for `/compendium` directory browsing.
- * @invariant Stage `draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, and `draftTaxonomySort` locally and sync from committed props during render via `prevInlineSync` (zero `setState`-in-`useEffect`), isolating keystrokes from the parent directory grid until `<form>` submit (`Filter` button or `Enter`); keep immediate clear on `Escape` and clear buttons; hide the form when `activeTab === 'eras'` and on `< 640px` mobile screens (`hidden sm:flex`) in favor of `CompendiumBottomDock` + `CompendiumFilterDrawer`; hide the inline A–Z jump bar on `< 640px` mobile screens (`hidden sm:flex`) to avoid duplicating the drawer grid; and omit `data-no-swipe` from the wrapped A–Z jump bar so horizontal view swipes stay uninterrupted.
+ * @invariant Stage `draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, and `draftTaxonomySort` locally and sync from committed props during render via `prevInlineSync` (zero `setState`-in-`useEffect`), isolating keystrokes from the parent directory grid until `<form>` submit (`Filter` button or `Enter`); keep immediate clear on `Escape` and clear buttons; hide the form when `activeTab === 'eras'` or `activeTab === 'observatory'` and on `< 640px` mobile screens (`hidden sm:flex`) in favor of `CompendiumBottomDock` + `CompendiumFilterDrawer`; hide the inline A–Z jump bar on `< 640px` mobile screens (`hidden sm:flex`) to avoid duplicating the drawer grid; and omit `data-no-swipe` from the wrapped A–Z jump bar so horizontal view swipes stay uninterrupted.
  * @rationale Isolating draft input state inside its own leaf component prevents typing in the Compendium filter box from re-rendering 48 author cards or timeline buckets on every keystroke.
  * @adr ADR-080, ADR-090, ADR-093
  */
@@ -126,7 +126,7 @@ export const CompendiumDirectoryFilterBar: React.FC<CompendiumDirectoryFilterBar
 
   return (
     <>
-      {activeTab !== 'eras' && (
+      {activeTab !== 'eras' && activeTab !== 'observatory' && (
         <form
           onSubmit={handleSubmit}
           data-testid="compendium-filter-form"
@@ -234,7 +234,10 @@ export const CompendiumDirectoryFilterBar: React.FC<CompendiumDirectoryFilterBar
               </>
             )}
 
-            {(activeTab === 'reading_lists' || activeTab === 'categories') && (
+            {(activeTab === 'reading_lists' ||
+              activeTab === 'categories' ||
+              activeTab === 'genres' ||
+              activeTab === 'languages') && (
               <CollectionSortDropdown
                 value={draftTaxonomySort}
                 onChange={(val) => setDraftTaxonomySort(val as CompendiumTaxonomySort)}

@@ -3,7 +3,7 @@
 /**
  * @module src/components/compendium/CompendiumAuthorBibliographyView
  * @scope Author bibliography detail view (`data-testid="compendium-author-view"`) for `/compendium?author=<Name>` combining contributor metadata, overlapping-lifespan contemporaries, `Bibliography` / lazy `Statistics` sub-tabs (`next/dynamic` `CompendiumAuthorStats` + `useAuthorStats`), and Works vs. Related edition grids.
- * @invariant Reset `authorSubTab` back to `'bibliography'` during render whenever `selectedAuthorParam` changes (zero `setState`-in-`useEffect`), treat `isPlaceholderAuthorBooks` as loading so author switches never flash stale results, gate `useAuthorStats` strictly to when the `Statistics` tab is active and online, and construct every author/catalog link via `ROUTES.*` or `encodeURIComponent`.
+ * @invariant Reset `authorSubTab` back to `'bibliography'` during render whenever `selectedAuthorParam` changes (zero `setState`-in-`useEffect`), treat `isPlaceholderAuthorBooks` as loading on `Bibliography` so author switches never flash stale results while unblocking `Statistics` immediately when `authorStatsQuery.data?.stats` is already cached, gate `useAuthorStats` strictly to when the `Statistics` tab is active and online, thread `allCollections`/`onOpenCollection` for clickable `Archive Shelves`, and construct every author/catalog link via `ROUTES.*` or `encodeURIComponent`.
  * @rationale Moving the author profile, sub-tabs, and bibliography grids out of `CompendiumClient` isolates lazy statistics hydration and keeps the root atlas coordinator concise.
  * @adr ADR-080, ADR-090, ADR-093
  */
@@ -54,6 +54,7 @@ export interface CompendiumAuthorBibliographyViewProps {
   selectedAuthorDisplayName: string;
   selectedAuthorTaxonomy: CatalogTaxonomyItem | null;
   allAuthors: readonly CatalogTaxonomyItem[];
+  allCollections?: readonly CatalogTaxonomyItem[];
   contemporaries: readonly CatalogTaxonomyItem[];
   country: string;
   isNetworkOffline: boolean;
@@ -67,6 +68,7 @@ export interface CompendiumAuthorBibliographyViewProps {
   isPlaceholderAuthorBooks: boolean;
   isAuthorBooksError: boolean;
   onOpenAuthor: (authorName: string) => void;
+  onOpenCollection?: (slug: string) => void;
   onOpenBookDossier: (book: CatalogBook) => void;
   onOpenBookById: (bookId: number) => void;
 }
@@ -78,6 +80,7 @@ export const CompendiumAuthorBibliographyView: React.FC<
   selectedAuthorDisplayName,
   selectedAuthorTaxonomy,
   allAuthors,
+  allCollections = [],
   contemporaries,
   country,
   isNetworkOffline,
@@ -88,6 +91,7 @@ export const CompendiumAuthorBibliographyView: React.FC<
   isPlaceholderAuthorBooks,
   isAuthorBooksError,
   onOpenAuthor,
+  onOpenCollection,
   onOpenBookDossier,
   onOpenBookById,
 }) => {
@@ -231,7 +235,24 @@ export const CompendiumAuthorBibliographyView: React.FC<
       />
 
       {/* Works by Author / Statistics */}
-      {isLoadingAuthorBooks || isPlaceholderAuthorBooks ? (
+      {authorSubTab === 'statistics' && authorStatsQuery.data?.stats ? (
+        <CompendiumAuthorStats
+          authorDisplayName={selectedAuthorDisplayName}
+          country={country}
+          worksByAuthor={bibliography.worksByAuthor}
+          relatedWorksCount={bibliography.relatedWorks.length}
+          authorTaxonomy={selectedAuthorTaxonomy}
+          allAuthors={allAuthors}
+          allCollections={allCollections}
+          contemporaries={contemporaries}
+          fullStats={authorStatsQuery.data.stats}
+          isLoadingFullStats={authorStatsQuery.isFetching}
+          onSelectBook={onOpenBookDossier}
+          onSelectBookId={onOpenBookById}
+          onSelectAuthor={onOpenAuthor}
+          onSelectCollection={onOpenCollection}
+        />
+      ) : isLoadingAuthorBooks || isPlaceholderAuthorBooks ? (
         <div role="status" className="space-y-4">
           <span className="sr-only">Loading works for {selectedAuthorDisplayName}…</span>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -263,12 +284,14 @@ export const CompendiumAuthorBibliographyView: React.FC<
           relatedWorksCount={bibliography.relatedWorks.length}
           authorTaxonomy={selectedAuthorTaxonomy}
           allAuthors={allAuthors}
+          allCollections={allCollections}
           contemporaries={contemporaries}
           fullStats={authorStatsQuery.data?.stats ?? null}
           isLoadingFullStats={authorStatsQuery.isFetching}
           onSelectBook={onOpenBookDossier}
           onSelectBookId={onOpenBookById}
           onSelectAuthor={onOpenAuthor}
+          onSelectCollection={onOpenCollection}
         />
       ) : (
         <>

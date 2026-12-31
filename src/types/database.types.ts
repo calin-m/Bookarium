@@ -492,7 +492,7 @@ export interface Database {
       };
       catalog_taxonomies: {
         Row: {
-          kind: 'category' | 'reading_list' | 'author';
+          kind: 'category' | 'reading_list' | 'author' | 'genre' | 'language' | 'era' | 'corpus';
           slug: string;
           raw_value: string;
           label: string;
@@ -504,7 +504,7 @@ export interface Database {
           updated_at: string;
         };
         Insert: {
-          kind: 'category' | 'reading_list' | 'author';
+          kind: 'category' | 'reading_list' | 'author' | 'genre' | 'language' | 'era' | 'corpus';
           slug: string;
           raw_value: string;
           label: string;
@@ -516,7 +516,7 @@ export interface Database {
           updated_at?: string;
         };
         Update: {
-          kind?: 'category' | 'reading_list' | 'author';
+          kind?: 'category' | 'reading_list' | 'author' | 'genre' | 'language' | 'era' | 'corpus';
           slug?: string;
           raw_value?: string;
           label?: string;

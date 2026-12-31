@@ -2,15 +2,17 @@
 
 /**
  * @module src/components/compendium/CompendiumClient
- * @scope Interactive client workspace for `/compendium` uniting the 7-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, delegated inline `<CompendiumDirectoryFilterBar />` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with `Bibliography` default | lazy `Statistics` sub-tab, Works vs. Related partitioning, and in-memory Contemporaries), `?collection=<slug>` inline `<CompendiumCollectionView />` (Reading Lists / Categories with sibling pills and live jurisdiction filtering), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
+ * @scope Interactive client workspace for `/compendium` uniting the 8-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`, and lazy `Observatory`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, delegated inline `<CompendiumDirectoryFilterBar />` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with `Bibliography` default | lazy `Statistics` sub-tab, Works vs. Related partitioning, and in-memory Contemporaries), `?collection=<slug>` inline `<CompendiumCollectionView />` (Reading Lists / Categories with sibling pills and live jurisdiction filtering), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
  * @invariant Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/collection/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, keep `?author=` and `?collection=` mutually exclusive, seed `useCatalogTaxonomies({ initialData })` into the shared 1h `['catalog-taxonomies']` React Query cache (aligned with `/api/books/taxonomies` `max-age=3600`), honor `stickyScrollEnabled` via `useScrollDirection` and register chrome state with `useRegisterAppShellChrome` (rendering fallback `<Navbar />` only outside `<AppShellChromeProvider>`), support same-tab `Compendium` click reset back to directory root + smooth scroll-to-top, gate mobile horizontal view-swipe navigation (`useMobileViewSwipe` + `useViewSwipeTransition`) behind `useTouchDevice()` and mobile viewport checks (`data-view-transition-stage="true"` on `<main>`, disabled while the filter drawer or `?book=` dossier is open, with `data-no-swipe="true"` on `CompendiumBottomDock` and `EditorialUnderlineTabs`), delegate staged inline filter drafts (`<CompendiumDirectoryFilterBar />` via `onCommitFilters`, zero `setState`-in-`useEffect`), clear `query` when switching directory tabs so cross-tab filters do not leave subsequent tabs empty, persist directory `browseMode` (`pagination`/`load_more`) and `pageSize` (`12`/`24`/`48`, default `DEFAULT_COMPENDIUM_PAGE_SIZE = 24`) via `usePreferencesStore` gated by `useHasMounted()` + `schedulePreferencesCloudSync()`, query `/api/books` strictly with bounded `limit: 48` when `?author=` or `?collection=` is active (treating `isPlaceholderData` as loading so switches never flash stale results), hide `<CompendiumBottomDock />` while the full-page inline dossier view is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
  * @rationale Consolidating multi-facet exploration and bibliographic inspection into one app-shell atlas preserves strict CSP nonces, live country copyright filtering, and zero crawler parameter amplification.
  * @adr ADR-080, ADR-086, ADR-090, ADR-093
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   ArrowLeft,
+  BarChart3,
   CalendarRange,
   Compass,
   Feather,
@@ -26,6 +28,7 @@ import { ROUTES } from '@/config/routes';
 import type { NavViewId } from '@/config/views.config';
 import { LITERARY_ERAS } from '@/config/catalog-filters';
 import {
+  ERA_HUBS,
   GENRE_HUBS,
   LANGUAGE_HUBS,
   buildAuthorSearchQuery,
@@ -41,7 +44,7 @@ import {
   type CompendiumAuthorSort,
   type CompendiumTaxonomySort,
 } from '@/lib/compendium-utils';
-import { useCatalogTaxonomies } from '@/hooks/queries/useCatalogTaxonomies';
+import { useCatalogTaxonomies, useCorpusStats } from '@/hooks/queries/useCatalogTaxonomies';
 import { useBooks } from '@/hooks/queries/useBooks';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useMobileViewSwipe } from '@/hooks/useMobileViewSwipe';
@@ -90,9 +93,25 @@ export type CompendiumTab =
   | 'genres'
   | 'languages'
   | 'eras'
-  | 'timeline';
+  | 'timeline'
+  | 'observatory';
 
 import { useRouter, useSearchParams } from 'next/navigation';
+
+const CompendiumArchiveObservatory = dynamic(
+  () =>
+    import('@/components/compendium/CompendiumArchiveObservatory').then(
+      (mod) => mod.CompendiumArchiveObservatory
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm font-mono text-muted-foreground">
+        Loading archive observatory…
+      </div>
+    ),
+  }
+);
 
 const TABS: ReadonlyArray<{ id: CompendiumTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'authors', label: 'Authors', icon: Feather },
@@ -102,6 +121,7 @@ const TABS: ReadonlyArray<{ id: CompendiumTab; label: string; icon: React.Compon
   { id: 'languages', label: 'Languages', icon: Globe },
   { id: 'eras', label: 'Historical Eras', icon: Hourglass },
   { id: 'timeline', label: 'Timeline', icon: CalendarRange },
+  { id: 'observatory', label: 'Observatory', icon: BarChart3 },
 ];
 
 function parseCompendiumTab(raw: string | null): CompendiumTab {
@@ -112,6 +132,7 @@ function parseCompendiumTab(raw: string | null): CompendiumTab {
     case 'languages':
     case 'eras':
     case 'timeline':
+    case 'observatory':
     case 'authors':
       return raw;
     default:
@@ -258,6 +279,15 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
     initialData: initialTaxonomies,
   });
 
+  const corpusStatsQuery = useCorpusStats({
+    enabled:
+      activeTab === 'observatory' &&
+      !selectedAuthorParam &&
+      !selectedCollectionParam &&
+      selectedBookId === null &&
+      !isNetworkOffline,
+  });
+
   const taxonomies = useMemo(
     () =>
       liveTaxonomies ?? {
@@ -297,19 +327,112 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
     [taxonomies.categories, query, taxonomySort]
   );
 
+  const genreCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const row of taxonomies.genres ?? []) {
+      map.set(row.slug.toLowerCase(), row.book_count);
+    }
+    return map;
+  }, [taxonomies.genres]);
+
+  const languageCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const row of taxonomies.languages ?? []) {
+      map.set(row.slug.toLowerCase(), row.book_count);
+    }
+    return map;
+  }, [taxonomies.languages]);
+
+  const eraCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const row of taxonomies.eras ?? []) {
+      map.set(row.slug.toLowerCase(), row.book_count);
+    }
+    return map;
+  }, [taxonomies.eras]);
+
+  const enrichedGenres = useMemo(
+    () =>
+      GENRE_HUBS.map((g) => ({
+        slug: g.slug,
+        label: g.label,
+        bookCount: genreCountMap.has(g.slug) ? genreCountMap.get(g.slug)! : null,
+      })),
+    [genreCountMap]
+  );
+
+  const enrichedLanguages = useMemo(
+    () =>
+      LANGUAGE_HUBS.map((l) => ({
+        code: l.code,
+        label: l.label,
+        englishName: l.englishName,
+        bookCount: languageCountMap.has(l.code) ? languageCountMap.get(l.code)! : null,
+      })),
+    [languageCountMap]
+  );
+
   const filteredGenres = useMemo(() => {
     const clean = query.trim().toLowerCase();
-    return clean ? GENRE_HUBS.filter((g) => g.label.toLowerCase().includes(clean)) : GENRE_HUBS;
-  }, [query]);
+    const matched = clean
+      ? enrichedGenres.filter((g) => g.label.toLowerCase().includes(clean))
+      : [...enrichedGenres];
+    const hasCounts = matched.some((g) => typeof g.bookCount === 'number' && g.bookCount > 0);
+    return matched.sort((a, b) => {
+      if (taxonomySort === 'name_asc') return a.label.localeCompare(b.label);
+      if (taxonomySort === 'name_desc') return b.label.localeCompare(a.label);
+      if (hasCounts) {
+        return (b.bookCount ?? -1) - (a.bookCount ?? -1) || a.label.localeCompare(b.label);
+      }
+      return a.label.localeCompare(b.label);
+    });
+  }, [enrichedGenres, query, taxonomySort]);
 
   const filteredLanguages = useMemo(() => {
     const clean = query.trim().toLowerCase();
-    return clean
-      ? LANGUAGE_HUBS.filter(
+    const matched = clean
+      ? enrichedLanguages.filter(
           (l) => l.label.toLowerCase().includes(clean) || l.englishName.toLowerCase().includes(clean)
         )
-      : LANGUAGE_HUBS;
-  }, [query]);
+      : [...enrichedLanguages];
+    const hasCounts = matched.some((l) => typeof l.bookCount === 'number' && l.bookCount > 0);
+    return matched.sort((a, b) => {
+      if (taxonomySort === 'name_asc') return a.label.localeCompare(b.label);
+      if (taxonomySort === 'name_desc') return b.label.localeCompare(a.label);
+      if (hasCounts) {
+        return (b.bookCount ?? -1) - (a.bookCount ?? -1) || a.label.localeCompare(b.label);
+      }
+      return a.label.localeCompare(b.label);
+    });
+  }, [enrichedLanguages, query, taxonomySort]);
+
+  const eraEntries = useMemo(
+    () =>
+      ERA_HUBS.map((era) => {
+        const weeklyCount = eraCountMap.has(era.slug) ? eraCountMap.get(era.slug)! : null;
+        let authorCount = 0;
+        for (const author of taxonomies.authors) {
+          const birth = typeof author.birth_year === 'number' ? author.birth_year : null;
+          const death = typeof author.death_year === 'number' ? author.death_year : null;
+          if (birth === null && death === null) continue;
+          const spanStart = birth ?? death!;
+          const spanEnd = death ?? birth!;
+          if (spanStart <= era.endYear && spanEnd >= era.startYear) {
+            authorCount += 1;
+          }
+        }
+        return {
+          slug: era.slug,
+          label: era.label,
+          startYear: era.startYear,
+          endYear: era.endYear,
+          introCopy: era.introCopy,
+          bookCount: weeklyCount,
+          authorCount,
+        };
+      }),
+    [eraCountMap, taxonomies.authors]
+  );
 
   const timelineBuckets = useMemo(
     () => buildAuthorTimelineBuckets(taxonomies.authors, { query, minBooks }),
@@ -383,12 +506,16 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
     activeTab === 'authors' ||
     activeTab === 'reading_lists' ||
     activeTab === 'categories' ||
+    activeTab === 'genres' ||
+    activeTab === 'languages' ||
     activeTab === 'timeline';
   const showQuickSortButton =
     isDetailView ||
     activeTab === 'authors' ||
     activeTab === 'reading_lists' ||
-    activeTab === 'categories';
+    activeTab === 'categories' ||
+    activeTab === 'genres' ||
+    activeTab === 'languages';
 
   const activeFilterCount = isDetailView
     ? bibSort !== 'popular'
@@ -401,7 +528,10 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
       (authorSort !== 'books_desc' ? 1 : 0)
     : activeTab === 'timeline'
     ? (minBooks > 0 ? 1 : 0) + (selectedTimelineBucketId ? 1 : 0)
-    : activeTab === 'reading_lists' || activeTab === 'categories'
+    : activeTab === 'reading_lists' ||
+      activeTab === 'categories' ||
+      activeTab === 'genres' ||
+      activeTab === 'languages'
     ? taxonomySort !== 'books_desc'
       ? 1
       : 0
@@ -418,7 +548,12 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
       setAuthorSort(authorSort === 'books_desc' ? 'name_asc' : 'books_desc');
       return;
     }
-    if (activeTab === 'reading_lists' || activeTab === 'categories') {
+    if (
+      activeTab === 'reading_lists' ||
+      activeTab === 'categories' ||
+      activeTab === 'genres' ||
+      activeTab === 'languages'
+    ) {
       setTaxonomySort(taxonomySort === 'books_desc' ? 'name_asc' : 'books_desc');
     }
   };
@@ -771,6 +906,7 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
             selectedAuthorDisplayName={selectedAuthorDisplayName}
             selectedAuthorTaxonomy={selectedAuthorTaxonomy}
             allAuthors={taxonomies.authors}
+            allCollections={[...taxonomies.readingLists, ...taxonomies.categories]}
             contemporaries={contemporaries}
             country={country}
             isNetworkOffline={isNetworkOffline}
@@ -781,6 +917,7 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
             isPlaceholderAuthorBooks={isPlaceholderAuthorBooks}
             isAuthorBooksError={isAuthorBooksError}
             onOpenAuthor={handleOpenAuthor}
+            onOpenCollection={handleOpenCollection}
             onOpenBookDossier={handleOpenBookDossier}
             onOpenBookById={(nextBookId) => {
               setCachedSelectedBook(null);
@@ -792,6 +929,7 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
             selectedCollectionParam={selectedCollectionParam ?? ''}
             selectedCollectionTaxonomy={selectedCollectionTaxonomy}
             siblingCollections={siblingCollections}
+            allAuthors={taxonomies.authors}
             country={country}
             isNetworkOffline={isNetworkOffline}
             collectionSort={bibSort}
@@ -801,7 +939,12 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
             isPlaceholderBooks={isPlaceholderCollectionBooks}
             isBooksError={isCollectionBooksError}
             onOpenCollection={handleOpenCollection}
+            onOpenAuthor={handleOpenAuthor}
             onOpenBookDossier={handleOpenBookDossier}
+            onOpenBookById={(nextBookId) => {
+              setCachedSelectedBook(null);
+              navigateCompendium({ book: nextBookId });
+            }}
           />
         ) : (
           /* Directory Explorer Mode */
@@ -914,11 +1057,14 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
               <CompendiumHubDirectoryGrid
                 kind="languages"
                 languages={filteredLanguages}
+                allLanguages={enrichedLanguages}
                 onResetFilters={hasDirectoryFilter ? handleResetFilters : undefined}
               />
             )}
 
-            {activeTab === 'eras' && <CompendiumHubDirectoryGrid kind="eras" />}
+            {activeTab === 'eras' && (
+              <CompendiumHubDirectoryGrid kind="eras" eras={eraEntries} />
+            )}
 
             {activeTab === 'timeline' && (
               <CompendiumTimelinePanel
@@ -935,6 +1081,23 @@ export const CompendiumClient: React.FC<CompendiumClientProps> = ({
                 onShowMore={handleShowMore}
                 onOpenAuthor={handleOpenAuthor}
                 onResetFilters={hasDirectoryFilter ? handleResetFilters : undefined}
+              />
+            )}
+
+            {activeTab === 'observatory' && (
+              <CompendiumArchiveObservatory
+                fullStats={corpusStatsQuery.data?.stats ?? null}
+                isLoadingFullStats={corpusStatsQuery.isFetching}
+                authors={taxonomies.authors}
+                readingLists={taxonomies.readingLists}
+                categories={taxonomies.categories}
+                languages={taxonomies.languages ?? []}
+                eras={taxonomies.eras ?? []}
+                onSelectBookId={(nextBookId) => {
+                  setCachedSelectedBook(null);
+                  navigateCompendium({ book: nextBookId });
+                }}
+                onSelectAuthor={handleOpenAuthor}
               />
             )}
           </div>

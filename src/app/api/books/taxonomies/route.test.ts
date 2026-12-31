@@ -109,6 +109,32 @@ describe('GET /api/books/taxonomies', () => {
         birth_year: 1775,
         death_year: 1817,
       },
+      {
+        kind: 'genre',
+        slug: 'fiction',
+        raw_value: 'fiction',
+        label: 'Fiction',
+        book_count: 14210,
+        us_book_count: 14210,
+      },
+      {
+        kind: 'language',
+        slug: 'en',
+        raw_value: 'en',
+        label: 'English',
+        book_count: 60000,
+        us_book_count: 60000,
+      },
+      {
+        kind: 'era',
+        slug: 'victorian',
+        raw_value: 'victorian',
+        label: '19th Century Victorian & Romantic (1800–1900)',
+        book_count: 25000,
+        us_book_count: 25000,
+        birth_year: 1800,
+        death_year: 1900,
+      },
     ];
 
     const supabaseClientModule = await import('@/lib/supabase/client');
@@ -138,14 +164,18 @@ describe('GET /api/books/taxonomies', () => {
       })
     );
     expect(liveRes.status).toBe(200);
-    expect(liveRes.headers.get('cache-control')).toContain('s-maxage=86400');
+    expect(liveRes.headers.get('cache-control')).toContain('s-maxage=604800');
+    expect(liveRes.headers.get('vercel-cdn-cache-control')).toContain('s-maxage=604800');
     expect(liveRes.headers.get('vary')).toBe('Accept-Encoding');
-    expect(liveRes.headers.get('vercel-cache-tag')).toBe('catalog');
+    expect(liveRes.headers.get('vercel-cache-tag')).toBe('catalog,taxonomies');
     const liveBody = await liveRes.json();
     expect(liveBody.source).toBe('supabase');
     expect(liveBody.categories).toHaveLength(1);
     expect(liveBody.readingLists).toHaveLength(1);
     expect(liveBody.authors).toHaveLength(1);
+    expect(liveBody.genres).toHaveLength(1);
+    expect(liveBody.languages).toHaveLength(1);
+    expect(liveBody.eras).toHaveLength(1);
 
     (globalThis as { __bookariumTaxonomiesCache?: Map<string, unknown> }).__bookariumTaxonomiesCache?.clear();
     const emptyRes = await GET(
@@ -232,7 +262,7 @@ describe('GET /api/books/taxonomies', () => {
       })
     );
     expect(res3.status).toBe(200);
-    expect(res3.headers.get('cache-control')).toContain('s-maxage=86400');
+    expect(res3.headers.get('cache-control')).toContain('s-maxage=604800');
     expect(mockAbortSignal).toHaveBeenCalledTimes(1);
   });
 
@@ -303,7 +333,9 @@ describe('GET /api/books/taxonomies', () => {
       })
     );
     expect(liveRes.status).toBe(200);
-    expect(liveRes.headers.get('cache-control')).toContain('s-maxage=86400');
+    expect(liveRes.headers.get('cache-control')).toContain('s-maxage=604800');
+    expect(liveRes.headers.get('vercel-cdn-cache-control')).toContain('s-maxage=604800');
+    expect(liveRes.headers.get('vercel-cache-tag')).toBe('catalog,taxonomies');
     expect(selectMock).toHaveBeenCalledWith('slug, stats');
     expect(eqKindMock).toHaveBeenCalledWith('kind', 'author');
     expect(eqSlugMock).toHaveBeenCalledWith('slug', 'jane-austen');
@@ -350,7 +382,7 @@ describe('GET /api/books/taxonomies', () => {
     expect(pendingCachedRes.status).toBe(200);
     expect(pendingCachedRes.headers.get('cache-control')).toContain('s-maxage=300');
 
-    // Missing author row (data: null) keeps s-maxage=86400 to shield bogus-slug probes
+    // Missing author row (data: null) keeps s-maxage=604800 to shield bogus-slug probes
     maybeSingleMock.mockResolvedValueOnce({ data: null, error: null });
     const missingRes = await GET(
       new NextRequest('https://bookarium.example/api/books/taxonomies?author_slug=missing-author', {
@@ -358,6 +390,241 @@ describe('GET /api/books/taxonomies', () => {
       })
     );
     expect(missingRes.status).toBe(200);
-    expect(missingRes.headers.get('cache-control')).toContain('s-maxage=86400');
+    expect(missingRes.headers.get('cache-control')).toContain('s-maxage=604800');
+  });
+
+  it('serves on-demand single-row ?collection_kind=&collection_slug= full-corpus stats with strict validation and L4 cache', async () => {
+    const cacheGlobal = globalThis as { __bookariumCollectionStatsCache?: Map<string, unknown> };
+    cacheGlobal.__bookariumCollectionStatsCache?.clear();
+
+    const conflictRes = await GET(
+      new NextRequest(
+        'https://bookarium.example/api/books/taxonomies?kind=category&collection_kind=category&collection_slug=novels',
+        { headers: { 'x-forwarded-for': '198.51.100.40' } }
+      )
+    );
+    expect(conflictRes.status).toBe(400);
+
+    const badKindRes = await GET(
+      new NextRequest(
+        'https://bookarium.example/api/books/taxonomies?collection_kind=author&collection_slug=jane-austen',
+        { headers: { 'x-forwarded-for': '198.51.100.41' } }
+      )
+    );
+    expect(badKindRes.status).toBe(400);
+
+    const badSlugRes = await GET(
+      new NextRequest(
+        'https://bookarium.example/api/books/taxonomies?collection_kind=reading_list&collection_slug=BAD!',
+        { headers: { 'x-forwarded-for': '198.51.100.42' } }
+      )
+    );
+    expect(badSlugRes.status).toBe(400);
+
+    const fallbackRes = await GET(
+      new NextRequest(
+        'https://bookarium.example/api/books/taxonomies?collection_kind=reading_list&collection_slug=best-books-ever',
+        { headers: { 'x-forwarded-for': '198.51.100.43' } }
+      )
+    );
+    expect(fallbackRes.status).toBe(200);
+    expect(fallbackRes.headers.get('cache-control')).toBe('no-store, max-age=0');
+    expect(await fallbackRes.json()).toEqual({
+      kind: 'reading_list',
+      slug: 'best-books-ever',
+      stats: null,
+      source: 'cache',
+    });
+
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://valid-project.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valid-anon-key-12345');
+
+    const collectionStats = {
+      version: 1,
+      totalVolumes: 294,
+      totalReads: 1200000,
+      uniqueAuthors: 140,
+      distinctLanguages: 18,
+      topWorks: [{ id: 1342, title: 'Pride and Prejudice', downloadCount: 60000 }],
+      topAuthors: [{ name: 'Jane Austen', slug: 'jane-austen', count: 6, reads: 120000 }],
+      topSubjects: [{ label: 'Fiction', count: 250 }],
+      eras: { c19: 150, c20: 80 },
+      formats: { txt: 260, epub: 34 },
+      languages: { en: 280, fr: 14 },
+      clearance: { us: 294, life70: 270, life80: 250, life100: 230 },
+    };
+
+    const maybeSingleMock = vi.fn().mockResolvedValue({
+      data: { slug: 'best-books-ever', stats: collectionStats },
+      error: null,
+    });
+    const eqSlugMock = vi.fn().mockReturnValue({
+      abortSignal: vi.fn().mockReturnValue({ maybeSingle: maybeSingleMock }),
+    });
+    const eqKindMock = vi.fn().mockReturnValue({ eq: eqSlugMock });
+    const selectMock = vi.fn().mockReturnValue({ eq: eqKindMock });
+
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: vi.fn().mockReturnValue({ select: selectMock }),
+    } as unknown as ReturnType<typeof supabaseClientModule.createClient>);
+
+    const liveRes = await GET(
+      new NextRequest(
+        'https://bookarium.example/api/books/taxonomies?collection_kind=reading_list&collection_slug=best-books-ever',
+        { headers: { 'x-forwarded-for': '198.51.100.44' } }
+      )
+    );
+    expect(liveRes.status).toBe(200);
+    expect(liveRes.headers.get('cache-control')).toContain('s-maxage=604800');
+    expect(liveRes.headers.get('vercel-cdn-cache-control')).toContain('s-maxage=604800');
+    expect(liveRes.headers.get('vercel-cache-tag')).toBe('catalog,taxonomies');
+    expect(eqKindMock).toHaveBeenCalledWith('kind', 'reading_list');
+    expect(eqSlugMock).toHaveBeenCalledWith('slug', 'best-books-ever');
+    expect(await liveRes.json()).toEqual({
+      kind: 'reading_list',
+      slug: 'best-books-ever',
+      stats: collectionStats,
+      source: 'supabase',
+    });
+
+    // Cached repeat hits L4 LRU without querying Supabase
+    const cachedRes = await GET(
+      new NextRequest(
+        'https://bookarium.example/api/books/taxonomies?collection_kind=reading_list&collection_slug=best-books-ever',
+        { headers: { 'x-forwarded-for': '198.51.100.45' } }
+      )
+    );
+    expect(cachedRes.status).toBe(200);
+    expect(maybeSingleMock).toHaveBeenCalledTimes(1);
+
+    // Pending row (stats: null) uses short s-maxage=300
+    maybeSingleMock.mockResolvedValueOnce({
+      data: { slug: 'novels', stats: null },
+      error: null,
+    });
+    const pendingRes = await GET(
+      new NextRequest(
+        'https://bookarium.example/api/books/taxonomies?collection_kind=category&collection_slug=novels',
+        { headers: { 'x-forwarded-for': '198.51.100.46' } }
+      )
+    );
+    expect(pendingRes.status).toBe(200);
+    expect(pendingRes.headers.get('cache-control')).toContain('s-maxage=300');
+
+    // Error fails closed with 503 no-store
+    maybeSingleMock.mockResolvedValueOnce({ data: null, error: { message: 'boom' } });
+    const errRes = await GET(
+      new NextRequest(
+        'https://bookarium.example/api/books/taxonomies?collection_kind=category&collection_slug=error-cat',
+        { headers: { 'x-forwarded-for': '198.51.100.47' } }
+      )
+    );
+    expect(errRes.status).toBe(503);
+    expect(errRes.headers.get('cache-control')).toContain('no-store');
+  });
+
+  it('serves global archive observatory stats via ?corpus_stats=1 with validation and 1-entry L4 cache', async () => {
+    const cacheGlobal = globalThis as { __bookariumCorpusStatsCache?: Map<string, unknown> };
+    cacheGlobal.__bookariumCorpusStatsCache?.clear();
+
+    const conflictRes = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies?kind=author&corpus_stats=1', {
+        headers: { 'x-forwarded-for': '198.51.100.50' },
+      })
+    );
+    expect(conflictRes.status).toBe(400);
+
+    const invalidValRes = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies?corpus_stats=0', {
+        headers: { 'x-forwarded-for': '198.51.100.51' },
+      })
+    );
+    expect(invalidValRes.status).toBe(400);
+
+    const fallbackRes = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies?corpus_stats=1', {
+        headers: { 'x-forwarded-for': '198.51.100.52' },
+      })
+    );
+    expect(fallbackRes.status).toBe(200);
+    expect(fallbackRes.headers.get('cache-control')).toBe('no-store, max-age=0');
+    expect(await fallbackRes.json()).toEqual({ stats: null, source: 'cache' });
+
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://valid-project.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valid-anon-key-12345');
+
+    const corpusStats = {
+      version: 1,
+      totalVolumes: 78215,
+      totalReads: 12000000,
+      datedAuthorsCount: 480,
+      distinctLanguages: 68,
+      topWorks: [{ id: 1342, title: 'Pride and Prejudice', downloadCount: 60000 }],
+      topAuthors: [{ name: 'Jane Austen', slug: 'jane-austen', count: 42, reads: 350000 }],
+      topSubjects: [{ label: 'Fiction', count: 24000 }],
+      centuries: { c19: 38000 },
+      formats: { txt: 70000, epub: 8215 },
+      languages: { en: 62000, fr: 4000 },
+      clearance: { us: 78215, life70: 68000, life80: 62000, life100: 55000 },
+    };
+
+    const maybeSingleMock = vi.fn().mockResolvedValue({
+      data: { slug: 'global', stats: corpusStats },
+      error: null,
+    });
+    const eqSlugMock = vi.fn().mockReturnValue({
+      abortSignal: vi.fn().mockReturnValue({ maybeSingle: maybeSingleMock }),
+    });
+    const eqKindMock = vi.fn().mockReturnValue({ eq: eqSlugMock });
+    const selectMock = vi.fn().mockReturnValue({ eq: eqKindMock });
+
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: vi.fn().mockReturnValue({ select: selectMock }),
+    } as unknown as ReturnType<typeof supabaseClientModule.createClient>);
+
+    const liveRes = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies?corpus_stats=1', {
+        headers: { 'x-forwarded-for': '198.51.100.53' },
+      })
+    );
+    expect(liveRes.status).toBe(200);
+    expect(liveRes.headers.get('cache-control')).toContain('s-maxage=604800');
+    expect(liveRes.headers.get('vercel-cdn-cache-control')).toContain('s-maxage=604800');
+    expect(liveRes.headers.get('vercel-cache-tag')).toBe('catalog,taxonomies');
+    expect(eqKindMock).toHaveBeenCalledWith('kind', 'corpus');
+    expect(eqSlugMock).toHaveBeenCalledWith('slug', 'global');
+    expect(await liveRes.json()).toEqual({ stats: corpusStats, source: 'supabase' });
+
+    const cachedRes = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies?corpus_stats=1', {
+        headers: { 'x-forwarded-for': '198.51.100.54' },
+      })
+    );
+    expect(cachedRes.status).toBe(200);
+    expect(maybeSingleMock).toHaveBeenCalledTimes(1);
+
+    // Pending row uses short s-maxage=300
+    cacheGlobal.__bookariumCorpusStatsCache?.clear();
+    maybeSingleMock.mockResolvedValueOnce({ data: { slug: 'global', stats: null }, error: null });
+    const pendingRes = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies?corpus_stats=1', {
+        headers: { 'x-forwarded-for': '198.51.100.55' },
+      })
+    );
+    expect(pendingRes.status).toBe(200);
+    expect(pendingRes.headers.get('cache-control')).toContain('s-maxage=300');
+
+    // Error returns 503 no-store
+    cacheGlobal.__bookariumCorpusStatsCache?.clear();
+    maybeSingleMock.mockResolvedValueOnce({ data: null, error: { message: 'boom' } });
+    const errRes = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies?corpus_stats=1', {
+        headers: { 'x-forwarded-for': '198.51.100.56' },
+      })
+    );
+    expect(errRes.status).toBe(503);
+    expect(errRes.headers.get('cache-control')).toContain('no-store');
   });
 });

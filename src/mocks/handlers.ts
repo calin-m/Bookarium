@@ -238,11 +238,81 @@ export const handlers = [
     const url = new URL(request.url, 'http://localhost:3000');
     const kind = url.searchParams.get('kind')?.trim().toLowerCase() || '';
     const authorSlug = url.searchParams.get('author_slug')?.trim().toLowerCase() || '';
-    if (kind && authorSlug) {
+    const collectionKind = url.searchParams.get('collection_kind')?.trim().toLowerCase() || '';
+    const collectionSlug = url.searchParams.get('collection_slug')?.trim().toLowerCase() || '';
+    const hasCollectionParams = Boolean(collectionKind || collectionSlug);
+    const hasCorpusStatsParam = url.searchParams.has('corpus_stats');
+    const corpusStatsVal = url.searchParams.get('corpus_stats')?.trim() || '';
+
+    const activeModes =
+      (kind ? 1 : 0) +
+      (authorSlug ? 1 : 0) +
+      (hasCollectionParams ? 1 : 0) +
+      (hasCorpusStatsParam ? 1 : 0);
+
+    if (activeModes > 1) {
       return HttpResponse.json(
-        { error: 'Specify either kind or author_slug, not both', source: 'cache' },
+        { error: 'Cannot combine kind, author_slug, collection, and corpus_stats parameters', source: 'cache' },
         { status: 400 }
       );
+    }
+    if (hasCorpusStatsParam) {
+      if (corpusStatsVal !== '1') {
+        return HttpResponse.json(
+          { error: 'Invalid corpus_stats parameter', source: 'cache' },
+          { status: 400 }
+        );
+      }
+      return HttpResponse.json({
+        stats: {
+          version: 1,
+          totalVolumes: 78215,
+          totalReads: 12000000,
+          datedAuthorsCount: 480,
+          distinctLanguages: 68,
+          topWorks: [{ id: 1342, title: 'Pride and Prejudice', downloadCount: 60000 }],
+          topAuthors: [{ name: 'Jane Austen', slug: 'jane-austen', count: 42, reads: 350000 }],
+          topSubjects: [{ label: 'Fiction', count: 24000 }],
+          centuries: { antiquity: 800, c19: 38000, c20: 19000 },
+          formats: { txt: 70000, epub: 8215 },
+          languages: { en: 62000, fr: 4000, de: 2500 },
+          clearance: { us: 78215, life70: 68000, life80: 62000, life100: 55000 },
+        },
+        source: 'cache',
+      });
+    }
+    if (hasCollectionParams) {
+      if (collectionKind !== 'category' && collectionKind !== 'reading_list') {
+        return HttpResponse.json(
+          { error: 'Invalid collection_kind parameter', source: 'cache' },
+          { status: 400 }
+        );
+      }
+      if (!/^[a-z0-9-]{1,80}$/.test(collectionSlug)) {
+        return HttpResponse.json(
+          { error: 'Invalid collection_slug parameter', source: 'cache' },
+          { status: 400 }
+        );
+      }
+      return HttpResponse.json({
+        kind: collectionKind,
+        slug: collectionSlug,
+        stats: {
+          version: 1,
+          totalVolumes: 12,
+          totalReads: 120000,
+          uniqueAuthors: 6,
+          distinctLanguages: 3,
+          topWorks: [{ id: 1342, title: 'Pride and Prejudice', downloadCount: 50000 }],
+          topAuthors: [{ name: 'Jane Austen', slug: 'jane-austen', count: 3, reads: 80000 }],
+          topSubjects: [{ label: 'Fiction', count: 10 }],
+          eras: { c19: 8, c18: 4 },
+          formats: { txt: 10, epub: 2 },
+          languages: { en: 10, fr: 1, de: 1 },
+          clearance: { us: 12, life70: 11, life80: 10, life100: 9 },
+        },
+        source: 'cache',
+      });
     }
     if (authorSlug) {
       if (!/^[a-z0-9-]{1,80}$/.test(authorSlug)) {
@@ -257,6 +327,7 @@ export const handlers = [
           version: 1,
           totalVolumes: 1,
           totalReads: 50000,
+          distinctLanguages: 1,
           topWorks: [{ id: 1342, title: 'Pride and Prejudice', downloadCount: 50000 }],
           topSubjects: [{ label: 'Fiction', count: 1 }],
           topBookshelves: [{ label: 'Classics', count: 1 }],
@@ -268,9 +339,27 @@ export const handlers = [
         source: 'cache',
       });
     }
-    if (kind && kind !== 'category' && kind !== 'reading_list' && kind !== 'author') {
+    if (
+      kind &&
+      kind !== 'category' &&
+      kind !== 'reading_list' &&
+      kind !== 'author' &&
+      kind !== 'genre' &&
+      kind !== 'language' &&
+      kind !== 'era' &&
+      kind !== 'corpus'
+    ) {
       return HttpResponse.json(
-        { categories: [], readingLists: [], authors: [], source: 'cache', error: 'Invalid kind' },
+        {
+          categories: [],
+          readingLists: [],
+          authors: [],
+          genres: [],
+          languages: [],
+          eras: [],
+          source: 'cache',
+          error: 'Invalid kind',
+        },
         { status: 400 }
       );
     }
@@ -278,6 +367,9 @@ export const handlers = [
       categories: !kind || kind === 'category' ? [...CURATED_CATEGORY_TAXONOMIES] : [],
       readingLists: !kind || kind === 'reading_list' ? [...CURATED_READING_LIST_TAXONOMIES] : [],
       authors: !kind || kind === 'author' ? [...CURATED_AUTHOR_TAXONOMIES] : [],
+      genres: [],
+      languages: [],
+      eras: [],
       source: 'cache',
     });
   }),

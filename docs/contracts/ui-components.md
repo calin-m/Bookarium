@@ -4,7 +4,7 @@
 
 > **Auto-Generated Contract Slice**: Compiled by [`scripts/generate-contracts-docs.js`](../../scripts/generate-contracts-docs.js) (`npm run docs:contracts` / `npm run docs:sync`). Contracted Focus Reader, Compendium, Account, Auth, Fellowship, and Catalog UI components.
 
-### Layer: UI & Feature Components (58 Contracted)
+### Layer: UI & Feature Components (61 Contracted)
 
 #### [`src/components/account/AccountActiveSessionsCard.tsx`](../../src/components/account/AccountActiveSessionsCard.tsx) *(Tier-2 Protected)*
 
@@ -186,9 +186,21 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumAcademicCitations.test.tsx`](../../src/components/compendium/CompendiumAcademicCitations.test.tsx) (1 test)
 
+#### [`src/components/compendium/CompendiumArchiveObservatory.tsx`](../../src/components/compendium/CompendiumArchiveObservatory.tsx)
+
+- **Intended Scope (`@scope`)**: Lazy-loaded zero-dependency macro Archive Observatory panel for `/compendium?tab=observatory` summarizing all indexed public-domain volumes across 4 KPIs (`Archive Volumes`, `Total 30d Reads`, `Languages`, `Indexed Collections`) and 4 views (`Overview & Clearance`, `Centuries & Subjects`, `Most-Read Classics`, `Top Authors`) via shared `CompendiumChartPrimitives`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Perform zero direct network or Supabase requests (receiving optional weekly `fullStats` via prop from `useCorpusStats`), compute every metric exclusively through `buildCorpusStatsSnapshot` (`src/lib/compendium-corpus-stats.ts`), disclose `full_catalog` weekly snapshot vs. `directory_fallback` scope explicitly, link `Most-Read Classics` bars to `?book=<id>` and verified `Top Authors` bars to `?author=<Name>`, and preserve Light/Dark/Sepia contrast, `tabular-nums`, and `motion-reduce:transition-none`.
+- **Design Rationale (`@rationale`)**:
+  - Offering a macro library observatory inside a lazy-loaded `/compendium` tab gives scholars whole-archive visibility at zero initial bundle cost and zero runtime `GROUP BY` scans.
+- **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/compendium/CompendiumArchiveObservatory.test.tsx`](../../src/components/compendium/CompendiumArchiveObservatory.test.tsx) (2 tests)
+
 #### [`src/components/compendium/CompendiumArchivePanels.tsx`](../../src/components/compendium/CompendiumArchivePanels.tsx)
 
-- **Intended Scope (`@scope`)**: Directory grids (`CompendiumAuthorsGridPanel`, shared `CompendiumTaxonomyGridPanel`, `CompendiumHubDirectoryGrid`), archive timeline view (`CompendiumTimelinePanel`), shared filter empty-state card (`CompendiumEmptyFilterState`), and dual-mode footer (`CompendiumPaginationFooter`) for `/compendium`, supporting default pagination (`12/24/48` with `Prev`, numeric page jump, and `Next`) plus optional progressive `Load More` browsing.
+- **Intended Scope (`@scope`)**: Directory grids (`CompendiumAuthorsGridPanel`, shared `CompendiumTaxonomyGridPanel`, `CompendiumHubDirectoryGrid` with live Genre/Language/Era volume counts, compact Language Distribution Share Bar, and clickable 6-Era Corpus strip), archive timeline view with zero-network interactive 7-century Author/Volume distribution histogram (`CompendiumTimelinePanel`), shared filter empty-state card (`CompendiumEmptyFilterState`), and dual-mode footer (`CompendiumPaginationFooter`) for `/compendium`, supporting default pagination (`12/24/48` with `Prev`, numeric page jump, and `Next`) plus optional progressive `Load More` browsing.
 - **Behavioral Invariants (`@invariant`)**:
   - Keep all directory grids and `CompendiumTimelinePanel` 100% in-memory over provided items/buckets, render `CompendiumEmptyFilterState` (with optional `onResetFilters` trigger) across all 6 filterable directory tabs when zero entries match, construct every hub route via `ROUTES.*`, and synchronize the editable page-jump input during render without `setState`-in-`useEffect`.
 - **Design Rationale (`@rationale`)**:
@@ -202,21 +214,21 @@
 
 - **Intended Scope (`@scope`)**: Author bibliography detail view (`data-testid="compendium-author-view"`) for `/compendium?author=<Name>` combining contributor metadata, overlapping-lifespan contemporaries, `Bibliography` / lazy `Statistics` sub-tabs (`next/dynamic` `CompendiumAuthorStats` + `useAuthorStats`), and Works vs. Related edition grids.
 - **Behavioral Invariants (`@invariant`)**:
-  - Reset `authorSubTab` back to `'bibliography'` during render whenever `selectedAuthorParam` changes (zero `setState`-in-`useEffect`), treat `isPlaceholderAuthorBooks` as loading so author switches never flash stale results, gate `useAuthorStats` strictly to when the `Statistics` tab is active and online, and construct every author/catalog link via `ROUTES.*` or `encodeURIComponent`.
+  - Reset `authorSubTab` back to `'bibliography'` during render whenever `selectedAuthorParam` changes (zero `setState`-in-`useEffect`), treat `isPlaceholderAuthorBooks` as loading on `Bibliography` so author switches never flash stale results while unblocking `Statistics` immediately when `authorStatsQuery.data?.stats` is already cached, gate `useAuthorStats` strictly to when the `Statistics` tab is active and online, thread `allCollections`/`onOpenCollection` for clickable `Archive Shelves`, and construct every author/catalog link via `ROUTES.*` or `encodeURIComponent`.
 - **Design Rationale (`@rationale`)**:
   - Moving the author profile, sub-tabs, and bibliography grids out of `CompendiumClient` isolates lazy statistics hydration and keeps the root atlas coordinator concise.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-090](../decisions/adr-085-092.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/compendium/CompendiumAuthorBibliographyView.test.tsx`](../../src/components/compendium/CompendiumAuthorBibliographyView.test.tsx) (2 tests)
+- **Test Contract**: [`src/components/compendium/CompendiumAuthorBibliographyView.test.tsx`](../../src/components/compendium/CompendiumAuthorBibliographyView.test.tsx) (3 tests)
 
 #### [`src/components/compendium/CompendiumAuthorStats.tsx`](../../src/components/compendium/CompendiumAuthorStats.tsx)
 
-- **Intended Scope (`@scope`)**: Lazy-loaded zero-dependency author analytics panel for `/compendium?author=<Name>` combining a 4-KPI summary strip, explicit full-catalog vs. sample-scope disclosure, and a 4-view multi-graph switcher (`Popularity` ranked `#1`–`#10` bars with `ChevronRight` and cold `onSelectBookId` click-through, `Subjects & Themes`, `Formats & Languages` with swatch-paired `Solo`/`Co-authored` Authorship Split and 3-color `Cleared`/`Restricted`/`Total` coverage bars, and `Lifespan & Eras` Gantt) rendered via semantic SVG and theme-native CSS variables.
+- **Intended Scope (`@scope`)**: Lazy-loaded zero-dependency author analytics panel for `/compendium?author=<Name>` combining a 4-KPI summary strip, explicit full-catalog vs. sample-scope disclosure, and a 4-view multi-graph switcher (`Popularity` ranked `#1`–`#10` bars with `ChevronRight` and cold `onSelectBookId` click-through, `Subjects & Themes` with clickable `Archive Shelves` linking into `?collection=<slug>`, `Formats & Languages` with swatch-paired `Solo`/`Co-authored` Authorship Split and 3-color `Cleared`/`Restricted`/`Total` coverage bars, and `Lifespan & Eras` Gantt) rendered via shared `CompendiumChartPrimitives`.
 - **Behavioral Invariants (`@invariant`)**:
   - Perform zero direct network or Supabase requests (receiving optional weekly `fullStats` via prop from `useAuthorStats`), compute every metric exclusively through `buildAuthorStatsSnapshot` (`src/lib/compendium-utils.ts`), disclose whether weekly `full_catalog` snapshots or visitor-country `limit: 48` samples back the view, render ranked clickable Popularity rows (`#1`–`#10` + `ChevronRight`) without redundant pinned readout banners, keep Authorship Split bars strictly `Solo` vs. `Co-authored` with separate translator/related lines, render color-coded statutory markers + 3-tick x-axis on Lifespan Gantt, apply `tabular-nums`, expose native button rows and `role="img"` SVG labels for WCAG accessibility, honor Light/Dark/Sepia CSS variables and `sepia:text-emerald-300`/`sepia:text-amber-300` contrast, and respect `prefers-reduced-motion` (`motion-reduce:transition-none`).
 - **Design Rationale (`@rationale`)**:
-  - Keeping author visualizations dependency-free eliminates ~105–125 kB of charting bundle weight, passes supply-chain/license gates with zero new packages, renders natively across all 3 Bookarium themes, and stays snappy and offline-resilient on phones and tablets.
+  - Keeping author visualizations dependency-free eliminates ~105–125 kB of charting bundle weight, passes supply-chain/license gates with zero new packages, renders natively across all 3 Bookarium themes, and shares primitives with `CompendiumCollectionStats`.
 - **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/compendium/CompendiumAuthorBibliographyView.tsx`](../../src/components/compendium/CompendiumAuthorBibliographyView.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
@@ -238,7 +250,7 @@
 
 - **Intended Scope (`@scope`)**: Floating bottom capsule dock for `/compendium` built on `AmbientCapsuleDock` and `useAmbientDockScrollState`, offering quick Search (or Back to Directory in `?author=` / `?collection=` modes), a slide-in `CompendiumFilterDrawer` trigger with active counter badge, 1-tap Quick Sort toggle, and context-aware Scroll to Top.
 - **Behavioral Invariants (`@invariant`)**:
-  - Reuse `AmbientCapsuleDock` + `useAmbientDockScrollState` + `resolveAccessibleScrollBehavior('smooth')`, delegate multi-field filtering to `<CompendiumFilterDrawer />` via `onOpenFilters` (mirroring `CatalogMobileBottomDock`), hide cleanly whenever `isDossierOpen` is true while the full-page inline book dossier view is open, hide the empty disabled Scroll-to-Top capsule at scroll top when no primary actions are available (e.g. `Historical Eras`), pin awake while Search or Filter drawer is open, dismiss open Search popover on `Escape` or outside `pointerdown`, and perform `0` network calls.
+  - Reuse `AmbientCapsuleDock` + `useAmbientDockScrollState` + `resolveAccessibleScrollBehavior('smooth')`, delegate multi-field filtering to `<CompendiumFilterDrawer />` via `onOpenFilters` (mirroring `CatalogMobileBottomDock`), hide cleanly whenever `isDossierOpen` is true while the full-page inline book dossier view is open, hide the empty disabled Scroll-to-Top capsule at scroll top when no primary actions are available (e.g. `Historical Eras`, `Observatory`), pin awake while Search or Filter drawer is open, dismiss open Search popover on `Escape` or outside `pointerdown`, and perform `0` network calls.
 - **Design Rationale (`@rationale`)**:
   - Adapting Bookarium's shared frosted capsule dock gives `/compendium` mobile-friendly one-handed search, drawer filtering, sorting, and back-to-top ergonomics consistent with Catalog, Bookshelf, Notebook, and Account.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
@@ -246,9 +258,21 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumBottomDock.test.tsx`](../../src/components/compendium/CompendiumBottomDock.test.tsx) (7 tests)
 
+#### [`src/components/compendium/CompendiumChartPrimitives.tsx`](../../src/components/compendium/CompendiumChartPrimitives.tsx)
+
+- **Intended Scope (`@scope`)**: Shared zero-dependency SVG/CSS visualization primitives for `/compendium` author and collection statistics panels (`CHART_SLICE_COLORS`, `StatsKpiCard`, `StatsScopeNotice`, `RankedPopularityBarList`, `HorizontalMetricBarList`, `SemanticDonutCard`, `ClearanceMetersCard`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Use strictly theme-native CSS variables and Light/Dark/Sepia-accessible contrast tokens (`sepia:text-emerald-300`, `sepia:text-amber-300`), enforce `tabular-nums`, expose `role="img"` labels on semantic SVGs and clearance bars, render clickable bars as native `<button>` elements with `ChevronRight`, and honor `motion-reduce:transition-none`.
+- **Design Rationale (`@rationale`)**:
+  - Extracting shared primitives eliminates duplicated donut, KPI, clearance, and metric-bar markup across `CompendiumAuthorStats` and `CompendiumCollectionStats` while keeping zero charting bundle dependencies.
+- **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
+- **AST Blast Radius**: 4 runtime, 0 type-only ([`src/components/compendium/CompendiumArchiveObservatory.tsx`](../../src/components/compendium/CompendiumArchiveObservatory.tsx), [`src/components/compendium/CompendiumArchivePanels.tsx`](../../src/components/compendium/CompendiumArchivePanels.tsx), [`src/components/compendium/CompendiumAuthorStats.tsx`](../../src/components/compendium/CompendiumAuthorStats.tsx), [`src/components/compendium/CompendiumCollectionStats.tsx`](../../src/components/compendium/CompendiumCollectionStats.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/compendium/CompendiumChartPrimitives.test.tsx`](../../src/components/compendium/CompendiumChartPrimitives.test.tsx) (4 tests)
+
 #### [`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx)
 
-- **Intended Scope (`@scope`)**: Interactive client workspace for `/compendium` uniting the 7-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, delegated inline `<CompendiumDirectoryFilterBar />` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with `Bibliography` default | lazy `Statistics` sub-tab, Works vs. Related partitioning, and in-memory Contemporaries), `?collection=<slug>` inline `<CompendiumCollectionView />` (Reading Lists / Categories with sibling pills and live jurisdiction filtering), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
+- **Intended Scope (`@scope`)**: Interactive client workspace for `/compendium` uniting the 8-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`, and lazy `Observatory`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, delegated inline `<CompendiumDirectoryFilterBar />` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with `Bibliography` default | lazy `Statistics` sub-tab, Works vs. Related partitioning, and in-memory Contemporaries), `?collection=<slug>` inline `<CompendiumCollectionView />` (Reading Lists / Categories with sibling pills and live jurisdiction filtering), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
 - **Behavioral Invariants (`@invariant`)**:
   - Route all dynamic URL transitions through `ROUTES.COMPENDIUM*` or `encodeURIComponent` using History API `window.history.pushState` (+ `popstate` and render-time `searchParamsKey` sync) so in-page tab/author/collection/dossier navigation incurs `0` Vercel RSC/Proxy round-trips, keep `?author=` and `?collection=` mutually exclusive, seed `useCatalogTaxonomies({ initialData })` into the shared 1h `['catalog-taxonomies']` React Query cache (aligned with `/api/books/taxonomies` `max-age=3600`), honor `stickyScrollEnabled` via `useScrollDirection` and register chrome state with `useRegisterAppShellChrome` (rendering fallback `<Navbar />` only outside `<AppShellChromeProvider>`), support same-tab `Compendium` click reset back to directory root + smooth scroll-to-top, gate mobile horizontal view-swipe navigation (`useMobileViewSwipe` + `useViewSwipeTransition`) behind `useTouchDevice()` and mobile viewport checks (`data-view-transition-stage="true"` on `<main>`, disabled while the filter drawer or `?book=` dossier is open, with `data-no-swipe="true"` on `CompendiumBottomDock` and `EditorialUnderlineTabs`), delegate staged inline filter drafts (`<CompendiumDirectoryFilterBar />` via `onCommitFilters`, zero `setState`-in-`useEffect`), clear `query` when switching directory tabs so cross-tab filters do not leave subsequent tabs empty, persist directory `browseMode` (`pagination`/`load_more`) and `pageSize` (`12`/`24`/`48`, default `DEFAULT_COMPENDIUM_PAGE_SIZE = 24`) via `usePreferencesStore` gated by `useHasMounted()` + `schedulePreferencesCloudSync()`, query `/api/books` strictly with bounded `limit: 48` when `?author=` or `?collection=` is active (treating `isPlaceholderData` as loading so switches never flash stale results), hide `<CompendiumBottomDock />` while the full-page inline dossier view is open, and degrade gracefully with an explicit notice when `useNetworkStatus().isOffline` is true.
 - **Design Rationale (`@rationale`)**:
@@ -256,31 +280,43 @@
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md), [ADR-090](../decisions/adr-085-092.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 1 runtime, 3 type-only ([`src/app/(app)/compendium/page.tsx`](<../../src/app/(app)/compendium/page.tsx>), [`src/components/compendium/CompendiumBottomDock.tsx`](../../src/components/compendium/CompendiumBottomDock.tsx) *(type)*, [`src/components/compendium/CompendiumDirectoryFilterBar.tsx`](../../src/components/compendium/CompendiumDirectoryFilterBar.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/compendium/CompendiumClient.test.tsx`](../../src/components/compendium/CompendiumClient.test.tsx) (15 tests)
+- **Test Contract**: [`src/components/compendium/CompendiumClient.test.tsx`](../../src/components/compendium/CompendiumClient.test.tsx) (18 tests)
+
+#### [`src/components/compendium/CompendiumCollectionStats.tsx`](../../src/components/compendium/CompendiumCollectionStats.tsx)
+
+- **Intended Scope (`@scope`)**: Lazy-loaded zero-dependency collection analytics panel for `/compendium?collection=<slug>` (Reading Lists & Archive Categories) combining a 4-KPI summary strip (`Indexed Volumes`, `Total Reads`, `Collection Rank`, `Unique Authors`), explicit full-catalog vs. sample-scope disclosure, and a 4-view switcher (`Popularity`, `Top Authors`, `Subjects & Eras`, `Formats & Languages` with 4-statute clearance meters) rendered via shared `CompendiumChartPrimitives`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Perform zero direct network or Supabase requests (receiving optional weekly `fullStats` via prop from `useCollectionStats`), compute every metric strictly through `buildCollectionStatsSnapshot` (`src/lib/compendium-collection-stats.ts`), link verified `Top Authors` rows into `?author=<Name>` and `Popularity` rows into `?book=<ID>`, preserve Light/Dark/Sepia contrast, `tabular-nums`, and `motion-reduce:transition-none`.
+- **Design Rationale (`@rationale`)**:
+  - Mirroring `CompendiumAuthorStats` with collection-tailored `Top Authors` and `Historical Era Spread` views lets scholars inspect all 366 Reading Lists and Categories without runtime `GROUP BY` scans or charting bundle weight.
+- **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/compendium/CompendiumCollectionView.tsx`](../../src/components/compendium/CompendiumCollectionView.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/compendium/CompendiumCollectionStats.test.tsx`](../../src/components/compendium/CompendiumCollectionStats.test.tsx) (1 test)
 
 #### [`src/components/compendium/CompendiumCollectionView.tsx`](../../src/components/compendium/CompendiumCollectionView.tsx)
 
-- **Intended Scope (`@scope`)**: Inline Reading List / Archive Category detail view (`data-testid="compendium-collection-view"`) for `/compendium?collection=<slug>` combining taxonomy metadata, public SEO hub link, sibling collection pills, sort controls, and text-only edition tiles routing into `<CompendiumBookDossier />`.
+- **Intended Scope (`@scope`)**: Inline Reading List / Archive Category detail view (`data-testid="compendium-collection-view"`) for `/compendium?collection=<slug>` combining taxonomy metadata, public SEO hub link, sibling collection pills, `Volumes` / lazy `Statistics` sub-tabs (`next/dynamic` `CompendiumCollectionStats` + `useCollectionStats`), sort controls, and text-only edition tiles routing into `<CompendiumBookDossier />`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Keep all sibling switching strictly in-SPA via `onOpenCollection`, route canonical SEO links through `ROUTES.COLLECTION(slug)` with `prefetch={false}`, treat `isPlaceholderBooks` as loading so collection switches never flash stale results, display explicit capped-48 disclosure when `book_count > books.length && books.length >= 48`, render zero runtime book covers, and show clear empty/unknown-collection and offline states.
+  - Reset `collectionSubTab` back to `'volumes'` during render whenever `selectedCollectionParam` changes (zero `setState`-in-`useEffect`), keep all sibling switching strictly in-SPA via `onOpenCollection`, route canonical SEO links through `ROUTES.COLLECTION(slug)` with `prefetch={false}`, treat `isPlaceholderBooks` as loading on `Volumes` while unblocking `Statistics` immediately when `collectionStatsQuery.data?.stats` is already cached, gate `useCollectionStats` strictly to when the `Statistics` tab is active and online, display explicit capped-48 disclosure when `book_count > books.length && books.length >= 48`, render zero runtime book covers, and show clear empty/unknown-collection and offline states.
 - **Design Rationale (`@rationale`)**:
-  - Providing an inline `?collection=` view keeps Reading List and Category browsing inside the persistent `/compendium` app shell with live visitor copyright filtering and React Query caching while preserving canonical `(public)` `/collections/[slug]` pages for search engines.
+  - Providing an inline `?collection=` view with lazy full-corpus statistics keeps Reading List and Category exploration inside the persistent `/compendium` app shell with live visitor copyright filtering and React Query caching while preserving canonical `(public)` `/collections/[slug]` pages for search engines.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-090](../decisions/adr-085-092.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/compendium/CompendiumCollectionView.test.tsx`](../../src/components/compendium/CompendiumCollectionView.test.tsx) (2 tests)
+- **Test Contract**: [`src/components/compendium/CompendiumCollectionView.test.tsx`](../../src/components/compendium/CompendiumCollectionView.test.tsx) (3 tests)
 
 #### [`src/components/compendium/CompendiumDirectoryFilterBar.tsx`](../../src/components/compendium/CompendiumDirectoryFilterBar.tsx)
 
 - **Intended Scope (`@scope`)**: Inline search, minimum-books, historical-era, sort filter form (`data-testid="compendium-filter-form"`) and A–Z initial-letter jump bar for `/compendium` directory browsing.
 - **Behavioral Invariants (`@invariant`)**:
-  - Stage `draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, and `draftTaxonomySort` locally and sync from committed props during render via `prevInlineSync` (zero `setState`-in-`useEffect`), isolating keystrokes from the parent directory grid until `<form>` submit (`Filter` button or `Enter`); keep immediate clear on `Escape` and clear buttons; hide the form when `activeTab === 'eras'` and on `< 640px` mobile screens (`hidden sm:flex`) in favor of `CompendiumBottomDock` + `CompendiumFilterDrawer`; hide the inline A–Z jump bar on `< 640px` mobile screens (`hidden sm:flex`) to avoid duplicating the drawer grid; and omit `data-no-swipe` from the wrapped A–Z jump bar so horizontal view swipes stay uninterrupted.
+  - Stage `draftQuery`, `draftMinBooksInput`, `draftEraId`, `draftAuthorSort`, and `draftTaxonomySort` locally and sync from committed props during render via `prevInlineSync` (zero `setState`-in-`useEffect`), isolating keystrokes from the parent directory grid until `<form>` submit (`Filter` button or `Enter`); keep immediate clear on `Escape` and clear buttons; hide the form when `activeTab === 'eras'` or `activeTab === 'observatory'` and on `< 640px` mobile screens (`hidden sm:flex`) in favor of `CompendiumBottomDock` + `CompendiumFilterDrawer`; hide the inline A–Z jump bar on `< 640px` mobile screens (`hidden sm:flex`) to avoid duplicating the drawer grid; and omit `data-no-swipe` from the wrapped A–Z jump bar so horizontal view swipes stay uninterrupted.
 - **Design Rationale (`@rationale`)**:
   - Isolating draft input state inside its own leaf component prevents typing in the Compendium filter box from re-rendering 48 author cards or timeline buckets on every keystroke.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-090](../decisions/adr-085-092.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/compendium/CompendiumDirectoryFilterBar.test.tsx`](../../src/components/compendium/CompendiumDirectoryFilterBar.test.tsx) (2 tests)
+- **Test Contract**: [`src/components/compendium/CompendiumDirectoryFilterBar.test.tsx`](../../src/components/compendium/CompendiumDirectoryFilterBar.test.tsx) (3 tests)
 
 #### [`src/components/compendium/CompendiumDossierActionRail.tsx`](../../src/components/compendium/CompendiumDossierActionRail.tsx)
 

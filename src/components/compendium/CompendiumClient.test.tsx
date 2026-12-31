@@ -769,4 +769,80 @@ describe('CompendiumClient', () => {
     expect(screen.getByTestId('compendium-directory-view')).toBeInTheDocument();
     pushStateSpy.mockRestore();
   });
+
+  it('cross-navigates from Collection Statistics Top Authors directly to inline ?author= view', async () => {
+    const sampleBook = {
+      id: 1342,
+      title: 'Pride and Prejudice',
+      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+      translators: [],
+      subjects: ['Fiction'],
+      bookshelves: ['Harvard Classics'],
+      languages: ['en'],
+      copyright: false,
+      media_type: 'Text',
+      formats: {},
+      download_count: 50000,
+      content_format: 'txt' as const,
+    };
+    vi.spyOn(useBooksModule, 'useBooks').mockReturnValue({
+      data: { results: [sampleBook], count: 1, source: 'supabase' },
+      isLoading: false,
+      isPlaceholderData: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useBooksModule.useBooks>);
+
+    currentSearchParams = new URLSearchParams('collection=harvard-classics');
+    renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+    fireEvent.click(screen.getByTestId('compendium-collection-tab-statistics'));
+    expect(await screen.findByTestId('compendium-collection-stats')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('collection-stats-tab-authors'));
+    fireEvent.click(screen.getByTestId('collection-stats-author-bar-jane-austen'));
+    expect(screen.getByTestId('compendium-author-view')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Jane Austen' })).toBeInTheDocument();
+  });
+
+  it('sorts Genres/Languages by weekly bookCount and falls back to verified author counts on Eras pre-sync', () => {
+    currentSearchParams = new URLSearchParams('tab=genres');
+    renderWithQuery(
+      <CompendiumClient
+        initialTaxonomies={{
+          ...sampleTaxonomies,
+          genres: [
+            { kind: 'genre', slug: 'poetry', raw_value: 'poetry', label: 'Poetry', book_count: 5000, us_book_count: 5000 },
+            { kind: 'genre', slug: 'fiction', raw_value: 'fiction', label: 'Fiction', book_count: 20000, us_book_count: 20000 },
+          ],
+          languages: [
+            { kind: 'language', slug: 'en', raw_value: 'en', label: 'English', book_count: 60000, us_book_count: 60000 },
+            { kind: 'language', slug: 'fr', raw_value: 'fr', label: 'French (Français)', book_count: 4000, us_book_count: 4000 },
+          ],
+          eras: [],
+        }}
+      />
+    );
+
+    expect(screen.getByRole('link', { name: /Fiction\s*20,000 volumes/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Poetry\s*5,000 volumes/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Languages' }));
+    expect(screen.getByTestId('compendium-language-share-bar')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /English\s*60,000 volumes/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Historical Eras' }));
+    expect(screen.getByTestId('compendium-era-distribution-bar')).toHaveTextContent(
+      /Verified Authors Across 6 Historical Eras/i
+    );
+  });
+
+  it('opens the lazy Archive Observatory tab via ?tab=observatory with 0 RSC pushes', async () => {
+    const pushStateSpy = vi.spyOn(window.history, 'pushState');
+    renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Observatory' }));
+    expect(pushStateSpy).toHaveBeenCalledWith(null, '', '/compendium?tab=observatory');
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(await screen.findByTestId('compendium-archive-observatory')).toBeInTheDocument();
+    expect(screen.queryByTestId('compendium-filter-form')).not.toBeInTheDocument();
+    pushStateSpy.mockRestore();
+  });
 });
