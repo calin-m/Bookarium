@@ -1,7 +1,7 @@
 /**
  * @module src/lib/r2-client
  * @scope Server-only Cloudflare R2 S3-compatible AWS SigV4 fetch, HEAD existence check, bounded archive stream (`books/<id>.epub`, `books/<id>.html.zip`), and gzip decompression client for private book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`).
- * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `isAllowedR2EndpointUrl()` and `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside a per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` guard inside `fetchR2BookArchiveStream` via `clearHeaderTimeout()`/`detachExternalSignal()`, and bound streamed cover payloads (`MAX_R2_COVER_BYTES` with `0xFF 0xD8 0xFF` JPEG magic-byte verification), gzip decompression output (`MAX_R2_BOOK_BYTES` via `gunzipBounded` pre-header validation before chunked `64 KiB` `ReadableStream` output in `fetchR2BookTextStream`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
+ * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `isAllowedR2EndpointUrl()` and `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` (`20s`) / `R2_STREAM_IDLE_TIMEOUT_MS` (`15s`) guards inside `fetchR2BookArchiveStream` and `fetchR2BookTextStream` (releasing `payloadRef`, timers, and abort listeners on close, error, or cancel), and bound streamed cover payloads (`MAX_R2_COVER_BYTES` with `0xFF 0xD8 0xFF` JPEG magic-byte verification), gzip decompression output (`MAX_R2_BOOK_BYTES` via `gunzipBounded` pre-header validation before chunked `64 KiB` `ReadableStream` output in `fetchR2BookTextStream`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
  * @invariant Return explicit `'unconfigured'` status when `R2_*` credentials are absent so local unconfigured environments fail closed predictably (`404`/`503`) without unhandled configuration errors or Project Gutenberg fallbacks, and emit sanitized structured JSON error diagnostics (`reason`, `upstreamStatus`) without logging signed URLs or credentials.
  * @rationale Using built-in `node:crypto` AWS Signature V4 signing and bounded `node:zlib` `gunzip` keeps R2 reads completely dependency-free, fast on serverless Node runtimes, and resilient against decompression bombs or open redirects.
  * @adr ADR-016, ADR-082, ADR-084, ADR-089
@@ -15,6 +15,7 @@ const MAX_R2_BOOK_GZIP_BYTES = MAX_R2_BOOK_BYTES;
 export const MAX_R2_ARCHIVE_BYTES = 25 * 1024 * 1024;
 export const MAX_R2_COVER_BYTES = 2 * 1024 * 1024;
 export const R2_DEFAULT_TIMEOUT_MS = 10_000;
+export const R2_STREAM_IDLE_TIMEOUT_MS = 15_000;
 export const R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS = 20_000;
 const MAX_R2_BOOK_ID = 10_000_000;
 
@@ -84,6 +85,7 @@ export type R2BookTextStreamFetchResult =
 export interface R2BookTextStreamOptions {
   maxCacheChars?: number;
   onCompleteText?: (fullText: string) => void;
+  streamIdleTimeoutMs?: number;
 }
 
 export function isHtmlPayload(contentType: string | null | undefined, bodySnippet?: string): boolean {
@@ -884,25 +886,92 @@ export async function fetchR2BookTextStream(
     }
   }
 
-  const payloadBytes = new Uint8Array(
+  const idleTimeoutMs =
+    typeof options?.streamIdleTimeoutMs === 'number' && options.streamIdleTimeoutMs > 0
+      ? options.streamIdleTimeoutMs
+      : R2_STREAM_IDLE_TIMEOUT_MS;
+  let payloadRef: Uint8Array | null = new Uint8Array(
     decompressed.buffer,
     decompressed.byteOffset,
     decompressed.byteLength
   );
   let offset = 0;
+  let streamClosed = false;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let onAbort: (() => void) | null = null;
+
+  const clearIdleTimer = () => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  };
+
+  const cleanup = () => {
+    clearIdleTimer();
+    payloadRef = null;
+    if (onAbort && externalSignal) {
+      externalSignal.removeEventListener('abort', onAbort);
+      onAbort = null;
+    }
+  };
+
+  const armIdleTimer = (controller: ReadableStreamDefaultController<Uint8Array>) => {
+    clearIdleTimer();
+    idleTimer = setTimeout(() => {
+      if (streamClosed) return;
+      streamClosed = true;
+      cleanup();
+      controller.error(new Error('R2 text stream idle timeout exceeded.'));
+    }, idleTimeoutMs);
+    if (typeof idleTimer === 'object' && idleTimer !== null && 'unref' in idleTimer) {
+      (idleTimer as { unref?: () => void }).unref?.();
+    }
+  };
 
   const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      if (externalSignal?.aborted) {
+        streamClosed = true;
+        cleanup();
+        controller.error(externalSignal.reason ?? new Error('R2 text stream aborted.'));
+        return;
+      }
+      if (externalSignal) {
+        onAbort = () => {
+          if (streamClosed) return;
+          streamClosed = true;
+          cleanup();
+          controller.error(externalSignal.reason ?? new Error('R2 text stream aborted.'));
+        };
+        externalSignal.addEventListener('abort', onAbort, { once: true });
+      }
+      armIdleTimer(controller);
+    },
     pull(controller) {
-      if (offset >= payloadBytes.byteLength) {
+      if (streamClosed || !payloadRef) {
+        return;
+      }
+      armIdleTimer(controller);
+      if (offset >= payloadRef.byteLength) {
+        streamClosed = true;
+        cleanup();
         controller.close();
         return;
       }
-      const end = Math.min(offset + R2_TEXT_STREAM_CHUNK_BYTES, payloadBytes.byteLength);
-      controller.enqueue(payloadBytes.subarray(offset, end));
+      const end = Math.min(offset + R2_TEXT_STREAM_CHUNK_BYTES, payloadRef.byteLength);
+      const chunk = payloadRef.subarray(offset, end);
       offset = end;
+      controller.enqueue(chunk);
+      if (offset >= payloadRef.byteLength) {
+        streamClosed = true;
+        cleanup();
+        controller.close();
+      }
     },
     cancel() {
-      offset = payloadBytes.byteLength;
+      streamClosed = true;
+      cleanup();
     },
   });
 

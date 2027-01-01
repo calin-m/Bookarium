@@ -1,7 +1,7 @@
 /**
  * @module src/lib/offline-cover-cache
  * @scope Dependency-injected browser cover cache engine (`createOfflineCoverCache`) managing the in-memory `coverObjectUrlCache` MRU map, pinned offline cover protection (`pinnedOfflineCoverIds`), concurrency-bounded background cover warming (`warmCoverCache`, `resetCoverWarmState`), magic-byte raster validation, and bounded IndexedDB `cover_cache` LRU persistence, `clearCoverCache()`, and dual-store reads.
- * @invariant Validate raster cover image magic bytes (`isValidRasterImageBlob`) before persisting cover blobs; lookup cover art in-memory with MRU promotion and across IndexedDB via a single-transaction dual-store read (`[storeName, coverCacheStoreName]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `maxCachedCovers` and `coverCacheTtlMs` with throttled `cachedAt` LRU touch past `COVER_LRU_TOUCH_THRESHOLD_MS`); guard overflow `store.getAll()` reads behind `store.count()` when supported, settle overflow deletes on `transaction.oncomplete`/`onerror`/`onabort`, and bound `warmedCoverIds` at `MAX_WARMED_COVER_IDS`; expose `clearCoverCache()` freeing transient covers while keeping pinned offline shelf artwork; populate via same-origin `/covers/<id>.jpg` (`buildR2CoverUrl`) with `{ cache: 'force-cache' }`; pin downloaded `offline_books` cover `blob:` URLs so LRU eviction never revokes live offline shelf artwork; honor HTTP `429 Retry-After` cooldowns on background warming; and maintain zero imports from `offline-storage.ts`.
+ * @invariant Validate raster cover image magic bytes (`isValidRasterImageBlob`) before persisting cover blobs; lookup cover art in-memory with MRU promotion and across IndexedDB via a single-transaction dual-store read (`[storeName, coverCacheStoreName]`, returning `offline_books.coverBlob` before non-expired `cover_cache.blob` capped at `maxCachedCovers` and `coverCacheTtlMs` with throttled `cachedAt` LRU touch past `COVER_LRU_TOUCH_THRESHOLD_MS`); guard overflow `store.getAll()` reads behind `store.count()` when supported, settle overflow deletes on `transaction.oncomplete`/`onerror`/`onabort`, and bound `warmedCoverIds` at `MAX_WARMED_COVER_IDS`; protect `drainCoverWarmQueue` and `fetchAndPatchOfflineCover` with a monotonic reset epoch (`coverWarmEpoch`) and `AbortController` cancellation inside `resetCoverWarmState()` so wiped sessions never receive stale cover blobs; expose `clearCoverCache()` freeing transient covers while keeping pinned offline shelf artwork; populate via same-origin `/covers/<id>.jpg` (`buildR2CoverUrl`) with `{ cache: 'force-cache' }`; pin downloaded `offline_books` cover `blob:` URLs so LRU eviction never revokes live offline shelf artwork; honor HTTP `429 Retry-After` cooldowns on background warming; and maintain zero imports from `offline-storage.ts`.
  * @rationale Isolating cover LRU caching, `blob:` lifecycle management, and background warming behind a dependency-injected factory decouples `offline-storage.ts` with zero circular imports and enables fast deterministic unit testing.
  * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-082, ADR-086, ADR-089
  */
@@ -78,8 +78,10 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
   const warmedCoverIds = new Set<number>();
   const coverWarmQueue: number[] = [];
   const MAX_WARMED_COVER_IDS = Math.max(1, maxCachedCovers * 2);
+  const activeCoverWarmControllers = new Set<AbortController>();
   let activeCoverWarmCount = 0;
   let coverWarmCooldownUntil = 0;
+  let coverWarmEpoch = 0;
 
   function markCoverIdWarmed(bookId: number): void {
     if (warmedCoverIds.has(bookId)) {
@@ -399,10 +401,17 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
 
       inFlightCoverWarms.add(nextId);
       activeCoverWarmCount++;
+      const runEpoch = coverWarmEpoch;
+      const controller =
+        typeof AbortController !== 'undefined' ? new AbortController() : null;
+      if (controller) {
+        activeCoverWarmControllers.add(controller);
+      }
 
       void (async () => {
         try {
           const existing = await getOfflineBookCover(nextId);
+          if (runEpoch !== coverWarmEpoch) return;
           if (existing) {
             getOrCreateMemoryCoverUrl(nextId, existing);
             markCoverIdWarmed(nextId);
@@ -413,7 +422,9 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
           if (!coverUrl) return;
           const res = await fetch(coverUrl, {
             cache: 'force-cache',
+            ...(controller ? { signal: controller.signal } : {}),
           });
+          if (runEpoch !== coverWarmEpoch) return;
           if (res.status === 429) {
             const retryAfterRaw = res.headers?.get('Retry-After');
             const retrySeconds = retryAfterRaw ? parseInt(retryAfterRaw, 10) : NaN;
@@ -433,13 +444,16 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
               !ct.includes('image/svg')
             ) {
               const blob = await res.blob();
+              if (runEpoch !== coverWarmEpoch) return;
               if (
                 blob &&
                 blob.size > 0 &&
                 blob.size <= MAX_COVER_CACHE_BYTES &&
                 (await isValidRasterImageBlob(blob))
               ) {
+                if (runEpoch !== coverWarmEpoch) return;
                 await saveCachedCoverBlob(nextId, blob);
+                if (runEpoch !== coverWarmEpoch) return;
                 markCoverIdWarmed(nextId);
               }
             }
@@ -447,9 +461,14 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
         } catch {
           // Non-blocking background cover warming fallback
         } finally {
-          inFlightCoverWarms.delete(nextId);
-          activeCoverWarmCount = Math.max(0, activeCoverWarmCount - 1);
-          drainCoverWarmQueue();
+          if (controller) {
+            activeCoverWarmControllers.delete(controller);
+          }
+          if (runEpoch === coverWarmEpoch) {
+            inFlightCoverWarms.delete(nextId);
+            activeCoverWarmCount = Math.max(0, activeCoverWarmCount - 1);
+            drainCoverWarmQueue();
+          }
         }
       })();
     }
@@ -474,6 +493,15 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
   }
 
   function resetCoverWarmState(): void {
+    coverWarmEpoch += 1;
+    for (const controller of activeCoverWarmControllers) {
+      try {
+        controller.abort();
+      } catch {
+        // Non-blocking abort isolation
+      }
+    }
+    activeCoverWarmControllers.clear();
     warmedCoverIds.clear();
     inFlightCoverWarms.clear();
     coverWarmQueue.length = 0;
@@ -520,10 +548,20 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
 
   async function fetchAndPatchOfflineCover(bookId: number): Promise<void> {
     if (typeof window === 'undefined' || !navigator.onLine) return;
+    const runEpoch = coverWarmEpoch;
+    const controller =
+      typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (controller) {
+      activeCoverWarmControllers.add(controller);
+    }
     try {
       const coverUrl = buildR2CoverUrl(bookId);
       if (!coverUrl) return;
-      const res = await fetch(coverUrl, { cache: 'force-cache' });
+      const res = await fetch(coverUrl, {
+        cache: 'force-cache',
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      if (runEpoch !== coverWarmEpoch) return;
       if (res.ok) {
         const contentType = (res.headers?.get?.('content-type') || '').toLowerCase();
         if (
@@ -532,18 +570,24 @@ export function createOfflineCoverCache<TRecord extends OfflineCoverCacheRecordM
           !contentType.includes('image/svg')
         ) {
           const blob = await res.blob();
+          if (runEpoch !== coverWarmEpoch) return;
           if (
             blob &&
             blob.size > 0 &&
             blob.size <= MAX_COVER_CACHE_BYTES &&
             (await isValidRasterImageBlob(blob))
           ) {
+            if (runEpoch !== coverWarmEpoch) return;
             await patchOfflineBookCover(bookId, blob);
           }
         }
       }
     } catch {
       // Non-blocking background fetch
+    } finally {
+      if (controller) {
+        activeCoverWarmControllers.delete(controller);
+      }
     }
   }
 

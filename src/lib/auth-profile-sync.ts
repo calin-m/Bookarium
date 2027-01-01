@@ -1,8 +1,8 @@
 /**
  * @module src/lib/auth-profile-sync
  * @scope Cloud profile hydration, passive sync reconciliation, profile mutations, and write-only pre-sign-out profile queue flushing for `useAuthStore`.
- * @invariant Hydrate owner profiles via `get_own_profile()` RPC first (falling back to explicit non-sensitive column projection only when RPC is unavailable), validate/normalize usernames before DB writes, enforce explicit writable-column allowlisting via `sanitizeProfileUpdatePayload`, pre-read remote profile state before flushing pending offline `preferences` patches so stale `preferences.updatedAt` values never clobber newer cloud settings, and scope every `pendingProfileUpdates` flush strictly to `{ userId, patch }` matching `user.id`.
- * @invariant `flushPendingProfileUpdates(userId)` performs a write-only `.update(...)` flush without triggering a redundant `get_own_profile()` read and short-circuits immediately when `pendingProfileUpdates` has no valid entry for `userId` or when offline; username/display-name edits skip `fetchFellowshipData` when fellowship is already synced with zero circles and zero symposiums; successful public profile or visibility mutations clear `clearPublicScholarProfileCache()` and trigger non-blocking same-origin `POST /api/profiles/revalidate` (`ROUTES.API_PROFILE_REVALIDATE`, passing optional `previousUsername`); transient online write errors for preferences-only payloads (`isPreferencesOnlyPayload`, ignoring auto-stamped `updated_at`) enqueue `pendingProfileUpdates`, merge optimistically into `profile`, and call `profileSyncController.invalidateCooldown(user.id)` so reconnect/visibility syncs recover cleanly.
+ * @invariant Hydrate owner profiles via `get_own_profile()` RPC first (falling back to explicit non-sensitive column projection only when RPC is unavailable), validate/normalize usernames before DB writes and route every `username` mutation through rate-limited `update_scholar_username(TEXT)` RPC via `applyProfilePatch` (omitting `username` from `.from('profiles').update(...)` except on `PGRST202`/`42883` legacy fallback), enforce explicit writable-column allowlisting via `sanitizeProfileUpdatePayload`, pre-read remote profile state before flushing pending offline `preferences` patches so stale `preferences.updatedAt` values never clobber newer cloud settings, and scope every `pendingProfileUpdates` flush strictly to `{ userId, patch }` matching `user.id`.
+ * @invariant `flushPendingProfileUpdates(userId)` performs a write-only `applyProfilePatch(...)` flush without triggering a redundant `get_own_profile()` read and short-circuits immediately when `pendingProfileUpdates` has no valid entry for `userId` or when offline; username/display-name edits skip `fetchFellowshipData` when fellowship is already synced with zero circles and zero symposiums; successful public profile or visibility mutations clear `clearPublicScholarProfileCache()` and trigger non-blocking same-origin `POST /api/profiles/revalidate` (`ROUTES.API_PROFILE_REVALIDATE`, passing optional `previousUsername`); transient online write errors for preferences-only payloads (`isPreferencesOnlyPayload`, ignoring auto-stamped `updated_at`) enqueue `pendingProfileUpdates`, merge optimistically into `profile`, and call `profileSyncController.invalidateCooldown(user.id)` so reconnect/visibility syncs recover cleanly.
  * @rationale Decoupling profile cloud RPC/reconciliation from `useAuthStore` shrinks store surface area while preserving injected `profileSyncController` cooldowns and dynamic circularity-safe preference reconciliation.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
  */
@@ -14,6 +14,7 @@ import { createUserSyncController } from '@/lib/sync-primitives';
 import {
   extractPendingProfileEntry,
   extractSupabaseError,
+  isRpcUnavailableError,
   sanitizeProfileUpdatePayload,
   validateUsername,
 } from '@/lib/auth-payload-utils';
@@ -108,6 +109,70 @@ function hasPublicProfileMutation(payload: Record<string, unknown>): boolean {
   return PUBLIC_PROFILE_MUTATION_KEYS.some((key) => key in payload);
 }
 
+const USERNAME_RPC_ERROR_MESSAGES: Record<string, string> = {
+  taken: 'This scholar handle is already taken. Please choose another.',
+  rate_limited: 'Too many username change attempts. Please wait a few minutes and try again.',
+  invalid_handle: 'Invalid username format.',
+};
+
+async function applyProfilePatch(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  patch: Partial<Profile>,
+  currentUsername?: string | null
+): Promise<{ error: { message: string } | null }> {
+  const hasUsernameField = 'username' in patch;
+  const restPatch: Partial<Profile> = { ...patch };
+  delete restPatch.username;
+
+  if (hasUsernameField) {
+    const targetUsername = patch.username ?? null;
+    const isUnchangedKnown =
+      currentUsername !== undefined && (currentUsername ?? null) === targetUsername;
+
+    if (!isUnchangedKnown) {
+      if (typeof supabase.rpc !== 'function') {
+        const { error } = await supabase.from('profiles').update(patch).eq('id', userId);
+        return { error: error ? { message: error.message } : null };
+      }
+
+      const rpcRes = await supabase.rpc('update_scholar_username', {
+        new_username: targetUsername,
+      });
+      const rpcErr = extractSupabaseError(rpcRes);
+      if (rpcErr) {
+        if (isRpcUnavailableError(rpcErr, 'update_scholar_username')) {
+          const { error } = await supabase.from('profiles').update(patch).eq('id', userId);
+          return { error: error ? { message: error.message } : null };
+        }
+        return { error: { message: rpcErr.message || 'Failed to update username.' } };
+      }
+
+      const rawRow =
+        rpcRes && 'data' in rpcRes
+          ? Array.isArray(rpcRes.data)
+            ? rpcRes.data[0]
+            : rpcRes.data
+          : null;
+      const rpcStatus =
+        rawRow && typeof rawRow === 'object' && 'status' in rawRow
+          ? String((rawRow as { status?: unknown }).status ?? '')
+          : '';
+      if (rpcStatus in USERNAME_RPC_ERROR_MESSAGES) {
+        return { error: { message: USERNAME_RPC_ERROR_MESSAGES[rpcStatus] } };
+      }
+    }
+  }
+
+  const remainingNonTimestampKeys = Object.keys(restPatch).filter((key) => key !== 'updated_at');
+  if (remainingNonTimestampKeys.length === 0) {
+    return { error: null };
+  }
+
+  const { error } = await supabase.from('profiles').update(restPatch).eq('id', userId);
+  return { error: error ? { message: error.message } : null };
+}
+
 /**
  * Creates profile hydration, sync, mutation, and write-only pre-sign-out flush actions
  * bound to the shared `profileSyncController`.
@@ -186,10 +251,12 @@ export function createAuthProfileActions(
                       : {}
                   );
                 } else {
-                  const { error: flushErr } = await supabase
-                    .from('profiles')
-                    .update(patchToFlush)
-                    .eq('id', user.id);
+                  const { error: flushErr } = await applyProfilePatch(
+                    supabase,
+                    user.id,
+                    patchToFlush,
+                    preReadProfile.profileData?.username
+                  );
                   if (!flushErr) {
                     set((s) =>
                       s.pendingProfileUpdates === pendingProfileUpdates
@@ -208,10 +275,12 @@ export function createAuthProfileActions(
                   }
                 }
               } else {
-                const { error: flushErr } = await supabase
-                  .from('profiles')
-                  .update(validEntry.patch)
-                  .eq('id', user.id);
+                const { error: flushErr } = await applyProfilePatch(
+                  supabase,
+                  user.id,
+                  validEntry.patch,
+                  get().profile?.username
+                );
                 if (!flushErr) {
                   set((s) =>
                     s.pendingProfileUpdates === pendingProfileUpdates
@@ -264,10 +333,7 @@ export function createAuthProfileActions(
         if (validPending && targetUserId !== get().user?.id) {
           profileSyncController.invalidateCooldown(targetUserId);
           const supabase = createClient();
-          const { error } = await supabase
-            .from('profiles')
-            .update(validPending.patch)
-            .eq('id', targetUserId);
+          const { error } = await applyProfilePatch(supabase, targetUserId, validPending.patch);
           if (!error) {
             set((s) =>
               s.pendingProfileUpdates === pending ? { pendingProfileUpdates: null } : {}
@@ -294,10 +360,7 @@ export function createAuthProfileActions(
       profileSyncController.invalidateCooldown(userId);
       try {
         const supabase = createClient();
-        const { error } = await supabase
-          .from('profiles')
-          .update(validPending.patch)
-          .eq('id', userId);
+        const { error } = await applyProfilePatch(supabase, userId, validPending.patch);
         if (!error) {
           set((s) =>
             s.pendingProfileUpdates === pending ? { pendingProfileUpdates: null } : {}
@@ -370,10 +433,12 @@ export function createAuthProfileActions(
 
       try {
         const supabase = createClient();
-        const { error } = await supabase
-          .from('profiles')
-          .update(payload)
-          .eq('id', user.id);
+        const { error } = await applyProfilePatch(
+          supabase,
+          user.id,
+          payload as Partial<Profile>,
+          get().profile?.username
+        );
 
         if (error) {
           if (isPrefsOnly) {

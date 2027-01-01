@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { User } from '@supabase/supabase-js';
 import {
+  sanitizePersistedAuthProfile,
   sanitizePersistedAuthUser,
   extractSupabaseError,
   isRpcUnavailableError,
@@ -59,6 +60,34 @@ describe('auth-payload-utils', () => {
     expect(sanitized).not.toHaveProperty('identities');
     expect(sanitized).not.toHaveProperty('factors');
     expect(sanitized).not.toHaveProperty('recovery_sent_at');
+  });
+
+  it('Batch C (SEC-I3): sanitizes persisted auth profiles by stripping deletion_requested_at and unknown fields', () => {
+    expect(sanitizePersistedAuthProfile(null)).toBeNull();
+    const cleaned = sanitizePersistedAuthProfile({
+      id: 'user-123',
+      display_name: 'Jane Austen',
+      username: 'jane',
+      bio: 'Author',
+      bio_book_id: 1342,
+      bio_book_title: 'Pride and Prejudice',
+      bio_book_author: 'Jane Austen',
+      is_public: true,
+      show_streak: true,
+      show_challenge: false,
+      show_bookshelves: true,
+      show_saved_books: false,
+      show_custom_shelves: true,
+      preferences: null,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-02-01T00:00:00Z',
+      deletion_requested_at: '2026-03-01T00:00:00Z',
+      extra_server_field: 'strip-me',
+    } as unknown as Parameters<typeof sanitizePersistedAuthProfile>[0]);
+    expect(cleaned).not.toBeNull();
+    expect(cleaned?.deletion_requested_at).toBeNull();
+    expect(cleaned).not.toHaveProperty('extra_server_field');
+    expect(cleaned?.display_name).toBe('Jane Austen');
   });
 
   it('extracts structured Supabase errors and detects unavailable RPC errors', () => {

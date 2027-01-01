@@ -1,7 +1,7 @@
 /**
  * @module src/lib/auth-credentials-actions
  * @scope Credential sign-in/sign-up, OTP, OAuth sign-in & identity linking, password reset/update, device listing, other-device sign-out, session revocation RPC (`revokeSession`), recovery/deletion `amr` verification (`verifyPasswordRecoverySession`, `verifyDeletionSession`), and deletion challenge initiation (`requestAccountDeletion`) actions for `useAuthStore`.
- * @invariant Enforce safe redirect URL building via `buildAuthRedirectUrl` and `sanitizeRedirectPath`, await cross-account cleanup barriers (`prepareStoreForAuthenticatedUser`) before mutating active user state in `signInWithPassword` and `signUpWithPassword`, record `tos_accepted_version: SITE_CONFIG.TOS_VERSION` in Supabase Auth `options.data` during `signUpWithPassword`, support progressive Supabase nonce re-authentication (`requestPasswordReauthentication` + optional `reauthNonce` in `updatePassword`), stamp server-side deletion challenges via `request_account_deletion_challenge` before OTP dispatch in `requestAccountDeletion`, wrap every Supabase Auth/RPC credential, OAuth, password, and session action in fail-safe `toAuthError` `try/catch` handlers, prevent last-auth-method lockout in `unlinkOAuthIdentity` with provider-specific guidance, consume password recovery markers via `markRecoveryConsumed`, and verify current session validity after global-other sign-outs or empty active-session responses.
+ * @invariant Enforce safe redirect URL building via `buildAuthRedirectUrl` and `sanitizeRedirectPath`, await cross-account cleanup barriers (`prepareStoreForAuthenticatedUser`) before mutating active user state in `signInWithPassword` and `signUpWithPassword`, record `tos_accepted_version: SITE_CONFIG.TOS_VERSION` in Supabase Auth `options.data` during `signUpWithPassword`, support progressive Supabase nonce re-authentication (`requestPasswordReauthentication` + optional `reauthNonce` in `updatePassword`), invoke best-effort `supabase.auth.signOut({ scope: 'others' })` after `updatePassword` commits (clearing `accountSessionsCache`, broadcasting `'sessions-changed'`, and returning `otherSessionsRevoked` without failing the password change), stamp server-side deletion challenges via `request_account_deletion_challenge` before OTP dispatch in `requestAccountDeletion`, wrap every Supabase Auth/RPC credential, OAuth, password, and session action in fail-safe `toAuthError` `try/catch` handlers, prevent last-auth-method lockout in `unlinkOAuthIdentity` with provider-specific guidance, consume password recovery markers via `markRecoveryConsumed`, and verify current session validity after global-other sign-outs or empty active-session responses.
  * @rationale Separating stateless credential, identity, and non-erasure session/challenge flows from `useAuthStore` keeps Rule-9 account deletion (`deleteAccount`), guest device wiping (`clearGuestDeviceData`), and store teardown isolated and auditable in `useAuthStore.ts`.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086
  */
@@ -556,7 +556,35 @@ export function createAuthCredentialsActions(
             },
           };
         });
-        return { error: null };
+        let otherSessionsRevoked = false;
+        try {
+          const signOutOthersResult = await supabase.auth.signOut({ scope: 'others' });
+          if (!extractSupabaseError(signOutOthersResult)) {
+            otherSessionsRevoked = true;
+          }
+        } catch {
+          otherSessionsRevoked = false;
+        }
+        if (otherSessionsRevoked) {
+          try {
+            const { clearAccountSessionsCache } = await import(
+              '@/hooks/useAccountSessionsManager'
+            );
+            clearAccountSessionsCache();
+          } catch {
+            // Non-blocking cache invalidation
+          }
+          if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
+            try {
+              const channel = new BroadcastChannel('bookarium-sessions-sync');
+              channel.postMessage({ type: 'sessions-changed' });
+              channel.close();
+            } catch {
+              // Non-blocking cross-tab notification
+            }
+          }
+        }
+        return { error: null, otherSessionsRevoked };
       } catch (err: unknown) {
         const authError = toAuthError(err, 'Unable to update password right now.');
         set({ error: authError.message });

@@ -126,7 +126,7 @@ describe('EpubContentRenderer', () => {
               nonProse: true,
               inlineEquation: true,
               attrs: {
-                src: 'blob:eq-1',
+                src: 'blob:https://bookarium.test/eq-1',
                 alt: 'E=mc2',
                 'data-archive-path': 'OEBPS/images/eq.png',
               },
@@ -153,7 +153,7 @@ describe('EpubContentRenderer', () => {
           tag: 'img',
           nonProse: true,
           attrs: {
-            src: 'blob:plate-1',
+            src: 'blob:https://bookarium.test/plate-1',
             alt: 'Plate',
             'data-archive-path': 'OEBPS/images/plate.jpg',
           },
@@ -233,6 +233,51 @@ describe('EpubContentRenderer', () => {
 
       fireEvent.click(screen.getByText('Jump outside'));
       expect(externalScrollSpy).not.toHaveBeenCalled();
+
+      // Batch C (SEC-L7): Renderer attribute allowlist drops unsafe/unknown attrs
+      const { container: unsafeContainer } = render(
+        <EpubContentRenderer
+          nodes={[
+            {
+              type: 'element',
+              tag: 'p',
+              attrs: {
+                style: 'color:red',
+                onclick: 'alert(1)',
+                srcdoc: '<script>1</script>',
+                'data-unknown': 'leak',
+              },
+              children: [
+                {
+                  type: 'element',
+                  tag: 'a',
+                  attrs: { href: 'javascript:alert(1)', 'data-epub-target-doc': 'OEBPS/a.xhtml' },
+                  children: [{ type: 'text', text: 'Unsafe link' }],
+                },
+                {
+                  type: 'element',
+                  tag: 'img',
+                  nonProse: true,
+                  attrs: { src: 'javascript:alert(1)', alt: 'Bad img' },
+                  children: [],
+                },
+              ],
+            },
+          ]}
+          theme="light"
+          annotations={[]}
+        />
+      );
+      const unsafeP = unsafeContainer.querySelector('p');
+      expect(unsafeP).not.toHaveAttribute('style');
+      expect(unsafeP).not.toHaveAttribute('onclick');
+      expect(unsafeP).not.toHaveAttribute('srcdoc');
+      expect(unsafeP).not.toHaveAttribute('data-unknown');
+      const unsafeA = unsafeContainer.querySelector('a');
+      expect(unsafeA).not.toHaveAttribute('href');
+      expect(unsafeA).not.toHaveAttribute('data-epub-target-doc');
+      const unsafeImg = unsafeContainer.querySelector('img');
+      expect(unsafeImg).not.toHaveAttribute('src');
     } finally {
       document.body.removeChild(externalEl);
     }

@@ -1,7 +1,7 @@
 /**
  * @module
  * @scope Canonical text span matching (`findAllCanonicalTextSpans`), canonical speech-sentence matching & slice splitting (`resolveHighlightedSentenceSpan`, `splitSliceWithSpeechRange`), reflow page lookup (`resolveReflowedChapterPage`), Spoiler Shield visibility predicates (`resolveSpoilerShieldBoundary`, `isFellowAnnotationVisibleUnderShield`), dual-band self+fellow overlap interval slicing, and highlight reconciliation utilities (re-exporting pure word/sentence/paragraph boundary helpers from `src/lib/reader-selection-bounds.ts`).
- * @invariant Execute an `O(N)` exact `indexOf` fast path first before falling back to `buildCanonicalIndexMap` (`--` <-> `—`, `_italic_`, whitespace, curly <-> straight quote equivalence, backed by `Int32Array` index buffers and a bounded `6`-entry FIFO cache for inputs `<= 2,000,000` chars) so saved annotations, bookmarks, and spoken sentence spans remain resilient across typography updates.
+ * @invariant Execute an `O(N)` exact `indexOf` fast path first before falling back to `buildCanonicalIndexMap` (`--` <-> `—`, `_italic_`, whitespace, curly <-> straight quote equivalence, backed by `Int32Array` index buffers and a bounded `6`-entry FIFO cache for inputs `<= 2,000,000` chars cleared via `clearCanonicalIndexMapCache()`) so saved annotations, bookmarks, and spoken sentence spans remain resilient across typography updates.
  * @invariant Slice overlapping personal and fellow marginalia into non-overlapping `AnnotationSpan` segments while filtering PII (`isFellowAnnotation`) cleanly, honoring `priorityAnnotationId` precedence during live crop previews, and delegating word-aligned selection clamping within `[MIN_ADJUSTED_SELECTION_LENGTH, MAX_ADJUSTED_SELECTION_LENGTH]` to `src/lib/reader-selection-bounds.ts`.
  * @rationale Character-index-mapped canonical search prevents annotation orphaning across reflow changes while delegating pure boundary snapping to a zero-import leaf module keeps interactive highlight resizing and Read Aloud spans deterministic, acyclic, and zero-DOM.
  * @adr ADR-018, ADR-019, ADR-055, ADR-080
@@ -70,6 +70,13 @@ interface CanonicalIndexMap {
 const MAX_CANONICAL_MAP_CACHE_ENTRIES = 6;
 const MAX_CACHED_CANONICAL_INPUT_CHARS = 2_000_000;
 const canonicalIndexMapCache = new Map<string, CanonicalIndexMap>();
+
+/**
+ * Clears the bounded in-memory canonical index map cache on sign-out, account erasure, or tests.
+ */
+export function clearCanonicalIndexMapCache(): void {
+  canonicalIndexMapCache.clear();
+}
 
 function isAlphanumericChar(ch: string | undefined): boolean {
   return Boolean(ch && /[A-Za-z0-9]/.test(ch));

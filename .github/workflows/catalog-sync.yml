@@ -69,6 +69,7 @@ concurrency:
 jobs:
   sync:
     name: Stream & Sync Gutenberg Catalog, R2 Assets, Translations & Quotes
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     outputs:

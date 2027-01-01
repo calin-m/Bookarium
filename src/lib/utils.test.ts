@@ -80,21 +80,34 @@ describe('lib/utils', () => {
       expect(sanitizedOnly.mobi).toBeUndefined();
       expect(sanitizedOnly.coverImage).toBeUndefined();
 
-      const withFallback = extractBookFormats(
-        {
-          'application/epub+zip': 'blob:https://bookarium.app/not-allowed-for-epub',
-          'text/html': 'javascript:alert(1)',
-          'text/plain': 'data:text/html,<script>',
-          'application/x-mobipocket-ebook': 'vbscript:msgbox',
-          'image/jpeg': 'blob:https://bookarium.app/offline-cover-1342',
-        },
-        1342
-      );
-      expect(withFallback.epub).toBeUndefined();
-      expect(withFallback.html).toBeUndefined();
-      expect(withFallback.txt).toBe('/api/books/content?id=1342');
-      expect(withFallback.mobi).toBeUndefined();
-      expect(withFallback.coverImage).toBe('blob:https://bookarium.app/offline-cover-1342');
+      const origWindow = (globalThis as { window?: unknown }).window;
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: { location: { origin: 'https://bookarium.app' } },
+      });
+      try {
+        const withFallback = extractBookFormats(
+          {
+            'application/epub+zip': 'blob:https://bookarium.app/not-allowed-for-epub',
+            'text/html': 'javascript:alert(1)',
+            'text/plain': 'data:text/html,<script>',
+            'application/x-mobipocket-ebook': 'vbscript:msgbox',
+            'image/jpeg': 'blob:https://bookarium.app/offline-cover-1342',
+          },
+          1342
+        );
+        expect(withFallback.epub).toBeUndefined();
+        expect(withFallback.html).toBeUndefined();
+        expect(withFallback.txt).toBe('/api/books/content?id=1342');
+        expect(withFallback.mobi).toBeUndefined();
+        expect(withFallback.coverImage).toBe('blob:https://bookarium.app/offline-cover-1342');
+      } finally {
+        if (origWindow === undefined) {
+          delete (globalThis as { window?: unknown }).window;
+        } else {
+          Object.defineProperty(globalThis, 'window', { configurable: true, value: origWindow });
+        }
+      }
     });
   });
 
@@ -379,9 +392,30 @@ describe('lib/utils', () => {
       expect(resolveBookCoverUrl(1342, 'data:image/png;base64,iVBORw0KGgo=')).toBe(
         'data:image/png;base64,iVBORw0KGgo='
       );
-      expect(resolveBookCoverUrl(1342, 'blob:https://bookarium.app/abc')).toBe(
-        'blob:https://bookarium.app/abc'
-      );
+      // SSR (window undefined) rejects blob: URLs; browser permits only same-origin blob: URLs
+      expect(resolveBookCoverUrl(1342, 'blob:https://bookarium.app/abc')).toBe('/covers/1342.jpg');
+      const origWindow = (globalThis as { window?: unknown }).window;
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: { location: { origin: 'https://bookarium.app' } },
+      });
+      try {
+        const sameOriginBlob = 'blob:https://bookarium.app/abc-123';
+        expect(resolveBookCoverUrl(1342, sameOriginBlob)).toBe(sameOriginBlob);
+        expect(resolveBookCoverUrl(1342, 'blob:https://evil.example/abc')).toBe('/covers/1342.jpg');
+        expect(resolveBookCoverUrl(1342, 'blob:null/abc')).toBe('/covers/1342.jpg');
+        expect(resolveBookCoverUrl(1342, 'blob:local-cover')).toBe('/covers/1342.jpg');
+      } finally {
+        if (origWindow === undefined) {
+          delete (globalThis as { window?: unknown }).window;
+        } else {
+          Object.defineProperty(globalThis, 'window', { configurable: true, value: origWindow });
+        }
+      }
+      expect(resolveBookCoverUrl(1342, '/api/books')).toBe('/covers/1342.jpg');
+      expect(resolveBookCoverUrl(1342, '/auth/callback')).toBe('/covers/1342.jpg');
+      expect(resolveBookCoverUrl(1342, '/icons/../secret.jpg')).toBe('/covers/1342.jpg');
+      expect(resolveBookCoverUrl(1342, '/icons/icon-192.png')).toBe('/icons/icon-192.png');
       expect(resolveBookCoverUrl(1342, 'https://cdn.example.com/cover.jpg')).toBe(
         'https://cdn.example.com/cover.jpg'
       );

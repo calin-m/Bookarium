@@ -21,8 +21,16 @@ describe('scripts/lib/catalog/rdf-csv-parsers', () => {
     expect(parsed.authors[0]).toMatchObject({ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 });
 
     expect(parsers.isRdfCopyrightedNotice('Public domain in the USA.')).toBe(false);
+    expect(parsers.isRdfCopyrightedNotice('Not copyrighted in the United States.')).toBe(false);
+    expect(parsers.isRdfCopyrightedNotice('Public domain; free of copyright restrictions.')).toBe(false);
     expect(parsers.isRdfCopyrightedNotice('Copyrighted. Read the copyright notice.')).toBe(true);
     expect(parsers.isRdfCopyrightedNotice('Some ambiguous notice')).toBe(true);
+    expect(parsers.isRdfCopyrightedNotice('Not in the public domain in the USA.')).toBe(true);
+    expect(parsers.isRdfCopyrightedNotice('No longer in the public domain.')).toBe(true);
+    expect(parsers.isRdfCopyrightedNotice('Outside the public domain.')).toBe(true);
+    expect(parsers.isRdfCopyrightedNotice('Not public domain.')).toBe(true);
+    expect(parsers.isRdfCopyrightedNotice('Copyrighted in the USA; public domain elsewhere.')).toBe(true);
+    expect(parsers.isRdfCopyrightedNotice('Public domain text, but notes are copyrighted.')).toBe(true);
   });
 
   it('resolves effective book format honoring preferred formats and fallback flag', () => {

@@ -109,11 +109,11 @@ GRANT SELECT (
 ) ON public.profiles TO anon, authenticated;
 
 -- Lock profile row lifecycle to SECURITY DEFINER RPCs (handle_new_user / delete_current_user)
--- and restrict authenticated updates strictly to mutable scholar profile/preference columns.
+-- and restrict authenticated updates strictly to 13 non-username mutable scholar profile/preference columns.
+-- Scholar handle (username) mutations route strictly through rate-limited public.update_scholar_username(TEXT).
 REVOKE INSERT, UPDATE, DELETE ON public.profiles FROM anon, authenticated;
 GRANT UPDATE (
   display_name,
-  username,
   bio,
   bio_book_id,
   bio_book_title,
@@ -137,9 +137,27 @@ SET search_path = ''
 AS $$
 DECLARE
   v_caller UUID := auth.uid();
+  v_session_claim TEXT := COALESCE(auth.jwt() ->> 'session_id', '');
+  v_current_session_id UUID;
 BEGIN
   IF v_caller IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  IF v_session_claim !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
+  END IF;
+  v_current_session_id := v_session_claim::UUID;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM auth.sessions s
+    WHERE s.id = v_current_session_id
+      AND s.user_id = v_caller
+      AND (s.not_after IS NULL OR s.not_after > now())
+  ) THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
   END IF;
 
   RETURN QUERY
@@ -153,6 +171,113 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.get_own_profile() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.get_own_profile() FROM anon;
 GRANT EXECUTE ON FUNCTION public.get_own_profile() TO authenticated;
+
+-- Rate-Limited Anti-Enumeration Scholar Handle Mutation RPC (commits throttle row before update to block 23505 probing)
+CREATE OR REPLACE FUNCTION public.update_scholar_username(new_username TEXT)
+RETURNS TABLE (
+  status TEXT,
+  username TEXT
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_caller UUID := auth.uid();
+  v_session_claim TEXT := COALESCE(auth.jwt() ->> 'session_id', '');
+  v_current_session_id UUID;
+  v_clean TEXT := lower(btrim(COALESCE(new_username, '')));
+  v_current_username TEXT;
+  v_recent_attempts BIGINT := 0;
+BEGIN
+  IF v_caller IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  IF v_session_claim !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
+  END IF;
+  v_current_session_id := v_session_claim::UUID;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM auth.sessions s
+    WHERE s.id = v_current_session_id
+      AND s.user_id = v_caller
+      AND (s.not_after IS NULL OR s.not_after > now())
+  ) THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtext('update_username:' || v_caller::TEXT));
+
+  DELETE FROM public.invite_rate_limit_events
+  WHERE requester_id = v_caller
+    AND created_at < NOW() - INTERVAL '7 days';
+
+  SELECT p.username
+    INTO v_current_username
+  FROM public.profiles p
+  WHERE p.id = v_caller
+  LIMIT 1;
+
+  IF v_clean = '' THEN
+    IF v_current_username IS NULL THEN
+      RETURN QUERY SELECT 'unchanged'::TEXT, NULL::TEXT;
+      RETURN;
+    END IF;
+    UPDATE public.profiles
+    SET username = NULL,
+        updated_at = NOW()
+    WHERE id = v_caller;
+    RETURN QUERY SELECT 'cleared'::TEXT, NULL::TEXT;
+    RETURN;
+  END IF;
+
+  IF v_clean !~ '^[a-z0-9_-]{3,40}$' THEN
+    RETURN QUERY SELECT 'invalid_handle'::TEXT, NULL::TEXT;
+    RETURN;
+  END IF;
+
+  IF v_current_username IS NOT NULL AND lower(trim(v_current_username)) = v_clean THEN
+    RETURN QUERY SELECT 'unchanged'::TEXT, v_current_username;
+    RETURN;
+  END IF;
+
+  SELECT COUNT(*)
+    INTO v_recent_attempts
+  FROM public.invite_rate_limit_events
+  WHERE requester_id = v_caller
+    AND created_at >= NOW() - INTERVAL '15 minutes'
+    AND target_username_norm LIKE 'uname:%';
+
+  IF v_recent_attempts >= 10 THEN
+    RETURN QUERY SELECT 'rate_limited'::TEXT, NULL::TEXT;
+    RETURN;
+  END IF;
+
+  -- Record attempt ahead of update so unique_violation returns 'taken' with committed rate-limit accounting
+  INSERT INTO public.invite_rate_limit_events (requester_id, target_username_norm)
+  VALUES (v_caller, 'uname:' || v_clean);
+
+  BEGIN
+    UPDATE public.profiles
+    SET username = v_clean,
+        updated_at = NOW()
+    WHERE id = v_caller;
+  EXCEPTION WHEN unique_violation THEN
+    RETURN QUERY SELECT 'taken'::TEXT, NULL::TEXT;
+    RETURN;
+  END;
+
+  RETURN QUERY SELECT 'updated'::TEXT, v_clean;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.update_scholar_username(TEXT) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.update_scholar_username(TEXT) FROM anon;
+GRANT EXECUTE ON FUNCTION public.update_scholar_username(TEXT) TO authenticated;
 
 -- Indexed Public Scholar Profile Lookup RPC (uses unique_profile_username_lower B-Tree index; excludes preferences & deletion_requested_at)
 CREATE OR REPLACE FUNCTION public.get_public_profile_by_username(target_username TEXT)
@@ -219,10 +344,28 @@ SET search_path = ''
 AS $$
 DECLARE
   v_caller UUID := auth.uid();
+  v_session_claim TEXT := COALESCE(auth.jwt() ->> 'session_id', '');
+  v_current_session_id UUID;
   v_now TIMESTAMPTZ := NOW();
 BEGIN
   IF v_caller IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  IF v_session_claim !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
+  END IF;
+  v_current_session_id := v_session_claim::UUID;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM auth.sessions s
+    WHERE s.id = v_current_session_id
+      AND s.user_id = v_caller
+      AND (s.not_after IS NULL OR s.not_after > now())
+  ) THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
   END IF;
 
   PERFORM set_config('bookarium.allow_deletion_challenge_write', '1', true);
@@ -248,9 +391,27 @@ SET search_path = ''
 AS $$
 DECLARE
   v_caller UUID := auth.uid();
+  v_session_claim TEXT := COALESCE(auth.jwt() ->> 'session_id', '');
+  v_current_session_id UUID;
 BEGIN
   IF v_caller IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  IF v_session_claim !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
+  END IF;
+  v_current_session_id := v_session_claim::UUID;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM auth.sessions s
+    WHERE s.id = v_current_session_id
+      AND s.user_id = v_caller
+      AND (s.not_after IS NULL OR s.not_after > now())
+  ) THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
   END IF;
 
   PERFORM set_config('bookarium.allow_deletion_challenge_write', '1', true);
@@ -693,6 +854,8 @@ SET search_path = ''
 AS $$
 DECLARE
   target_uid UUID := auth.uid();
+  v_session_claim TEXT := COALESCE(auth.jwt() ->> 'session_id', '');
+  v_current_session_id UUID;
   v_now_epoch BIGINT := EXTRACT(EPOCH FROM now())::BIGINT;
   v_deletion_requested_at TIMESTAMPTZ;
   v_min_amr_epoch BIGINT;
@@ -701,6 +864,22 @@ BEGIN
   -- Enforce active authenticated session
   IF target_uid IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  IF v_session_claim !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
+  END IF;
+  v_current_session_id := v_session_claim::UUID;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM auth.sessions s
+    WHERE s.id = v_current_session_id
+      AND s.user_id = target_uid
+      AND (s.not_after IS NULL OR s.not_after > now())
+  ) THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
   END IF;
 
   -- Require an explicit server-recorded deletion challenge requested within the last 30 minutes
@@ -718,7 +897,7 @@ BEGIN
 
   v_min_amr_epoch := GREATEST(
     v_now_epoch - 1800,
-    EXTRACT(EPOCH FROM v_deletion_requested_at)::BIGINT - 5
+    FLOOR(EXTRACT(EPOCH FROM v_deletion_requested_at))::BIGINT
   );
 
   -- Enforce fresh email OTP/magic-link re-authentication issued after deletion challenge via signed JWT amr claim
@@ -914,6 +1093,7 @@ BEGIN
       SELECT DISTINCT d
       FROM unnest(COALESCE(v_active_dates, '{}'::date[])) AS d
       WHERE d IS NOT NULL
+        AND d >= DATE '1970-01-01'
         AND d <= CURRENT_DATE + 1
     ),
     islands AS (
@@ -1331,6 +1511,13 @@ BEGIN
       AND p_max_birth_year IS NULL
       AND NOT v_has_formats;
 
+    IF v_max_shelf_rows >= 3000 AND v_offset > 1200 THEN
+      RETURN;
+    END IF;
+    IF v_max_shelf_rows >= 3000 AND NOT v_use_btree_fast_path THEN
+      v_include_total := false;
+    END IF;
+
     IF v_use_btree_fast_path THEN
       IF NOT v_include_total THEN
         v_estimated_shelf_rows := 0;
@@ -1507,13 +1694,16 @@ BEGIN
       OFFSET v_offset;
     END IF;
   ELSIF v_has_languages THEN
-    IF 'en' = ANY(v_languages)
-      AND v_offset < 500
-      AND p_min_death_year IS NULL
-      AND p_max_birth_year IS NULL
-      AND NOT v_has_formats
-    THEN
-      IF v_include_total THEN
+    IF 'en' = ANY(v_languages) THEN
+      IF v_offset >= 500 THEN
+        RETURN;
+      END IF;
+
+      IF v_include_total
+        AND p_min_death_year IS NULL
+        AND p_max_birth_year IS NULL
+        AND NOT v_has_formats
+      THEN
         SELECT GREATEST(COALESCE(c.reltuples, 0)::BIGINT, 0)
           INTO v_rel_rows
         FROM pg_catalog.pg_class c
@@ -1555,6 +1745,8 @@ BEGIN
           ELSE
             v_sample_filtered
         END;
+      ELSE
+        v_estimated_lang_rows := NULL::BIGINT;
       END IF;
 
       IF v_sort = 'popular' THEN
@@ -1576,6 +1768,9 @@ BEGIN
           AND b.content_format <> 'none'
           AND b.languages && v_languages
           AND (p_max_death_year IS NULL OR b.max_author_death_year <= p_max_death_year)
+          AND (p_min_death_year IS NULL OR b.max_author_death_year >= p_min_death_year)
+          AND (p_max_birth_year IS NULL OR b.min_author_birth_year <= p_max_birth_year)
+          AND (NOT v_has_formats OR b.content_format = ANY(v_formats))
         ORDER BY b.download_count DESC
         LIMIT v_limit
         OFFSET v_offset;
@@ -1598,6 +1793,9 @@ BEGIN
           AND b.content_format <> 'none'
           AND b.languages && v_languages
           AND (p_max_death_year IS NULL OR b.max_author_death_year <= p_max_death_year)
+          AND (p_min_death_year IS NULL OR b.max_author_death_year >= p_min_death_year)
+          AND (p_max_birth_year IS NULL OR b.min_author_birth_year <= p_max_birth_year)
+          AND (NOT v_has_formats OR b.content_format = ANY(v_formats))
         ORDER BY b.id DESC
         LIMIT v_limit
         OFFSET v_offset;
@@ -1620,6 +1818,9 @@ BEGIN
           AND b.content_format <> 'none'
           AND b.languages && v_languages
           AND (p_max_death_year IS NULL OR b.max_author_death_year <= p_max_death_year)
+          AND (p_min_death_year IS NULL OR b.max_author_death_year >= p_min_death_year)
+          AND (p_max_birth_year IS NULL OR b.min_author_birth_year <= p_max_birth_year)
+          AND (NOT v_has_formats OR b.content_format = ANY(v_formats))
         ORDER BY b.id ASC
         LIMIT v_limit
         OFFSET v_offset;
@@ -1977,10 +2178,28 @@ SET search_path = ''
 AS $$
 DECLARE
   v_caller UUID := auth.uid();
+  v_session_claim TEXT := COALESCE(auth.jwt() ->> 'session_id', '');
+  v_current_session_id UUID;
   v_ids UUID[];
 BEGIN
   IF v_caller IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  IF v_session_claim !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
+  END IF;
+  v_current_session_id := v_session_claim::UUID;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM auth.sessions s
+    WHERE s.id = v_current_session_id
+      AND s.user_id = v_caller
+      AND (s.not_after IS NULL OR s.not_after > now())
+  ) THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
   END IF;
 
   IF target_user_ids IS NULL
@@ -2061,6 +2280,8 @@ SET search_path = ''
 AS $$
 DECLARE
   v_caller UUID := auth.uid();
+  v_session_claim TEXT := COALESCE(auth.jwt() ->> 'session_id', '');
+  v_current_session_id UUID;
   v_clean TEXT := lower(btrim(COALESCE(target_username, '')));
   v_recent_attempts BIGINT := 0;
   v_target_attempts BIGINT := 0;
@@ -2078,6 +2299,22 @@ DECLARE
 BEGIN
   IF v_caller IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  IF v_session_claim !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
+  END IF;
+  v_current_session_id := v_session_claim::UUID;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM auth.sessions s
+    WHERE s.id = v_current_session_id
+      AND s.user_id = v_caller
+      AND (s.not_after IS NULL OR s.not_after > now())
+  ) THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
   END IF;
 
   IF v_clean !~ '^[a-z0-9_-]{1,40}$' THEN
@@ -2122,6 +2359,7 @@ BEGIN
       WHERE created_at >= NOW() - INTERVAL '15 minutes'
         AND target_username_norm NOT LIKE 'decline:%'
         AND target_username_norm NOT LIKE 'sym:%'
+        AND target_username_norm NOT LIKE 'uname:%'
     ),
     COUNT(*) FILTER (
       WHERE created_at >= NOW() - INTERVAL '15 minutes'
@@ -2242,6 +2480,7 @@ BEGIN
         WHERE created_at >= NOW() - INTERVAL '15 minutes'
           AND target_username_norm NOT LIKE 'decline:%'
           AND target_username_norm NOT LIKE 'sym:%'
+          AND target_username_norm NOT LIKE 'uname:%'
       ),
       COUNT(*) FILTER (
         WHERE created_at >= NOW() - INTERVAL '15 minutes'
@@ -2378,6 +2617,12 @@ BEGIN
     END IF;
     IF OLD.status = 'completed' AND NEW.status <> 'completed' THEN
       RAISE EXCEPTION 'Completed symposium sessions cannot be downgraded.';
+    END IF;
+    IF OLD.status = 'completed' AND (NEW.host_progress < OLD.host_progress OR NEW.fellow_progress < OLD.fellow_progress) THEN
+      RAISE EXCEPTION 'Reading progress cannot be reduced on a completed symposium session.';
+    END IF;
+    IF OLD.status <> 'pending' AND NEW.book_title IS DISTINCT FROM OLD.book_title THEN
+      RAISE EXCEPTION 'Shared book title cannot be modified after symposium acceptance.';
     END IF;
     IF OLD.status = 'active' AND NEW.status = 'completed' AND (NEW.host_progress < 100 OR NEW.fellow_progress < 100) THEN
       RAISE EXCEPTION 'Symposium completion requires both participants to reach 100%% progress.';
@@ -3007,10 +3252,20 @@ BEGIN
     RAISE EXCEPTION 'Not authenticated';
   END IF;
 
-  IF v_session_claim ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
-    v_current_session_id := v_session_claim::UUID;
-  ELSE
-    v_current_session_id := NULL;
+  IF v_session_claim !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
+  END IF;
+  v_current_session_id := v_session_claim::UUID;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM auth.sessions s
+    WHERE s.id = v_current_session_id
+      AND s.user_id = v_user_id
+      AND (s.not_after IS NULL OR s.not_after > now())
+  ) THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
   END IF;
 
   RETURN QUERY
@@ -3052,10 +3307,28 @@ SET search_path = ''
 AS $$
 DECLARE
   v_user_id UUID := auth.uid();
+  v_session_claim TEXT := COALESCE(auth.jwt() ->> 'session_id', '');
+  v_current_session_id UUID;
   v_deleted_count INTEGER := 0;
 BEGIN
   IF v_user_id IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  IF v_session_claim !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
+  END IF;
+  v_current_session_id := v_session_claim::UUID;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM auth.sessions s
+    WHERE s.id = v_current_session_id
+      AND s.user_id = v_user_id
+      AND (s.not_after IS NULL OR s.not_after > now())
+  ) THEN
+    RAISE EXCEPTION 'Session is no longer active.'
+      USING ERRCODE = '42501';
   END IF;
 
   IF target_session_id IS NULL THEN

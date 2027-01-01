@@ -90,6 +90,17 @@ describe('src/lib/supabase/middleware', () => {
       expect(
         extractSupabaseSessionExpiresAtMs([{ name: 'sb-project-auth-token', value: jwtOnlyCookie }])
       ).toBe(freshExpiresAt * 1000);
+
+      // SEC-M1: When both expires_at and JWT exp are present, clamp to Math.min(expires_at, jwt.exp)
+      const earlierJwtExp = nowSec + 10;
+      const earlierJwt = `${toBase64Url('{"alg":"HS256"}')}.${toBase64Url(JSON.stringify({ exp: earlierJwtExp }))}.sig`;
+      const inflatedCookie = JSON.stringify({
+        access_token: earlierJwt,
+        expires_at: nowSec + 7200,
+      });
+      expect(
+        extractSupabaseSessionExpiresAtMs([{ name: 'sb-project-auth-token', value: inflatedCookie }])
+      ).toBe(earlierJwtExp * 1000);
       const jwtReq = new NextRequest('https://bookarium.app/', {
         headers: { cookie: `sb-project-auth-token=${encodeURIComponent(jwtOnlyCookie)}` },
       });

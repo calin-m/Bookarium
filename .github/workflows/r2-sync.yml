@@ -102,6 +102,7 @@ concurrency:
 jobs:
   sync-r2:
     name: Delta Sync & Backfill Cloudflare R2 Assets
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 90
 

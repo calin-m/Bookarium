@@ -1,7 +1,7 @@
 /**
  * @module src/app/api/books/taxonomies/route
  * @scope Read-only Edge/serverless gateway serving weekly pre-aggregated Main Categories, Curated Reading Lists, Top Authors, and fixed Genre/Language/Era hub counts from `public.catalog_taxonomies`, plus on-demand single-row full-corpus author stats (`?author_slug=<slug>`), collection stats (`?collection_kind=<category|reading_list>&collection_slug=<slug>`), and global archive observatory stats (`?corpus_stats=1`).
- * @invariant Enforce `guardScraperBotRequest` (`403 private, no-store` on disallowed scrapers), strict query allowlisting and mutual exclusivity (`kind`: `'category' | 'reading_list' | 'author' | 'genre' | 'language' | 'era' | 'corpus'`, `author_slug` matching `/^[a-z0-9-]{1,80}$/`, paired `collection_kind` `'category' | 'reading_list'` + `collection_slug` matching `/^[a-z0-9-]{1,80}$/`, or `corpus_stats=1`), `catalogTaxonomiesRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses; keep standard directory projections excluding `stats` so payloads stay `< 150 KB`; shield `public.catalog_taxonomies` with separate 5-minute L4 `BoundedLruCache` instances (`__bookariumTaxonomiesCache` max `8`, `__bookariumAuthorStatsCache` max `64`, `__bookariumCollectionStatsCache` max `64`, and `__bookariumCorpusStatsCache` max `1`) and `coalesceInFlightWithLeader` cold-miss coalescing (caching strictly non-empty live Supabase responses); serve populated live responses with `Cache-Control: public, max-age=3600, s-maxage=604800, stale-while-revalidate=2592000`, `Vercel-CDN-Cache-Control: public, s-maxage=604800, stale-while-revalidate=2592000`, `Vary: Accept-Encoding`, and `Vercel-Cache-Tag: catalog,taxonomies` (while pending `rowExists && stats === null` rows stay `max-age=60, s-maxage=300`); return `HTTP 503` with `Cache-Control: no-store, max-age=0` on live Supabase errors while returning curated/null fallbacks untagged with `no-store, max-age=0` only when Supabase is unconfigured or empty.
+ * @invariant Enforce `guardScraperBotRequest` (`403 private, no-store` on disallowed scrapers), strict query allowlisting and mutual exclusivity (`kind`: `'category' | 'reading_list' | 'author' | 'genre' | 'language' | 'era' | 'corpus'`, `author_slug` matching `/^[a-z0-9-]{1,80}$/`, paired `collection_kind` `'category' | 'reading_list'` + `collection_slug` matching `/^[a-z0-9-]{1,80}$/`, or `corpus_stats=1`), `catalogTaxonomiesRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses; keep standard directory projections excluding `stats` so payloads stay `< 150 KB`; shield `public.catalog_taxonomies` with separate 5-minute L4 `BoundedLruCache` instances (`__bookariumTaxonomiesCache` max `8`, `__bookariumAuthorStatsCache` max `64`, `__bookariumCollectionStatsCache` max `64`, and `__bookariumCorpusStatsCache` max `1`, isolating nonexistent slugs in `60s` `256`-entry negative-hit caches `__bookariumAuthorStatsNegativeCache` / `__bookariumCollectionStatsNegativeCache` so misses never evict hot entries) and `coalesceInFlightWithLeader` cold-miss coalescing (caching strictly non-empty live Supabase responses); serve populated live responses with `Cache-Control: public, max-age=3600, s-maxage=604800, stale-while-revalidate=2592000`, `Vercel-CDN-Cache-Control: public, s-maxage=604800, stale-while-revalidate=2592000`, `Vary: Accept-Encoding`, and `Vercel-Cache-Tag: catalog,taxonomies` (while pending `rowExists && stats === null` rows stay `max-age=60, s-maxage=300`); return `HTTP 503` with `Cache-Control: no-store, max-age=0` on live Supabase errors while returning curated/null fallbacks untagged with `no-store, max-age=0` only when Supabase is unconfigured or empty.
  * @rationale Serving pre-aggregated taxonomies and single-row statistics via a dedicated cookie-free endpoint keeps Catalog filter drawers and `/compendium` views synchronized 1:1 with `public.books` without runtime `GROUP BY` full-table scans on 78k+ rows.
  * @adr ADR-022, ADR-080, ADR-091, ADR-093
  */
@@ -54,9 +54,11 @@ const VALID_KINDS = new Set<TaxonomyKind>([
 const VALID_COLLECTION_KINDS = new Set<'category' | 'reading_list'>(['category', 'reading_list']);
 const AUTHOR_SLUG_PATTERN = /^[a-z0-9-]{1,80}$/;
 const TAXONOMIES_CACHE_TTL_MS = 5 * 60 * 1000;
+const NEGATIVE_STATS_CACHE_TTL_MS = 60_000;
 const MAX_TAXONOMIES_CACHE_ENTRIES = 8;
 const MAX_AUTHOR_STATS_CACHE_ENTRIES = 64;
 const MAX_COLLECTION_STATS_CACHE_ENTRIES = 64;
+const MAX_NEGATIVE_STATS_CACHE_ENTRIES = 256;
 const MAX_CORPUS_STATS_CACHE_ENTRIES = 1;
 
 const POPULATED_CACHE_HEADERS = {
@@ -113,6 +115,18 @@ const collectionStatsCache = new BoundedLruCache<string, CollectionStatsCacheEnt
 const corpusStatsCache = new BoundedLruCache<string, CorpusStatsCacheEntry>({
   maxEntries: MAX_CORPUS_STATS_CACHE_ENTRIES,
   globalKey: '__bookariumCorpusStatsCache',
+  isExpired: (entry, now) => entry.expiresAt <= now,
+});
+
+const authorStatsNegativeCache = new BoundedLruCache<string, { expiresAt: number }>({
+  maxEntries: MAX_NEGATIVE_STATS_CACHE_ENTRIES,
+  globalKey: '__bookariumAuthorStatsNegativeCache',
+  isExpired: (entry, now) => entry.expiresAt <= now,
+});
+
+const collectionStatsNegativeCache = new BoundedLruCache<string, { expiresAt: number }>({
+  maxEntries: MAX_NEGATIVE_STATS_CACHE_ENTRIES,
+  globalKey: '__bookariumCollectionStatsNegativeCache',
   isExpired: (entry, now) => entry.expiresAt <= now,
 });
 
@@ -346,6 +360,13 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    if (collectionStatsNegativeCache.get(colCacheKey)) {
+      return NextResponse.json<CollectionStatsResponse>(
+        { kind: collectionKind, slug: rawCollectionSlug, stats: null, source: 'supabase' },
+        { status: 200, headers: buildStatsResponseHeaders(false) }
+      );
+    }
+
     try {
       const { promise } = coalesceInFlightWithLeader(
         inFlightCollectionStatsQueries,
@@ -380,11 +401,17 @@ export async function GET(request: NextRequest) {
             source: 'supabase',
           };
 
-          collectionStatsCache.set(colCacheKey, {
-            payload,
-            rowExists,
-            expiresAt: Date.now() + TAXONOMIES_CACHE_TTL_MS,
-          });
+          if (rowExists) {
+            collectionStatsCache.set(colCacheKey, {
+              payload,
+              rowExists,
+              expiresAt: Date.now() + TAXONOMIES_CACHE_TTL_MS,
+            });
+          } else {
+            collectionStatsNegativeCache.set(colCacheKey, {
+              expiresAt: Date.now() + NEGATIVE_STATS_CACHE_TTL_MS,
+            });
+          }
           return { payload, rowExists };
         }
       );
@@ -434,6 +461,13 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    if (authorStatsNegativeCache.get(rawAuthorSlug)) {
+      return NextResponse.json<AuthorStatsResponse>(
+        { slug: rawAuthorSlug, stats: null, source: 'supabase' },
+        { status: 200, headers: buildStatsResponseHeaders(false) }
+      );
+    }
+
     try {
       const { promise } = coalesceInFlightWithLeader(
         inFlightAuthorStatsQueries,
@@ -465,11 +499,17 @@ export async function GET(request: NextRequest) {
             source: 'supabase',
           };
 
-          authorStatsCache.set(rawAuthorSlug, {
-            payload,
-            rowExists,
-            expiresAt: Date.now() + TAXONOMIES_CACHE_TTL_MS,
-          });
+          if (rowExists) {
+            authorStatsCache.set(rawAuthorSlug, {
+              payload,
+              rowExists,
+              expiresAt: Date.now() + TAXONOMIES_CACHE_TTL_MS,
+            });
+          } else {
+            authorStatsNegativeCache.set(rawAuthorSlug, {
+              expiresAt: Date.now() + NEGATIVE_STATS_CACHE_TTL_MS,
+            });
+          }
           return { payload, rowExists };
         }
       );

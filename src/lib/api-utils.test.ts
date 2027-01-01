@@ -573,19 +573,29 @@ describe('api-utils', () => {
       expect(normalizeRateLimitIp('')).toBe('127.0.0.1');
     });
 
-    it('trusts first x-forwarded-host value on Vercel for same-origin content asset verification', () => {
+    it('trusts rightmost x-forwarded-host value on Vercel for same-origin content asset verification', () => {
       vi.stubEnv('VERCEL', '1');
       try {
         expect(
           hasVerifiedSameOriginRequestContext({
             url: 'https://internal.vercel.local/api/books/content?id=1342',
             headers: new Headers({
-              'x-forwarded-host': 'bookarium.vercel.app, proxy.edge',
+              'x-forwarded-host': 'proxy.edge, bookarium.vercel.app',
               host: 'internal.vercel.local',
               origin: 'https://bookarium.vercel.app',
             }),
           })
         ).toBe(true);
+        expect(
+          hasVerifiedSameOriginRequestContext({
+            url: 'https://internal.vercel.local/api/books/content?id=1342',
+            headers: new Headers({
+              'x-forwarded-host': 'spoofed.evil.example, bookarium.vercel.app',
+              host: 'internal.vercel.local',
+              origin: 'https://spoofed.evil.example',
+            }),
+          })
+        ).toBe(false);
       } finally {
         vi.unstubAllEnvs();
       }
@@ -763,6 +773,30 @@ describe('api-utils', () => {
           headers: new Headers({ host: 'evil.example#frag' }),
         })
       ).toBeNull();
+      vi.unstubAllEnvs();
+
+      // Batch D (SEC-L12): parseContentAssetTarget trusts rightmost x-forwarded-host on Vercel
+      vi.stubEnv('VERCEL', '1');
+      expect(
+        hasVerifiedSameOriginRequestContext({
+          url: 'http://internal.local/api/books/content?id=1342',
+          headers: new Headers({
+            host: 'internal.local',
+            'x-forwarded-host': 'evil.example, bookarium.vercel.app',
+            origin: 'https://evil.example',
+          }),
+        })
+      ).toBe(false);
+      expect(
+        hasVerifiedSameOriginRequestContext({
+          url: 'http://internal.local/api/books/content?id=1342',
+          headers: new Headers({
+            host: 'internal.local',
+            'x-forwarded-host': 'evil.example, bookarium.vercel.app',
+            origin: 'https://bookarium.vercel.app',
+          }),
+        })
+      ).toBe(true);
       vi.unstubAllEnvs();
     });
   });

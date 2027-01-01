@@ -402,6 +402,7 @@ describe('ServiceWorkerRegister', () => {
         async dispatchExtendable(type: string, extra: Record<string, unknown> = {}) {
           const promises: Promise<unknown>[] = [];
           const event = {
+            ...(type === 'message' ? { origin: 'https://bookarium.example' } : {}),
             ...extra,
             waitUntil: (p: Promise<unknown>) => promises.push(p),
           };

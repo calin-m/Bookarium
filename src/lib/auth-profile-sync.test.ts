@@ -210,18 +210,36 @@ describe('auth-profile-sync', () => {
     expect(state.pendingProfileUpdates?.userId).toBe('user-profile-1');
     expect(state.pendingProfileUpdates?.patch.bio).toBe('Written offline');
 
-    // Online username normalization triggers fellowship & marginalia refresh
+    // Online username normalization routes username via update_scholar_username RPC and keeps direct update username-free
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+    mockRpc.mockResolvedValueOnce({
+      data: [{ status: 'updated', username: 'jane_austen' }],
+      error: null,
+    });
     const onlineRes = await state.updateProfile({ username: '  Jane_Austen  ', display_name: 'Jane' });
     expect(onlineRes.error).toBeNull();
+    expect(mockRpc).toHaveBeenCalledWith('update_scholar_username', {
+      new_username: 'jane_austen',
+    });
     expect(mockUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        username: 'jane_austen',
         display_name: 'Jane',
       })
     );
+    expect(mockUpdate.mock.calls.at(-1)?.[0]).not.toHaveProperty('username');
     expect(mockFetchFellowshipData).toHaveBeenCalledWith('user-profile-1');
     expect(mockEnrichFellowAnnotations).toHaveBeenCalled();
+
+    // Clearing username routes null through RPC and skips redundant .from('profiles').update()
+    mockRpc.mockResolvedValueOnce({
+      data: [{ status: 'cleared', username: null }],
+      error: null,
+    });
+    mockUpdate.mockClear();
+    const clearRes = await state.updateProfile({ username: '' });
+    expect(clearRes.error).toBeNull();
+    expect(mockRpc).toHaveBeenCalledWith('update_scholar_username', { new_username: null });
+    expect(mockUpdate).not.toHaveBeenCalled();
 
     // Skips fellowship refetch when already synced with zero circles and zero symposiums
     mockFetchFellowshipData.mockClear();
@@ -269,10 +287,48 @@ describe('auth-profile-sync', () => {
       })
     );
 
-    // Non-preference DB error must NOT be queued into pendingProfileUpdates
+    // Non-preference username RPC statuses must abort before non-username updates and must NOT be queued
+    mockUpdate.mockClear();
+    mockRpc.mockResolvedValueOnce({ data: [{ status: 'taken', username: null }], error: null });
+    const takenRes = await state.updateProfile({ username: 'taken_handle', bio: 'Ignored bio' });
+    expect(takenRes.error?.message).toContain('already taken');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(state.pendingProfileUpdates).toBeNull();
+
+    mockRpc.mockResolvedValueOnce({ data: [{ status: 'rate_limited', username: null }], error: null });
+    const rateRes = await state.updateProfile({ username: 'other_handle' });
+    expect(rateRes.error?.message).toContain('Too many username change attempts');
+    expect(state.pendingProfileUpdates).toBeNull();
+
+    mockRpc.mockResolvedValueOnce({ data: [{ status: 'invalid_handle', username: null }], error: null });
+    const invalidRpcRes = await state.updateProfile({ username: 'bad_handle' });
+    expect(invalidRpcRes.error?.message).toContain('Invalid username format');
+    expect(state.pendingProfileUpdates).toBeNull();
+
+    // PGRST202 legacy fallback sends username through direct .update() when RPC is missing
+    mockRpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'PGRST202', message: 'Could not find the function public.update_scholar_username' },
+    });
     mockUpdateEq.mockResolvedValueOnce({ error: { message: 'duplicate username' } });
-    const dupRes = await state.updateProfile({ username: 'taken_handle' });
+    const dupRes = await state.updateProfile({ username: 'legacy_taken' });
     expect(dupRes.error?.message).toBe('duplicate username');
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ username: 'legacy_taken' }));
+    expect(state.pendingProfileUpdates).toBeNull();
+
+    // Offline-queued pending patch containing username flushes via update_scholar_username
+    state.pendingProfileUpdates = {
+      userId: 'user-profile-1',
+      patch: { username: 'queued_handle', bio: 'Queued bio' },
+    };
+    mockUpdate.mockClear();
+    mockRpc.mockResolvedValueOnce({
+      data: [{ status: 'updated', username: 'queued_handle' }],
+      error: null,
+    });
+    await state.flushPendingProfileUpdates('user-profile-1');
+    expect(mockRpc).toHaveBeenCalledWith('update_scholar_username', { new_username: 'queued_handle' });
+    expect(mockUpdate).toHaveBeenCalledWith({ bio: 'Queued bio' });
     expect(state.pendingProfileUpdates).toBeNull();
 
     // Transient online preferences-only DB error MUST be queued + invalidate cooldown for recovery

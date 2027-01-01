@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/sast/supply-chain-and-workflows
  * @scope Layer-1 supply-chain and GitHub Actions security validators exporting `BANNED_LIFECYCLE_HOOKS`, `BANNED_PACKAGE_LICENSES`, `ALLOWED_LOCKFILE_INSTALL_SCRIPT_PACKAGES`, `validatePackageLockAndLifecycle`, and `validateGitHubWorkflowSecurity`.
- * @invariant Enforce SHA-512 lockfile integrity, HTTPS registry URLs, copyleft license bans, `ALLOWED_LOCKFILE_INSTALL_SCRIPT_PACKAGES` / banned lifecycle scripts, 40-char commit-SHA Action pinning, read-only top-level workflow permissions, `persist-credentials: false`, `always() && !cancelled()`, Dependabot `cooldown`, `catalog-sync.yml` `--require-checksum`/`refs/heads/master`, `release.yml` write-job isolation, per-job comment-stripped `workflow_run` `head_sha` `head_repository.full_name == github.repository` enforcement, and default `rootDir` resolved three levels up (`path.resolve(__dirname, '../../..')`) with zero `child_process` usage.
+ * @invariant Enforce SHA-512 lockfile integrity, HTTPS registry URLs, copyleft license bans, `ALLOWED_LOCKFILE_INSTALL_SCRIPT_PACKAGES` / banned lifecycle scripts, 40-char commit-SHA Action pinning, read-only top-level workflow permissions, `persist-credentials: false`, `always() && !cancelled()`, Dependabot `cooldown`, `catalog-sync.yml` `--require-checksum`/`refs/heads/master`, `release.yml` write-job isolation, per-job comment-stripped `workflow_run` `head_sha` `head_repository.full_name == github.repository` enforcement, per-job comment-stripped `workflow_dispatch` secret-bearing `if: github.ref == 'refs/heads/master'` gating, and default `rootDir` resolved three levels up (`path.resolve(__dirname, '../../..')`) with zero `child_process` usage.
  * @rationale Isolating supply-chain and CI YAML security audits into a dedicated module keeps Pillar 1 checks readable and independently unit-testable behind the 20-key `sast-validators.js` barrel.
  * @adr ADR-073, ADR-080, ADR-081, ADR-082
  */
@@ -464,6 +464,29 @@ function validateGitHubWorkflowSecurity(workflowsDir, rootDir = path.resolve(__d
         ) {
           workflowViolations.push(
             `${relWf}: workflow_run job "${jobName}" checking out github.event.workflow_run.head_sha must enforce "github.event.workflow_run.head_repository.full_name == github.repository".`
+          );
+        }
+      }
+    }
+
+    // Ensure workflow_dispatch jobs accessing high-privilege secrets restrict execution strictly to refs/heads/master
+    if (/^\s*workflow_dispatch\s*:/m.test(uncommentedWfContent) && workflowJobs.size > 0) {
+      const privilegedSecretRegex =
+        /\bsecrets\.(?:SUPABASE_SERVICE_ROLE_KEY|R2_SECRET_ACCESS_KEY|R2_READ_SECRET_ACCESS_KEY|VERCEL_API_TOKEN)\b/;
+      const masterBranchIfRegex =
+        /^    if\s*:.*github\.ref\s*==\s*['"]refs\/heads\/master['"]/m;
+      for (const [jobName, rawJobBlock] of workflowJobs.entries()) {
+        const uncommentedJobBlock = rawJobBlock
+          .split(/\r?\n/)
+          .filter((line) => !/^\s*#/.test(line))
+          .map((line) => line.replace(/\s+#.*$/, ''))
+          .join('\n');
+        if (
+          privilegedSecretRegex.test(uncommentedJobBlock) &&
+          !masterBranchIfRegex.test(uncommentedJobBlock)
+        ) {
+          workflowViolations.push(
+            `${relWf}: workflow_dispatch job "${jobName}" referencing production secrets must enforce "if: github.ref == 'refs/heads/master'" at job level.`
           );
         }
       }

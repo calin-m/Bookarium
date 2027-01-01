@@ -5,7 +5,7 @@
  *
  * @module public/sw
  * @scope Offline App Shell Service Worker managing `CACHE_NAME` precaching, bounded `CACHE_URLS` warmups, and network/cache routing strategies.
- * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth/`, non-`/api/`, non-`/covers/`, non-`/og/` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), write general/navigation entries strictly for `200` `type === 'basic'` responses lacking `no-store`/`private` `Cache-Control` headers (`isCacheableSameOriginResponse`) while explicitly permitting anonymous unauthenticated `text/html` shells (`'/'`, `'/compendium'`, `'/account'`, and `/read/<id>`) fetched via `fetchPrecacheAsset` (`isCacheableAnonymousShellPrecache`), protecting cached anonymous route shells inside `isProtectedStaticCacheUrl()` against dynamic FIFO eviction, and deduplicating `/read/` warming across `CACHE_URLS` messages, refresh cached anonymous shells and prune unreferenced `/_next/static/*` chunks (retaining all sanitized shell chunks via `collectAllStaticAssetUrlsFromHtml`) when `refreshAnonymousShellsOnBuildSkew()` detects CSS skew, cached-shell JS skew, or core runtime chunk hash skew (`webpack-*.js`, `framework-*.js`, `main-app-*.js`, `polyfills-*.js`) across root and off-root landings, serve `.svg`/`.ico` alongside static chunks/icons/fonts/images cache-first with `{ ignoreSearch: true }` fallback for precached/versioned icons (`STATIC_PRECACHE_SET` or `/icons/`), lean core install precaching (`STATIC_PRECACHE` keeping icons `< 120 KB`, caching larger icons on demand), track background cache writes inside `trackCacheBackgroundTask` (`event.waitUntil` + fail-safe rejection suppression) and fall back cleanly on static `caches.match()` errors, cap dynamic HTML/RSC/mutable asset/warmed `CACHE_URLS` cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via error-isolated FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to `MAX_EXTRACTED_HTML_ASSETS` (`40`) attribute/flight-quoted `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin or `/auth/*` requests, bypass App Shell caching for `/covers/` and `/og/` crawler image routes alongside `/api/`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
+ * @invariant Enforce strict same-origin (`url.origin === self.location.origin`) and non-`/auth`, non-`/api`, non-`/covers`, non-`/og` path-only sanitization with zero query/hash strings (`sanitizePrecacheUrl`, bounded by `MAX_MESSAGE_PRECACHE_URLS`), fail closed on `message` events where `event.origin !== self.location.origin`, fetch precache assets with `credentials: 'omit'` (`fetchPrecacheAsset`), write general/navigation entries strictly for `200` `type === 'basic'` responses lacking `no-store`/`no-cache`/`private` `Cache-Control`, wildcard `Vary: *`, or `text/markdown` `Content-Type` headers (`isCacheableSameOriginResponse`) while explicitly permitting anonymous unauthenticated `text/html` shells (`'/'`, `'/compendium'`, `'/account'`, and `/read/<id>`) fetched via `fetchPrecacheAsset` (`isCacheableAnonymousShellPrecache`), protecting cached anonymous route shells inside `isProtectedStaticCacheUrl()` against dynamic FIFO eviction, and deduplicating `/read/` warming across `CACHE_URLS` messages, refresh cached anonymous shells and prune unreferenced `/_next/static/*` chunks (retaining all sanitized shell chunks via `collectAllStaticAssetUrlsFromHtml`) when `refreshAnonymousShellsOnBuildSkew()` detects CSS skew, cached-shell JS skew, or core runtime chunk hash skew (`webpack-*.js`, `framework-*.js`, `main-app-*.js`, `polyfills-*.js`) across root and off-root landings, serve `.svg`/`.ico` alongside static chunks/icons/fonts/images cache-first with `{ ignoreSearch: true }` fallback for precached/versioned icons (`STATIC_PRECACHE_SET` or `/icons/`), lean core install precaching (`STATIC_PRECACHE` keeping icons `< 120 KB`, caching larger icons on demand), track background cache writes inside `trackCacheBackgroundTask` (`event.waitUntil` + fail-safe rejection suppression) and fall back cleanly on static `caches.match()` errors, cap dynamic HTML/RSC/mutable asset/warmed `CACHE_URLS` cache growth at `MAX_DYNAMIC_CACHE_ENTRIES` (`50`) via error-isolated FIFO eviction (`putDynamicCacheEntry`), constrain HTML-extracted chunk warmups strictly to `MAX_EXTRACTED_HTML_ASSETS` (`40`) attribute/flight-quoted `/_next/static/` paths without `..`, query strings, or hash fragments (`sanitizeStaticAssetUrl`), never intercept cross-origin, `/auth` or `/auth/*` requests, or non-navigation `Accept: text/markdown` requests, bypass App Shell caching for `/covers`, `/covers/*`, `/og`, and `/og/*` crawler image routes alongside `/api` and `/api/*`, never return HTML documents for `_rsc`/`RSC: 1` requests, and return `503` JSON for offline `/api/*` fetches.
  * @rationale Bounding message-driven precaching and bypassing `/auth/*`, `/api/*`, `/covers/*`, `/og/*`, and cross-origin origins prevents CSWSH/cache poisoning, stale OAuth loops, and image-cache bloat while allowing anonymous precache shells (`/` and one `/read/<id>`) to store without triggering repeat SSR fetches on every navigation.
  * @adr ADR-016, ADR-020, ADR-073, ADR-080, ADR-091
  */
@@ -32,9 +32,13 @@ function sanitizePrecacheUrl(rawUrl) {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
     if (parsed.search || parsed.hash) return null;
     if (
+      parsed.pathname === '/auth' ||
       parsed.pathname.startsWith('/auth/') ||
+      parsed.pathname === '/api' ||
       parsed.pathname.startsWith('/api/') ||
+      parsed.pathname === '/covers' ||
       parsed.pathname.startsWith('/covers/') ||
+      parsed.pathname === '/og' ||
       parsed.pathname.startsWith('/og/')
     ) {
       return null;
@@ -68,7 +72,22 @@ function isCacheableSameOriginResponse(response) {
     return false;
   }
   const cacheControl = (response.headers?.get?.('cache-control') || '').toLowerCase();
-  return !cacheControl.includes('no-store') && !cacheControl.includes('private');
+  if (
+    cacheControl.includes('no-store') ||
+    cacheControl.includes('no-cache') ||
+    cacheControl.includes('private')
+  ) {
+    return false;
+  }
+  const vary = response.headers?.get?.('vary') || '';
+  if (vary.split(',').some((token) => token.trim() === '*')) {
+    return false;
+  }
+  const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
+  if (contentType.includes('text/markdown')) {
+    return false;
+  }
+  return true;
 }
 
 function isAnonymousAppShellPath(rawPath) {
@@ -445,6 +464,9 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
+  if (event.origin !== self.location.origin) {
+    return;
+  }
   const data = event.data;
   if (!data) return;
 
@@ -528,12 +550,12 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Never intercept authentication handshake or redirect routes
-  if (url.pathname.startsWith('/auth/')) {
+  if (url.pathname === '/auth' || url.pathname.startsWith('/auth/')) {
     return;
   }
 
   // 1. Dynamic API routes: Network-only with graceful offline fallback
-  if (url.pathname.startsWith('/api/')) {
+  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
     event.respondWith(
       fetch(request).catch(() =>
         new Response(
@@ -552,8 +574,21 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 1b. Crawler/shared image routes: Bypass App Shell cache (covers cache cleanly in IndexedDB)
-  if (url.pathname.startsWith('/covers/') || url.pathname.startsWith('/og/')) {
+  if (
+    url.pathname === '/covers' ||
+    url.pathname.startsWith('/covers/') ||
+    url.pathname === '/og' ||
+    url.pathname.startsWith('/og/')
+  ) {
     event.respondWith(fetch(request).catch(() => Response.error()));
+    return;
+  }
+
+  // 1c. Never serve or overwrite App Shell HTML cache entries with agent Markdown representations
+  if (
+    request.mode !== 'navigate' &&
+    (request.headers?.get?.('accept') || '').toLowerCase().includes('text/markdown')
+  ) {
     return;
   }
 

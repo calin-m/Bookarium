@@ -650,6 +650,15 @@ export interface Database {
         };
         Returns: boolean;
       };
+      update_scholar_username: {
+        Args: {
+          new_username: string | null;
+        };
+        Returns: {
+          status: string;
+          username: string | null;
+        }[];
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

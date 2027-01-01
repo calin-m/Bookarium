@@ -191,7 +191,7 @@ function extractDatabaseCatalog(rootDirPath) {
     delete_current_user: {
       targetTables: '`auth.users`',
       description:
-        'Atomic server-side 12-table (including requester- and target-side `invite_rate_limit_events` UUID markers) + `storage.objects` user data erasure prior to `auth.users` account deletion, enforcing an explicit server-recorded `deletion_requested_at` challenge (`request_account_deletion_challenge()`) paired with a subsequent fresh (`<= 30 min`) signed JWT `amr` `' + "'otp'`/`'magiclink'" + '` re-authentication check (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only execution, null session guard).',
+        'Atomic server-side 12-table (including requester- and target-side `invite_rate_limit_events` UUID markers) + `storage.objects` user data erasure prior to `auth.users` account deletion, enforcing an active `auth.sessions` check (`session_id` claim) and an explicit server-recorded `deletion_requested_at` challenge (`request_account_deletion_challenge()`) paired with a subsequent fresh (`<= 30 min`, zero backward grace window) signed JWT `amr` `' + "'otp'`/`'magiclink'" + '` re-authentication check (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only execution, null session guard).',
     },
     books_search_vector_trigger: {
       targetTables: '`public.books`',
@@ -201,7 +201,12 @@ function extractDatabaseCatalog(rootDirPath) {
     get_own_profile: {
       targetTables: '`public.profiles`',
       description:
-        'Owner-scoped profile hydration returning the signed-in scholar\'s full `public.profiles` row (including private `preferences` JSONB locked via column-level privileges; `SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
+        'Owner-scoped profile hydration returning the signed-in scholar\'s full `public.profiles` row (including private `preferences` JSONB locked via column-level privileges; active `auth.sessions` verified, `SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
+    },
+    update_scholar_username: {
+      targetTables: '`public.profiles`, `public.invite_rate_limit_events`',
+      description:
+        'Rate-limited (`10/15m` via `uname:%` rows in `public.invite_rate_limit_events` with committed pre-update insert catching `unique_violation` to block unthrottled `23505` handle-enumeration oracles) scholar handle mutation RPC enforcing active `auth.sessions` verification and `pg_advisory_xact_lock` serialization (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
     },
     get_public_profile_by_username: {
       targetTables: '`public.profiles`',
@@ -221,7 +226,7 @@ function extractDatabaseCatalog(rootDirPath) {
     get_public_reading_habits: {
       targetTables: '`public.user_reading_habits`, `public.profiles`',
       description:
-        'Privacy-gated read-only public habit projection honoring `show_streak` and `show_challenge` independently (`current_streak`, `longest_streak`, `active_days`, `annual_goal`, `completed_books_count`) with 1D array guards and `d <= CURRENT_DATE + 1` filtering without exposing raw `active_dates[]` or duration telemetry (`STABLE SECURITY DEFINER`, `SET search_path = \'\'`, `REVOKE EXECUTE FROM PUBLIC`, granted to `anon, authenticated`).',
+        'Privacy-gated read-only public habit projection honoring `show_streak` and `show_challenge` independently (`current_streak`, `longest_streak`, `active_days`, `annual_goal`, `completed_books_count`) with 1D array guards and `DATE \'1970-01-01\' <= d <= CURRENT_DATE + 1` filtering (preventing BC date underflow) without exposing raw `active_dates[]` or duration telemetry (`STABLE SECURITY DEFINER`, `SET search_path = \'\'`, `REVOKE EXECUTE FROM PUBLIC`, granted to `anon, authenticated`).',
     },
     get_fellow_profiles: {
       targetTables: '`public.profiles`, `public.reader_circles`, `public.symposium_sessions`',
@@ -231,12 +236,12 @@ function extractDatabaseCatalog(rootDirPath) {
     invite_scholar_by_username: {
       targetTables: '`public.profiles`, `public.reader_circles`, `public.invite_rate_limit_events`',
       description:
-        'Append-only rate-limited (`10` attempts / `15` min & `3` per target, `24h` post-decline cooldown via `public.invite_rate_limit_events` with `7-day` opportunistic pruning + unified `uid:<uuid>` throttle keys gated on relationship visibility so private renamed handles cannot be probed via status or rate-limit buckets + `pg_advisory_xact_lock`, unaffected by `reader_circles` `DELETE`) Reader Circle invitation RPC using index-aligned `lower(trim(p.username))` lookup on `unique_profile_username_lower`, masking unconnected private profiles and outbound-pending renamed private handles identically to `\'not_found\'`, and returning `NULL` `display_name` on all unaccepted invites (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
+        'Append-only rate-limited (`10` attempts / `15` min & `3` per target, `24h` post-decline cooldown via `public.invite_rate_limit_events` with `7-day` opportunistic pruning, excluding `uname:%` handle-edit events + unified `uid:<uuid>` throttle keys gated on relationship visibility so private renamed handles cannot be probed via status or rate-limit buckets + `pg_advisory_xact_lock`, unaffected by `reader_circles` `DELETE`) Reader Circle invitation RPC enforcing active `auth.sessions` verification, using index-aligned `lower(trim(p.username))` lookup on `unique_profile_username_lower`, masking unconnected private profiles and outbound-pending renamed private handles identically to `\'not_found\'`, and returning `NULL` `display_name` on all unaccepted invites (`SECURITY DEFINER`, `SET search_path = \'\'`, authenticated-only).',
     },
     enforce_invite_rate_limit: {
       targetTables: '`public.reader_circles`, `public.symposium_sessions`, `public.invite_rate_limit_events`',
       description:
-        'Enforces append-only `10/15m` global, `3/15m` per-target, and `24h` post-decline cooldown throttles (`7-day` pruning) on direct `BEFORE INSERT` writes to both `public.reader_circles` (skipping double-counts when invoked via `invite_scholar_by_username()`) and `public.symposium_sessions` (`sym:<book_id>:<fellow_id>` keys; `SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
+        'Enforces append-only `10/15m` global (excluding `uname:%` handle-edit events), `3/15m` per-target, and `24h` post-decline cooldown throttles (`7-day` pruning) on direct `BEFORE INSERT` writes to both `public.reader_circles` (skipping double-counts when invoked via `invite_scholar_by_username()`) and `public.symposium_sessions` (`sym:<book_id>:<fellow_id>` keys; `SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
     },
     enforce_profile_immutability: {
       targetTables: '`public.profiles`',
@@ -251,7 +256,7 @@ function extractDatabaseCatalog(rootDirPath) {
     enforce_fellowship_update_guard: {
       targetTables: '`public.reader_circles`, `public.symposium_sessions`',
       description:
-        'Locks immutable relational keys, enforces monotonic state machines (blocking `accepted -> pending` downgrades on `reader_circles`, `active`/`completed` downgrades on `symposium_sessions`, and premature `active -> completed` jumps before both `host_progress` and `fellow_progress` reach `100`), automatically promotes `active -> completed` server-side when both participants reach `100`, blocks host self-acceptance or premature fellow completion skips, protects opposing-participant reading progress, and locks shared `book_title` (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
+        'Locks immutable relational keys, enforces monotonic state machines (blocking `accepted -> pending` downgrades on `reader_circles`, `active`/`completed` downgrades or progress decreases on completed `symposium_sessions`, and premature `active -> completed` jumps before both `host_progress` and `fellow_progress` reach `100`), automatically promotes `active -> completed` server-side when both participants reach `100`, blocks host self-acceptance or premature fellow completion skips, protects opposing-participant reading progress, and freezes shared `book_title` post-acceptance for both participants (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC`, `anon`, `authenticated`).',
     },
     cascade_delete_symposium_on_circle_removal: {
       targetTables: '`public.reader_circles` -> `public.symposium_sessions`, `public.invite_rate_limit_events`',
@@ -261,12 +266,12 @@ function extractDatabaseCatalog(rootDirPath) {
     get_active_sessions: {
       targetTables: '`auth.sessions` (read-only)',
       description:
-        'Lists the signed-in user\'s non-expired sessions from `auth.sessions` with `is_current` claim detection (`auth.jwt() ->> \'session_id\'`) and SQL-level IP masking (`127.0.0.1` / `::1` preserved, IPv4 `.x`, IPv6 `/48 ::x`; `SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC` and `anon`, granted strictly to `authenticated`).',
+        'Lists the signed-in user\'s non-expired sessions from `auth.sessions` (requiring the caller\'s own `session_id` claim to remain active/unexpired in `auth.sessions`) with `is_current` claim detection (`auth.jwt() ->> \'session_id\'`) and SQL-level IP masking (`127.0.0.1` / `::1` preserved, IPv4 `.x`, IPv6 `/48 ::x`; `SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC` and `anon`, granted strictly to `authenticated`).',
     },
     revoke_user_session: {
       targetTables: '`auth.sessions`',
       description:
-        'Deletes a single session row in `auth.sessions` strictly owned by `(select auth.uid())` (`WHERE id = target_session_id AND user_id = auth.uid()`) for individual device revocation (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC` and `anon`, granted strictly to `authenticated`).',
+        'Deletes a single session row in `auth.sessions` strictly owned by `(select auth.uid())` (`WHERE id = target_session_id AND user_id = auth.uid()`) after verifying the caller\'s own `session_id` remains active/unexpired in `auth.sessions` (`SECURITY DEFINER`, `SET search_path = \'\'`, RPC execution revoked from `PUBLIC` and `anon`, granted strictly to `authenticated`).',
     },
     enforce_user_row_quota: {
       targetTables: '`public.bookshelves`, `public.bookshelf_items`, `public.user_favorites`, `public.user_annotations`, `public.user_accolades`, `public.reading_progress`, `public.user_book_curation`, `public.reader_circles`, `public.symposium_sessions`',
@@ -281,7 +286,7 @@ function extractDatabaseCatalog(rootDirPath) {
     query_books_by_facet: {
       targetTables: '`public.books`, `public.catalog_taxonomies` (read-only)',
       description:
-        'Read-only adaptive B-Tree/GIN catalog facet RPC (`SET statement_timeout = \'2s\'`) eliminating `SQLSTATE 57014` statement timeouts and unauthenticated CPU sort amplification on both rare languages/small bookshelves and massive categories (`MAX(us_book_count) >= 3,000` rows in `public.catalog_taxonomies`, e.g. `Category: Novels` `23,919` rows) plus shallow-offset `\'en\'` language queries: routes high-cardinality shallow-offset (`p_offset < 500`, no narrow language/era/format filter) and `\'en\'` language queries onto native `idx_books_readable_download_count` / `idx_books_readable_id` `ORDER BY`, estimating `total_count` via a bounded `LIMIT 600` sample (scaled by `reltuples` for `\'en\'` language queries, avoiding full-heap `COUNT(*) OVER()` scans), and otherwise forces `idx_books_bookshelves` / `idx_books_languages` `Bitmap Index Scan` via `+ 0` sort-barrier expressions (clamped `p_limit` `1..101`, `v_offset > 2400` returns empty set instead of clamping, `\'en\'` `reltuples` prefers `idx_books_readable_download_count` falling back to `books` / sample count, 1D arrays `[1:5]`, transparent `PGRST202` fallback; `STABLE SECURITY INVOKER`, `SET search_path = \'\'`, `REVOKE EXECUTE FROM PUBLIC`, granted to `anon, authenticated`).',
+        'Read-only adaptive B-Tree/GIN catalog facet RPC (`SET statement_timeout = \'2s\'`) eliminating `SQLSTATE 57014` statement timeouts and unauthenticated CPU sort amplification on both rare languages/small bookshelves and massive categories (`MAX(us_book_count) >= 3,000` rows in `public.catalog_taxonomies`, e.g. `Category: Novels` `23,919` rows) plus `\'en\'` language queries: routes high-cardinality shallow-offset (`p_offset < 500`, no narrow language/era/format filter; empty past `v_offset > 1200` and suppressing `COUNT(*) OVER()` outside the fast path) and all `\'en\'` language queries (empty past `v_offset >= 500`, always native B-Tree `ORDER BY`) onto native `idx_books_readable_download_count` / `idx_books_readable_id` `ORDER BY`, estimating `total_count` via a bounded `LIMIT 600` sample (scaled by `reltuples` for unfiltered `\'en\'` queries, zero full-heap `COUNT(*) OVER()` sorts), and otherwise forces `idx_books_bookshelves` / `idx_books_languages` `Bitmap Index Scan` via `+ 0` sort-barrier expressions (clamped `p_limit` `1..101`, `v_offset > 2400` returns empty set instead of clamping, `\'en\'` `reltuples` prefers `idx_books_readable_download_count` falling back to `books` / sample count, 1D arrays `[1:5]`, transparent `PGRST202` fallback; `STABLE SECURITY INVOKER`, `SET search_path = \'\'`, `REVOKE EXECUTE FROM PUBLIC`, granted to `anon, authenticated`).',
     },
   };
 

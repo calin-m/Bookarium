@@ -6,7 +6,7 @@
  * @scope Browser IndexedDB persistence (`BookariumOfflineDB` / `offline_books` for both `.txt` prose and binary `epub`/`html_zip` `archiveBlob` payloads + bounded `cover_cache` LRU delegated via `createOfflineCoverCache` in `src/lib/offline-cover-cache.ts`), `OfflineStorageLimitError` device quota enforcement, batched change notifications (`withBatchedOfflineStorageNotifications`), Rule-9 cache reset listeners (`registerOfflineCacheResetListener`), and non-regressive author metadata healing.
  * @invariant Never overwrite authentic author metadata with placeholder names (`isPlaceholderAuthor`, e.g., `"Anonymous"`); heal missing contributor lifespans via `patchOfflineBookAuthors` and persist optional contributor `translators?: Author[]` alongside `authors`.
  * @invariant Store optional binary `archiveBlob?: Blob` alongside `contentFormat?: 'txt' | 'epub' | 'html_zip'` and optional catalog taxonomy metadata (`subjects?: string[]`, `bookshelves?: string[]`, `languages?: string[]`) cleanly in `offline_books`, enumerate metadata via `openCursor()` (`O(1)` peak text/archive RAM, falling back cleanly when `openCursor` is unavailable in mocks), propagate `contentFormat`, `translators`, `subjects`, `bookshelves`, `languages`, plus exact `usageBytes` across `getAllOfflineBooks()`, `getAllOfflineBookMetasAndUsage()`, and `getAllOfflineBookMetas()`, surface `isPersisted` and deduplicated `requestPersistentOfflineStorage()` (`navigator.storage.persist()`), and enforce explicit `maxStorageBytes` device limits (`OfflineStorageLimitError`) plus origin storage quota checks in `saveOfflineBook()` ahead of committing writes.
- * @invariant Delegate raster cover validation, `coverObjectUrlCache` MRU pinning, `cover_cache` LRU persistence capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`, `clearCoverCache()`, single-transaction dual-store reads, and background cover warming to `src/lib/offline-cover-cache.ts` via explicit named facade exports; reuse a test-safe singleton `openDB()` connection (invalidated on `onversionchange`/`onclose`/swapped `window.indexedDB`); clear transient `cover_cache` before evicting user-downloaded `offline_books` inside `evictOldestBooksToFreeSpace()`; coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and revoke all cover `blob:` URLs while rethrowing any post-`openDB()` erasure failure (including real browser `DOMException`s) inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
+ * @invariant Delegate raster cover validation, `coverObjectUrlCache` MRU pinning, `cover_cache` LRU persistence capped at `MAX_CACHED_COVERS` and `COVER_CACHE_TTL_MS`, `clearCoverCache()`, single-transaction dual-store reads, and background cover warming to `src/lib/offline-cover-cache.ts` via explicit named facade exports; reuse a test-safe singleton `openDB()` connection (invalidated on `onversionchange`/`onclose`/swapped `window.indexedDB`); clear transient `cover_cache` before evicting user-downloaded `offline_books` inside `evictOldestBooksToFreeSpace()`; coalesce multi-book updates via `withBatchedOfflineStorageNotifications`, clear both stores (settling strictly on `transaction.oncomplete` and rejecting on `request.onerror`/`transaction.onerror`/`transaction.onabort`, propagating `cover_cache` errors so `PENDING_STORE_CLEANUP` stays armed) plus all registered module-level reset listeners (`registerOfflineCacheResetListener`) and revoke all cover `blob:` URLs inside `clearAllOfflineBooks()`, and broadcast changes through `OFFLINE_BOOKS_UPDATED_EVENT` (`bookarium:offline-updated`).
  * @rationale Keeping `offline_books` schema/quota lifecycle separate from dependency-injected cover LRU caching (`offline-cover-cache.ts`) preserves single-transaction IndexedDB reads, prevents circular imports, and guarantees unmounted hook caches wipe cleanly on Rule-9 account deletion or guest teardown.
  * @adr ADR-020, ADR-069, ADR-070, ADR-080, ADR-082, ADR-086, ADR-089
  */
@@ -800,7 +800,62 @@ export async function getAllOfflineBookMetas(): Promise<CatalogBook[]> {
 }
 
 /**
- * Purges all offline downloaded books.
+ * Clears an IndexedDB object store and settles strictly on `transaction.oncomplete` while
+ * rejecting on `request.onerror`, `transaction.onerror`, or `transaction.onabort`.
+ */
+function clearObjectStoreTransaction(
+  db: IDBDatabase,
+  storeName: string,
+  errorPrefix: string
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const formatError = (rawErr: unknown): Error => {
+      const detail =
+        rawErr &&
+        typeof rawErr === 'object' &&
+        'message' in rawErr &&
+        typeof (rawErr as { message?: unknown }).message === 'string' &&
+        (rawErr as { message: string }).message.trim().length > 0
+          ? (rawErr as { message: string }).message
+          : '';
+      return new Error(detail ? `${errorPrefix}: ${detail}` : `${errorPrefix}.`, {
+        cause: rawErr,
+      });
+    };
+    const rejectOnce = (rawErr: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(formatError(rawErr));
+    };
+    const resolveOnce = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+
+    try {
+      const transaction = db.transaction(storeName, 'readwrite');
+      const store = transaction.objectStore(storeName);
+      const request = store.clear();
+
+      transaction.oncomplete = () => resolveOnce();
+      request.onerror = () => rejectOnce(request.error);
+      transaction.onerror = () => rejectOnce(transaction.error);
+      transaction.onabort = () => rejectOnce(transaction.error ?? new Error('Transaction aborted'));
+    } catch (err) {
+      if (settled) return;
+      settled = true;
+      reject(
+        err instanceof Error ? err : new Error(`${errorPrefix}.`, { cause: err })
+      );
+    }
+  });
+}
+
+/**
+ * Purges all offline downloaded books and transient cached covers atomically per store,
+ * propagating `cover_cache` errors so `PENDING_STORE_CLEANUP` remains armed for retry.
  */
 export async function clearAllOfflineBooks(): Promise<void> {
   resetCoverWarmState();
@@ -816,52 +871,23 @@ export async function clearAllOfflineBooks(): Promise<void> {
   try {
     const db = await openDB();
     dbOpened = true;
-    await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
-      const request = store.clear();
-
-      request.onsuccess = () => {
-        resolve();
-      };
-      request.onerror = () => {
-        const rawErr = request.error;
-        const message =
-          rawErr && typeof rawErr.message === 'string' && rawErr.message.trim().length > 0
-            ? `Failed to clear offline books: ${rawErr.message}`
-            : 'Failed to clear offline books.';
-        reject(new Error(message, { cause: rawErr }));
-      };
-      transaction.onerror = () => {
-        const rawErr = transaction.error;
-        const message =
-          rawErr && typeof rawErr.message === 'string' && rawErr.message.trim().length > 0
-            ? `Failed to clear offline books: ${rawErr.message}`
-            : 'Failed to clear offline books.';
-        reject(new Error(message, { cause: rawErr }));
-      };
-    });
+    await clearObjectStoreTransaction(db, STORE_NAME, 'Failed to clear offline books');
 
     if (db.objectStoreNames.contains(COVER_CACHE_STORE)) {
-      await new Promise<void>((resolve) => {
-        try {
-          const coverTxn = db.transaction(COVER_CACHE_STORE, 'readwrite');
-          const coverStore = coverTxn.objectStore(COVER_CACHE_STORE);
-          const clearReq = coverStore.clear();
-          clearReq.onsuccess = () => resolve();
-          clearReq.onerror = () => resolve();
-          coverTxn.onerror = () => resolve();
-        } catch {
-          resolve();
-        }
-      });
+      await clearObjectStoreTransaction(
+        db,
+        COVER_CACHE_STORE,
+        'Failed to clear offline cover cache'
+      );
     }
 
     notifyOfflineStorageChanged();
   } catch (error) {
     if (
       dbOpened ||
-      (error instanceof Error && error.message.includes('Failed to clear offline books'))
+      (error instanceof Error &&
+        (error.message.includes('Failed to clear offline books') ||
+          error.message.includes('Failed to clear offline cover cache')))
     ) {
       throw error instanceof Error
         ? error

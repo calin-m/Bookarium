@@ -3,7 +3,7 @@
 /**
  * @module src/components/reader/EpubContentRenderer
  * @scope Pure React JSX AST renderer translating sanitized `EpubNode[]` trees (`epub-reader.ts`) into styled typography, illustrations, SVG/MathML figures, personal/symposium highlights, `@username` marginalia badges, and TTS sentence spans.
- * @invariant Never emit `dangerouslySetInnerHTML`, raw HTML strings, or `data-archive-path` attributes into the DOM; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` and emitting synchronized single-space virtual separators at `<br>` and `PROSE_BOUNDARY_TAGS` block/cell boundaries in both `collectDomProseText()` and `renderNode()` so cross-block character offsets stay 1:1 with annotations and canonical TTS (`resolveHighlightedSentenceSpan` / `splitSliceWithSpeechRange`); avoid hardcoded `leading-relaxed` on `<p>`/`<li>` so dynamic `lineHeight` cascades from `ReaderSurface`; apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; normalize element `id` props with the `epub-` prefix and scope `#epub-...` fragment anchor `scrollIntoView` lookups strictly inside `containerRef.current`.
+ * @invariant Never emit `dangerouslySetInnerHTML`, raw HTML strings, `style`, `on*`, `srcdoc`, or `data-archive-path` attributes into the DOM, projecting element props strictly through `ALLOWED_RENDER_ATTRS` with `#epub-...` `href` and safe `blob:`/raster-`data:` `src` checks; tag `<svg>`, `<math>`, and `<img>` nodes with `data-epub-nonprose="true"` while excluding `node.nonProse` text from `collectDomProseText()` and emitting synchronized single-space virtual separators at `<br>` and `PROSE_BOUNDARY_TAGS` block/cell boundaries in both `collectDomProseText()` and `renderNode()` so cross-block character offsets stay 1:1 with annotations and canonical TTS (`resolveHighlightedSentenceSpan` / `splitSliceWithSpeechRange`); avoid hardcoded `leading-relaxed` on `<p>`/`<li>` so dynamic `lineHeight` cascades from `ReaderSurface`; apply dark-mode light backing (`bg-[#fcfbf9]`) to raster/vector illustrations; normalize element `id` props with the `epub-` prefix and scope `#epub-...` fragment anchor `scrollIntoView` lookups strictly inside `containerRef.current`.
  * @rationale Rendering sanitized AST nodes directly through `React.createElement` preserves Focus Reader highlights, fellow marginalia, and Read-Aloud parity across `.epub` and `.html.zip` editions with zero XSS surface.
  * @adr ADR-018, ADR-089
  */
@@ -118,6 +118,57 @@ const PROSE_TAG_CLASS_MAP: Record<string, string> = {
 };
 
 const SELF_CLOSING_HTML_TAGS = new Set(['br', 'hr', 'img']);
+
+const SAFE_RENDER_IMG_SRC_RE =
+  /^(?:blob:https?:\/\/[^\s"'<>]+|data:image\/(?:jpeg|png|gif|webp);base64,[A-Za-z0-9+/=]+)$/i;
+
+const RENDER_ATTR_PROP_MAP: Record<string, string> = {
+  colspan: 'colSpan',
+  rowspan: 'rowSpan',
+  viewbox: 'viewBox',
+  'stroke-width': 'strokeWidth',
+  'stroke-linecap': 'strokeLinecap',
+  'stroke-linejoin': 'strokeLinejoin',
+  'text-anchor': 'textAnchor',
+  'font-size': 'fontSize',
+  columnspan: 'columnSpan',
+};
+
+const ALLOWED_RENDER_ATTRS = new Set([
+  'alt',
+  'width',
+  'height',
+  'role',
+  'aria-label',
+  'aria-hidden',
+  'title',
+  'scope',
+  'd',
+  'cx',
+  'cy',
+  'r',
+  'rx',
+  'ry',
+  'x',
+  'y',
+  'x1',
+  'y1',
+  'x2',
+  'y2',
+  'points',
+  'fill',
+  'stroke',
+  'opacity',
+  'transform',
+  'xmlns',
+  'display',
+  'mathvariant',
+  'fence',
+  'separator',
+  'stretchy',
+  'lspace',
+  'rspace',
+]);
 
 export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
   nodes,
@@ -326,19 +377,28 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
     const props: Record<string, unknown> = { key };
 
     for (const [k, v] of Object.entries(node.attrs)) {
-      if (k === 'data-archive-path') continue;
-      if (k === 'id') props.id = v.startsWith('epub-') ? v : `epub-${v}`;
-      else if (k === 'colspan') props.colSpan = Number(v) || undefined;
-      else if (k === 'rowspan') props.rowSpan = Number(v) || undefined;
-      else if (k === 'viewbox') props.viewBox = v;
-      else if (k === 'stroke-width') props.strokeWidth = v;
-      else if (k === 'stroke-linecap') props.strokeLinecap = v;
-      else if (k === 'stroke-linejoin') props.strokeLinejoin = v;
-      else if (k === 'text-anchor') props.textAnchor = v;
-      else if (k === 'font-size') props.fontSize = v;
-      else if (k === 'aria-label') props['aria-label'] = v;
-      else if (k === 'aria-hidden') props['aria-hidden'] = v;
-      else props[k] = v;
+      const lowerKey = k.toLowerCase();
+      if (lowerKey === 'data-archive-path' || lowerKey === 'data-epub-target-doc') continue;
+      if (lowerKey === 'id') {
+        props.id = v.startsWith('epub-') ? v : `epub-${v}`;
+      } else if (lowerKey === 'href') {
+        if (tag === 'a' && v.startsWith('#')) {
+          const rawTargetId = v.slice(1);
+          if (/^[a-zA-Z][\w:-]{0,80}$/.test(rawTargetId)) {
+            props.href = `#${rawTargetId.startsWith('epub-') ? rawTargetId : `epub-${rawTargetId}`}`;
+          }
+        }
+      } else if (lowerKey === 'src') {
+        if (tag === 'img' && SAFE_RENDER_IMG_SRC_RE.test(v.trim())) {
+          props.src = v.trim();
+        }
+      } else if (lowerKey === 'colspan' || lowerKey === 'rowspan' || lowerKey === 'columnspan') {
+        props[RENDER_ATTR_PROP_MAP[lowerKey]] = Number(v) || undefined;
+      } else if (RENDER_ATTR_PROP_MAP[lowerKey]) {
+        props[RENDER_ATTR_PROP_MAP[lowerKey]] = v;
+      } else if (ALLOWED_RENDER_ATTRS.has(lowerKey)) {
+        props[lowerKey] = v;
+      }
     }
 
     if (node.nonProse) {

@@ -40,6 +40,21 @@ describe('GET /api/books route handler', () => {
     expect(prodCountryRes.status).toBe(400);
     expect(prodCountryRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     vi.unstubAllEnvs();
+
+    // Batch D (SEC-M9): malformed enum/boolean parameters fast-fail 400 no-store
+    for (const badQuery of [
+      'copyright=true',
+      'copyright=random',
+      'sort=invalid',
+      'pool=other',
+      'has_quotes=yes',
+      'include_quotes=1',
+      'include_restricted_metadata=maybe',
+    ]) {
+      const badRes = await GET(new NextRequest(`http://localhost:3000/api/books?${badQuery}`));
+      expect(badRes.status).toBe(400);
+      expect(badRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+    }
   });
 
   it('should return 429 when client exceeds max request rate limit', async () => {

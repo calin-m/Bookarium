@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/catalog/rdf-csv-parsers
  * @scope Streaming Project Gutenberg CSV/RDF archive parsers and contributor/format normalizers extracted from `scripts/sync-gutenberg-catalog.js`: `MAX_RDF_UNCOMPRESSED_BYTES`, `MAX_RDF_LINE_BYTES`, `MAX_CSV_UNCOMPRESSED_BYTES`, `parseYear`, `parseContributors`, `normalizeCsvRow`, `isRdfCopyrightedNotice`, `resolveEffectiveBookFormat`, `parseRdfCatalogSignalsStream`, `parseRdfDownloadCountsStream`, `isFileLeadingBytesHtml`, `computeFileSha256Hex`, `parseCsvStreamRecords`, `parseRdfArchiveFile`, `parseCsvArchiveFile`.
- * @invariant Leaf module with zero sibling imports and zero `exec`/`execSync` (spawns `tar` strictly with `{ shell: false }`); enforces `MAX_RDF_UNCOMPRESSED_BYTES`, `MAX_RDF_LINE_BYTES`, and `MAX_CSV_UNCOMPRESSED_BYTES` streaming caps, HTML outage leading-byte rejection, wire SHA-256 verification, and fail-closed public-domain `isRdfCopyrightedNotice` clearance.
+ * @invariant Leaf module with zero sibling imports and zero `exec`/`execSync` (spawns `tar` strictly with `{ shell: false }`); enforces `MAX_RDF_UNCOMPRESSED_BYTES`, `MAX_RDF_LINE_BYTES`, and `MAX_CSV_UNCOMPRESSED_BYTES` streaming caps, HTML outage leading-byte rejection, wire SHA-256 verification, and fail-closed public-domain `isRdfCopyrightedNotice` clearance (rejecting negated public-domain and mixed copyright assertions).
  * @rationale Isolates pure archive/stream parsing from feed acquisition, Supabase diff/upsert orchestration, and CLI entrypoints for fast hermetic testing and clarity.
  * @adr ADR-040, ADR-073, ADR-080, ADR-083, ADR-084, ADR-085, ADR-087, ADR-089
  */
@@ -210,10 +210,24 @@ function isRdfCopyrightedNotice(rawRightsText) {
   if (!rawRightsText || typeof rawRightsText !== 'string') return false;
   const normalized = rawRightsText.replace(/\s+/g, ' ').trim();
   if (!normalized) return false;
-  // Fail-closed allowlist: only explicit public-domain / non-copyrighted notices clear as copyright=false;
-  // any other non-empty rights statement (e.g. "Copyrighted...", "Copyright 19...", CC, or permission notices)
-  // is conservatively treated as copyright=true.
-  return !/\b(?:public domain|not copyrighted)\b/i.test(normalized);
+  // Fail-closed allowlist: reject negated public-domain wording and mixed copyright assertions first
+  // using linear-time, lookbehind-free patterns before requiring explicit public-domain wording.
+  if (
+    /\b(?:not|no\s+longer|never|outside|excluded\s+from)\s+(?:in\s+)?(?:the\s+)?public\s+domain\b/i.test(
+      normalized
+    )
+  ) {
+    return true;
+  }
+  const withoutNonCopyright = normalized.replace(/\b(?:not|no)\s+copyrighted?\b/gi, ' ');
+  if (
+    /\bcopyrighted\b|\bcopyright\s+(?:\d{4}|by\b|holder\b|notice\b|protected\b|reserved\b|in\b)/i.test(
+      withoutNonCopyright
+    )
+  ) {
+    return true;
+  }
+  return !/\b(?:public\s+domain|not\s+copyrighted)\b/i.test(normalized);
 }
 
 function resolveEffectiveBookFormat({

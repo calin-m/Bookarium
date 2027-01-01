@@ -213,8 +213,9 @@ RETURNS BOOLEAN LANGUAGE sql AS $$ SELECT true; $$;
     const sql = fs.readFileSync(schemaPath, 'utf8');
     const entities = schemaWorkflowParser.extractSqlSchemaEntities(sql);
     const rpcs = entities.functions.filter((fn: { returnType: string }) => fn.returnType !== 'TRIGGER');
-    expect(rpcs).toHaveLength(11);
+    expect(rpcs).toHaveLength(12);
     expect(rpcs.some((fn: { rawName: string }) => fn.rawName === 'cancel_account_deletion_challenge')).toBe(true);
+    expect(rpcs.some((fn: { rawName: string }) => fn.rawName === 'update_scholar_username')).toBe(true);
     expect(
       entities.functions.some((fn: { rawName: string }) => fn.rawName === 'enforce_bookshelf_immutability')
     ).toBe(true);

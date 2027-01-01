@@ -1,8 +1,8 @@
 /**
  * @module src/app/api/books/content/metadata-cache
  * @scope Server-side shared LRU metadata (`MAX_METADATA_CACHE_ENTRIES` = `MAX_SHARED_BOOK_METADATA_ENTRIES` via `getSharedBookMetadataCache()`, `CACHE_TTL_MS = 5m`) powering `/api/books/content` copyright resolution and private Cloudflare R2 streaming across Supabase and curated fixtures.
- * @invariant Reuse shared `globalThis.__bookariumMetadataCache` via `getSharedBookMetadataCache()` (`bounded-lru.ts`, `5m` isolate TTL so `--hard-delete` takedowns never re-poison Edge CDN), track confirmed missing volumes (`bookNotFoundLruCache`) alongside transient configured Supabase errors via `resolveBookMetadataStatus()`, and coalesce concurrent cold misses via `coalesceInFlight` (`inFlightMetadataLookups`) backed by a per-ID 24h `createOptionalDataCache` (`['bookarium-content-metadata-v1', String(bookId)]`, tags `['books-metadata', 'book:<id>']`, throwing `MetadataNotFoundSentinel` / `MetadataUnavailableSentinel` so neither missing rows nor outages persist in Next.js Data Cache).
- * @invariant Enrich Supabase book metadata missing author lifespans from `FEATURED_HERO_BOOKS` (`enrichWithFeaturedLifespans`) after filtering malformed JSONB elements (`sanitizeMetadataContributors`) and distinguish `'found' | 'not_found' | 'unavailable' | 'unconfigured'` outcomes cleanly via `resolveBookMetadataStatus` / `resolveBookMetadata` without throwing.
+ * @invariant Reuse shared `globalThis.__bookariumMetadataCache` via `getSharedBookMetadataCache()` (`bounded-lru.ts`, `5m` isolate TTL so `--hard-delete` takedowns never re-poison Edge CDN), track confirmed missing volumes (`bookNotFoundLruCache`, fail-closed without `FEATURED_HERO_BOOKS` rescue when Supabase is configured) alongside transient configured Supabase errors (`unavailable`, fail-closed without fallback caching) via `resolveBookMetadataStatus()`, and coalesce concurrent cold misses via `coalesceInFlight` (`inFlightMetadataLookups`) backed by a per-ID 24h `createOptionalDataCache` (`['bookarium-content-metadata-v1', String(bookId)]`, tags `['books-metadata', 'book:<id>']`, throwing `MetadataNotFoundSentinel` / `MetadataUnavailableSentinel` so neither missing rows nor outages persist in Next.js Data Cache).
+ * @invariant Preserve bundled `hero.translators` in `getFeaturedHeroFallback` for unconfigured Mode-0 previews (`!isSupabaseConfigured()`), enrich Supabase book metadata missing author lifespans from `FEATURED_HERO_BOOKS` (`enrichWithFeaturedLifespans`) after filtering malformed JSONB elements (`sanitizeMetadataContributors`), and distinguish `'found' | 'not_found' | 'unavailable' | 'unconfigured'` outcomes cleanly via `resolveBookMetadataStatus` / `resolveBookMetadata` without throwing.
  * @rationale Sharing `BoundedLruCache` primitives and server metadata entries across routes keeps serverless cold/warm invocations predictable without risking OOM memory spikes on massive omnibus volumes.
  * @adr ADR-036, ADR-070, ADR-082, ADR-084, ADR-086
  */
@@ -57,7 +57,7 @@ function getFeaturedHeroFallback(bookId: number): GenericBookInput | null {
           death_year: hero.authorDeathYear ?? null,
         },
       ],
-      translators: [],
+      translators: hero.translators ? hero.translators.map((t) => ({ ...t })) : [],
       copyright: false,
     };
   }
@@ -215,24 +215,8 @@ export async function resolveBookMetadataStatus(
         return { status: 'found', book, contentFormat };
       } catch (err) {
         if (isMetadataNotFoundError(err)) {
-          const missingRowFallback = getFeaturedHeroFallback(bookId);
-          if (missingRowFallback) {
-            setBookMetadataCache(bookId, {
-              book: missingRowFallback,
-              expiresAt: Date.now() + CACHE_TTL_MS,
-            });
-            return { status: 'found', book: missingRowFallback };
-          }
           bookNotFoundLruCache.set(bookId, Date.now() + NEGATIVE_NOT_FOUND_TTL_MS);
           return { status: 'not_found' };
-        }
-        const heroFallback = getFeaturedHeroFallback(bookId);
-        if (heroFallback) {
-          setBookMetadataCache(bookId, {
-            book: heroFallback,
-            expiresAt: Date.now() + CACHE_TTL_MS,
-          });
-          return { status: 'found', book: heroFallback };
         }
         return { status: 'unavailable' };
       }

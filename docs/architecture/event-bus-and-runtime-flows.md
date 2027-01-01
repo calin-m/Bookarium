@@ -1,8 +1,8 @@
 # Event Bus, Reactive Signals & Runtime Execution Workflows — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-31`  
-> **Topology Health**: `426` Modules Analyzed • `2142` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2027-01-01`  
+> **Topology Health**: `426` Modules Analyzed • `2146` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -96,7 +96,7 @@ flowchart TD
 
 | Event / Signal Channel | Emitter Module | Subscriber Module(s) | Payload Contract | Architectural Side-Effect |
 | :--- | :--- | :--- | :--- | :--- |
-| **`BroadcastChannel: bookarium-sessions-sync`** | [`src/hooks/useAccountSessionsManager.ts`](../../src/hooks/useAccountSessionsManager.ts), [`src/stores/useAuthStore.ts`](../../src/stores/useAuthStore.ts) | [`src/hooks/useAccountSessionsManager.ts`](../../src/hooks/useAccountSessionsManager.ts), [`src/stores/useAuthStore.ts`](../../src/stores/useAuthStore.ts) | `{ type: "sessions-changed" | "device-wipe", userId, senderId }` / `{ type: "session-verified", userId, verifiedAtMs, senderId }` | Synchronizes the Active Device Sessions list, shared-device wipe teardowns, and `verifyActiveSessionValidity` timestamps across open same-origin sibling tabs (filtering own `senderId` echoes). |
+| **`BroadcastChannel: bookarium-sessions-sync`** | [`src/hooks/useAccountSessionsManager.ts`](../../src/hooks/useAccountSessionsManager.ts), [`src/lib/auth-credentials-actions.ts`](../../src/lib/auth-credentials-actions.ts), [`src/stores/useAuthStore.ts`](../../src/stores/useAuthStore.ts) | [`src/hooks/useAccountSessionsManager.ts`](../../src/hooks/useAccountSessionsManager.ts), [`src/stores/useAuthStore.ts`](../../src/stores/useAuthStore.ts) | `{ type: "sessions-changed" | "device-wipe", userId, senderId }` / `{ type: "session-verified", userId, verifiedAtMs, senderId }` | Synchronizes the Active Device Sessions list, shared-device wipe teardowns, and `verifyActiveSessionValidity` timestamps across open same-origin sibling tabs (filtering own `senderId` echoes). |
 | **`bookarium:auth-token-refreshed`** | [`src/stores/useAuthStore.ts`](../../src/stores/useAuthStore.ts) | [`src/app/providers.tsx`](../../src/app/providers.tsx), [`src/hooks/useAccountSessionsManager.ts`](../../src/hooks/useAccountSessionsManager.ts) | `CustomEvent<{ userId: string }>` | Gated behind visible tabs and `VISIBILITY_SYNC_COOLDOWN_MS = 300_000` to re-trigger `syncAllStoresWithCloud(userId, { minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS })` after background JWT `TOKEN_REFRESHED` recovery, and refreshes active session IP/UA metadata (`TOKEN_REFRESH_SESSIONS_COOLDOWN_MS = 5_000`) when the Account Security tab is open. |
 | **`bookarium:book-link-copied`** | [`src/components/ui/CursorTooltip.tsx`](../../src/components/ui/CursorTooltip.tsx) | [`src/components/ui/CursorTooltip.tsx`](../../src/components/ui/CursorTooltip.tsx) | `CustomEvent<{ bookId: string; url: string }>` | Synchronizes `Copied!` inline indicators and floating `CursorTooltip` feedback (`1,800ms`) across concurrent `[data-copy-book-id]` surfaces. |
 | **`bookarium:offline-downloading`** | [`src/hooks/useOfflineBooks.ts`](../../src/hooks/useOfflineBooks.ts) | [`src/hooks/useOfflineBooks.ts`](../../src/hooks/useOfflineBooks.ts) | `CustomEvent<{ bookId: number | null }>` | Synchronizes active download progress indicators across BookCard, BookmarkCard, BookshelfSpine, and DownloadDrawer. |
@@ -183,7 +183,7 @@ sequenceDiagram
     else Restricted Locally or Online Fetch Required
         Hook->>API: GET /api/books/content?id=[id] (or Client HTTP 451 Gate)
         API->>API: Strict Query Allowlist, activeRateLimiter.check() (25 text / 8 contextless text / 90 cover via IPv6 /64 normalized key) & R2 Endpoint Validation
-        API->>Gate: resolveBookMetadata(id) (1. 24h LRU -> 2. Supabase -> 3. Bundled Featured Classics)
+        API->>Gate: resolveBookMetadataStatus(id) (1. 5m LRU -> 2. Supabase 24h Data Cache [fail-closed] / 3. Unconfigured Featured Classics)
         Gate->>Gate: isBookPublicDomainInJurisdiction(authors, translators, country)
         alt Restricted in Client Jurisdiction (e.g. Life+70 / Life+100)
             Gate-->>API: Protected Status + Public Domain Unlock Year

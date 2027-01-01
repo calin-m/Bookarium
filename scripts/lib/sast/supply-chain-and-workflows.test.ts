@@ -94,4 +94,38 @@ describe('scripts/lib/sast/supply-chain-and-workflows', () => {
     const violations = supply.validateGitHubWorkflowSecurity(wfDir, dir);
     expect(violations.some((v: string) => v.includes('checkout') && v.includes('head_repository'))).toBe(true);
   });
+
+  it('SEC-H2: rejects unguarded or comment-masked secret-bearing workflow_dispatch jobs lacking refs/heads/master if:', () => {
+    const dir = makeTmpDir();
+    const wfDir = path.join(dir, '.github', 'workflows');
+    fs.mkdirSync(wfDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(wfDir, 'dispatch-secret.yml'),
+      [
+        'name: Secret Dispatch',
+        'on:',
+        '  workflow_dispatch:',
+        'permissions:',
+        '  contents: read',
+        'jobs:',
+        '  unguarded_job:',
+        "    # if: github.ref == 'refs/heads/master'",
+        '    runs-on: ubuntu-latest',
+        '    steps:',
+        '      - env:',
+        '          KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}',
+        '        run: echo ok',
+        '  master_guarded_job:',
+        "    if: github.ref == 'refs/heads/master'",
+        '    runs-on: ubuntu-latest',
+        '    steps:',
+        '      - env:',
+        '          TOKEN: ${{ secrets.VERCEL_API_TOKEN }}',
+        '        run: echo ok',
+      ].join('\n')
+    );
+    const violations = supply.validateGitHubWorkflowSecurity(wfDir, dir);
+    expect(violations.some((v: string) => v.includes('"unguarded_job"') && v.includes('refs/heads/master'))).toBe(true);
+    expect(violations.some((v: string) => v.includes('"master_guarded_job"'))).toBe(false);
+  });
 });

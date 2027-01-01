@@ -25,8 +25,11 @@ describe('resolveBookCoverUrl', () => {
     expect(resolveBookCoverUrl(1342, undefined)).toBe('/covers/1342.jpg');
     expect(resolveBookCoverUrl(0, null)).toBeNull();
     expect(resolveBookCoverUrl(-5, '')).toBeNull();
-    expect(resolveBookCoverUrl(1342, 'blob:local-cover')).toBe('blob:local-cover');
-    expect(resolveBookCoverUrl(1342, '/local/cover.jpg')).toBe('/local/cover.jpg');
+    const sameOriginBlob = `blob:${window.location.origin}/local-cover`;
+    expect(resolveBookCoverUrl(1342, sameOriginBlob)).toBe(sameOriginBlob);
+    expect(resolveBookCoverUrl(1342, 'blob:local-cover')).toBe('/covers/1342.jpg');
+    expect(resolveBookCoverUrl(1342, '/covers/1342.jpg')).toBe('/covers/1342.jpg');
+    expect(resolveBookCoverUrl(1342, '/local/cover.jpg')).toBe('/covers/1342.jpg');
     expect(resolveBookCoverUrl(1342, 'https://example.com/custom-cover.jpg')).toBe(
       'https://example.com/custom-cover.jpg'
     );

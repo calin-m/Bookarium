@@ -1,7 +1,7 @@
 # Project Gutenberg Text Processing & Segmentation Engine — Bookarium
 
 > **Auto-Generated Living Reference**: Programmatically compiled from Source AST via `scripts/generate-parser-docs.js` (Governance Rule 2).  
-> **Last Synchronized**: `2026-12-28`  
+> **Last Synchronized**: `2027-01-01`  
 > **Target Subsystem**: `src/lib/gutenberg/` & `src/lib/epub/` (100% Client/Worker Compatible, Zero Node.js Dependencies)
 
 ---
@@ -191,10 +191,11 @@ Unpacks EPUB 2/3 & `-h.zip` archives (`25 MiB` compressed / `64 MiB` unpacked / 
 |---|---|---|
 | `MAX_ARCHIVE_COMPRESSED_BYTES` | `constant` | Exported constant / dictionary |
 | `MAX_ARCHIVE_UNPACKED_BYTES` | `constant` | Exported constant / dictionary |
+| `MAX_ARCHIVE_DEFLATE_RATIO` | `constant` | Exported constant / dictionary |
 | `MAX_ARCHIVE_ENTRY_COUNT` | `constant` | Exported constant / dictionary |
 | `MAX_ARCHIVE_SPINE_ITEMS` | `constant` | Exported constant / dictionary |
 | `MAX_ARCHIVE_DOM_DEPTH` | `constant` | Exported constant / dictionary |
-| `unzipBoundedArchive` | `(bytes)` | Decompresses `.epub` or `-h.zip` bytes via dynamically imported `fflate` under strict compressed (`MAX_ARCHIVE_COMPRESSED_BYTES`), unpacked (`MAX_ARCHIVE_UNPACKED_BYTES`), entry-count (`MAX_ARCHIVE_ENTRY_COUNT`), and path-traversal bounds. |
+| `unzipBoundedArchive` | `(bytes)` | Decompresses `.epub` or `-h.zip` bytes via Central Directory validation + dynamically imported streaming `fflate.Unzip` under strict compressed (`MAX_ARCHIVE_COMPRESSED_BYTES`), live unpacked (`MAX_ARCHIVE_UNPACKED_BYTES`), per-entry ratio (`MAX_ARCHIVE_DEFLATE_RATIO`), entry-count (`MAX_ARCHIVE_ENTRY_COUNT`), and path-traversal bounds. |
 | `parseRichArchive` | `(bytes, format, options)` | Unpacks and parses an `.epub` (OPF spine, NAV/NCX TOC) or `.html.zip` archive into allowlist-sanitized `EpubNode[]` chapters, optional embedded raster assets, and `revokeAssetUrls()`. |
 
 ### `src/lib/epub/epub-pagination.ts` — Pure Zero-DOM EPUB / HTML-ZIP Block Splitting & Pagination Engine

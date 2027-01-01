@@ -83,6 +83,7 @@ concurrency:
 jobs:
   purge-edge-cache:
     name: Purge Selected Vercel Edge Cache Tags
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 

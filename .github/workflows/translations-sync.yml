@@ -30,6 +30,7 @@ concurrency:
 jobs:
   sync-translations:
     name: Cluster & Sync Book Translations
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 

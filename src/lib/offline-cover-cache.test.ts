@@ -396,4 +396,45 @@ describe('offline-cover-cache', () => {
     expect(cache.getMemoryCachedCoverUrl(100)).toBe(pinnedUrl);
     expect(cache.getMemoryCachedCoverUrl(3)).toBeNull();
   });
+
+  it('Batch C (SEC-M6): resetCoverWarmState aborts in-flight fetch and discards stale resolved blobs across epoch boundaries', async () => {
+    const { db, stores } = createFakeIdb();
+    let capturedSignal: AbortSignal | undefined;
+    let resolveFetch!: (res: Response) => void;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      capturedSignal = init?.signal as AbortSignal | undefined;
+      return new Promise<Response>((resolve) => {
+        resolveFetch = resolve;
+      });
+    });
+
+    const cache = createOfflineCoverCache({
+      openDB: async () => db,
+      storeName: 'offline_books',
+      coverCacheStoreName: 'cover_cache',
+      maxCachedCovers: 10,
+      coverCacheTtlMs: 60_000,
+      getOfflineBookIds: async () => [],
+      getOfflineBookRecord: async () => null,
+      notifyOfflineStorageChanged: () => {},
+    });
+
+    cache.warmCoverCache(99);
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    expect(capturedSignal?.aborted).toBe(false);
+
+    cache.resetCoverWarmState();
+    expect(capturedSignal?.aborted).toBe(true);
+
+    // Late resolution from aborted pre-wipe fetch must not populate cover_cache or memory URLs
+    resolveFetch(
+      new Response(makeJpegBlob(16), { status: 200, headers: { 'content-type': 'image/jpeg' } })
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(stores.get('cover_cache')!.size).toBe(0);
+    expect(cache.getMemoryCachedCoverUrl(99)).toBeNull();
+  });
 });

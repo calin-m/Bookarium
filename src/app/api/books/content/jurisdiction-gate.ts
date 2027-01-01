@@ -1,7 +1,7 @@
 /**
  * @module src/app/api/books/content/jurisdiction-gate
  * @scope Pure non-OG `HTTP 451` jurisdiction clearance gate (`enforceBookAssetJurisdictionGate`) and global-PD `Vary` resolver (`resolveBookAssetVaryHeader`) shared across `/api/books/content` and `/og/books/[file]` without importing `next/og`, `@img/sharp`, or `resvg.wasm`.
- * @invariant Evaluate US and international copyright clearance with `allowCookieFallback: false` directly against `resolveBookMetadataStatus(bookId)` (eliminating shared status map races and returning `503 no-store` fail-closed on transient Supabase metadata outages, `404 no-store` on confirmed missing rows, `503 no-store` on non-US unconfigured lookups, and `451` on restricted volumes), and collapse `Vary` strictly to `'Accept-Encoding'` via `resolveBookAssetVaryHeader` ONLY when `metadata !== null && metadata.copyright !== true && isBookPublicDomainInJurisdiction(metadata, 'US').isAllowed && isBookPublicDomainInJurisdiction(metadata, 'MX').isAllowed` (universally public-domain clearance); otherwise emit `resolveVaryCountryHeader()`.
+ * @invariant Evaluate US and international copyright clearance with `allowCookieFallback: false` directly against `resolveBookMetadataStatus(bookId)` (eliminating shared status map races and returning `503 no-store` fail-closed on transient Supabase metadata outages, `404 no-store` on confirmed missing rows, `503 no-store` on non-US unconfigured lookups, and `451` tagged with `options.cacheTagScope` defaulting to `book-content` + `book:<id>` on restricted volumes), and collapse `Vary` strictly to `'Accept-Encoding'` via `resolveBookAssetVaryHeader` ONLY when `metadata !== null && metadata.copyright !== true && isBookPublicDomainInJurisdiction(metadata, 'US').isAllowed && isBookPublicDomainInJurisdiction(metadata, 'MX').isAllowed` (universally public-domain clearance); otherwise emit `resolveVaryCountryHeader()`.
  * @rationale Separating jurisdiction enforcement from Satori/Resvg rendering keeps `/api/books/content` free of the ~22 MB `next/og` bundle trace, while collapsing `Vary` on universally public-domain classics unifies ~200 country Edge cache keys into a single global CDN entry with zero Edge Middleware.
  * @adr ADR-016, ADR-036, ADR-080, ADR-082, ADR-084, ADR-092
  */
@@ -53,8 +53,10 @@ export function resolveBookAssetVaryHeader(metadata: GenericBookInput | null): s
 export async function enforceBookAssetJurisdictionGate(
   bookId: number,
   request: NextRequest,
-  searchParams: URLSearchParams
+  searchParams: URLSearchParams,
+  options?: { cacheTagScope?: 'book-content' | 'book-og' }
 ): Promise<CardJurisdictionResult> {
+  const cacheTagScope = options?.cacheTagScope ?? 'book-content';
   const { country, source } = resolveClientCountryWithSource(request, searchParams, {
     allowCookieFallback: false,
   });
@@ -125,7 +127,9 @@ export async function enforceBookAssetJurisdictionGate(
               Vary: resolveVaryCountryHeader(),
               'Cache-Control':
                 source === 'geo-cookie' ? 'private, no-store' : 'public, s-maxage=86400',
-              ...(source === 'geo-cookie' ? {} : { 'Vercel-Cache-Tag': `book-content,book:${bookId}` }),
+              ...(source === 'geo-cookie'
+                ? {}
+                : { 'Vercel-Cache-Tag': `${cacheTagScope},book:${bookId}` }),
               ...buildApiSecurityHeaders('same-origin'),
             },
           }

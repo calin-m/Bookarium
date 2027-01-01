@@ -242,7 +242,7 @@
 
 - **Intended Scope (`@scope`)**: Streaming Project Gutenberg CSV/RDF archive parsers and contributor/format normalizers extracted from `scripts/sync-gutenberg-catalog.js`: `MAX_RDF_UNCOMPRESSED_BYTES`, `MAX_RDF_LINE_BYTES`, `MAX_CSV_UNCOMPRESSED_BYTES`, `parseYear`, `parseContributors`, `normalizeCsvRow`, `isRdfCopyrightedNotice`, `resolveEffectiveBookFormat`, `parseRdfCatalogSignalsStream`, `parseRdfDownloadCountsStream`, `isFileLeadingBytesHtml`, `computeFileSha256Hex`, `parseCsvStreamRecords`, `parseRdfArchiveFile`, `parseCsvArchiveFile`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Leaf module with zero sibling imports and zero `exec`/`execSync` (spawns `tar` strictly with `{ shell: false }`); enforces `MAX_RDF_UNCOMPRESSED_BYTES`, `MAX_RDF_LINE_BYTES`, and `MAX_CSV_UNCOMPRESSED_BYTES` streaming caps, HTML outage leading-byte rejection, wire SHA-256 verification, and fail-closed public-domain `isRdfCopyrightedNotice` clearance.
+  - Leaf module with zero sibling imports and zero `exec`/`execSync` (spawns `tar` strictly with `{ shell: false }`); enforces `MAX_RDF_UNCOMPRESSED_BYTES`, `MAX_RDF_LINE_BYTES`, and `MAX_CSV_UNCOMPRESSED_BYTES` streaming caps, HTML outage leading-byte rejection, wire SHA-256 verification, and fail-closed public-domain `isRdfCopyrightedNotice` clearance (rejecting negated public-domain and mixed copyright assertions).
 - **Design Rationale (`@rationale`)**:
   - Isolates pure archive/stream parsing from feed acquisition, Supabase diff/upsert orchestration, and CLI entrypoints for fast hermetic testing and clarity.
 - **Governing Decisions (`@adr`)**: [ADR-040](../decisions/adr-036-065.md), [ADR-073](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-083](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md), [ADR-085](../decisions/adr-085-092.md), [ADR-087](../decisions/adr-085-092.md), [ADR-089](../decisions/adr-085-092.md)
@@ -416,7 +416,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-073](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md), [ADR-082](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md), [ADR-089](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 5 runtime, 0 type-only ([`scripts/lib/architecture/doc-syncers.js`](../../scripts/lib/architecture/doc-syncers.js), [`scripts/lib/verify/live-server-probe.js`](../../scripts/lib/verify/live-server-probe.js), [`scripts/lib/verify/pass05-secret-scanner.js`](../../scripts/lib/verify/pass05-secret-scanner.js), [`scripts/lib/verify/pass5-release-and-freshness.js`](../../scripts/lib/verify/pass5-release-and-freshness.js), …)
 - **Cross-Boundary Coupling**: Helpers: `scripts/lib/sast/doc-and-legal-parity.js`, `scripts/lib/sast/headers-csp-and-sw.js`, `scripts/lib/sast/runtime-boundaries.js`, `scripts/lib/sast/supply-chain-and-workflows.js`
-- **Test Contract**: [`scripts/lib/sast-validators.test.ts`](../../scripts/lib/sast-validators.test.ts) (30 tests)
+- **Test Contract**: [`scripts/lib/sast-validators.test.ts`](../../scripts/lib/sast-validators.test.ts) (31 tests)
 
 #### [`scripts/lib/sast/ast-utils.js`](../../scripts/lib/sast/ast-utils.js) *(Tier-4 Protected)*
 
@@ -470,13 +470,13 @@
 
 - **Intended Scope (`@scope`)**: Layer-1 supply-chain and GitHub Actions security validators exporting `BANNED_LIFECYCLE_HOOKS`, `BANNED_PACKAGE_LICENSES`, `ALLOWED_LOCKFILE_INSTALL_SCRIPT_PACKAGES`, `validatePackageLockAndLifecycle`, and `validateGitHubWorkflowSecurity`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Enforce SHA-512 lockfile integrity, HTTPS registry URLs, copyleft license bans, `ALLOWED_LOCKFILE_INSTALL_SCRIPT_PACKAGES` / banned lifecycle scripts, 40-char commit-SHA Action pinning, read-only top-level workflow permissions, `persist-credentials: false`, `always() && !cancelled()`, Dependabot `cooldown`, `catalog-sync.yml` `--require-checksum`/`refs/heads/master`, `release.yml` write-job isolation, per-job comment-stripped `workflow_run` `head_sha` `head_repository.full_name == github.repository` enforcement, and default `rootDir` resolved three levels up (`path.resolve(__dirname, '../../..')`) with zero `child_process` usage.
+  - Enforce SHA-512 lockfile integrity, HTTPS registry URLs, copyleft license bans, `ALLOWED_LOCKFILE_INSTALL_SCRIPT_PACKAGES` / banned lifecycle scripts, 40-char commit-SHA Action pinning, read-only top-level workflow permissions, `persist-credentials: false`, `always() && !cancelled()`, Dependabot `cooldown`, `catalog-sync.yml` `--require-checksum`/`refs/heads/master`, `release.yml` write-job isolation, per-job comment-stripped `workflow_run` `head_sha` `head_repository.full_name == github.repository` enforcement, per-job comment-stripped `workflow_dispatch` secret-bearing `if: github.ref == 'refs/heads/master'` gating, and default `rootDir` resolved three levels up (`path.resolve(__dirname, '../../..')`) with zero `child_process` usage.
 - **Design Rationale (`@rationale`)**:
   - Isolating supply-chain and CI YAML security audits into a dedicated module keeps Pillar 1 checks readable and independently unit-testable behind the 20-key `sast-validators.js` barrel.
 - **Governing Decisions (`@adr`)**: [ADR-073](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md), [ADR-082](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`scripts/lib/sast-validators.js`](../../scripts/lib/sast-validators.js))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`scripts/lib/sast/supply-chain-and-workflows.test.ts`](../../scripts/lib/sast/supply-chain-and-workflows.test.ts) (3 tests)
+- **Test Contract**: [`scripts/lib/sast/supply-chain-and-workflows.test.ts`](../../scripts/lib/sast/supply-chain-and-workflows.test.ts) (4 tests)
 
 #### [`scripts/lib/schema-workflow-parser.js`](../../scripts/lib/schema-workflow-parser.js) *(Tier-4 Protected)*
 

@@ -2,7 +2,7 @@
  * @module
  * @scope Edge Proxy session refresh helper (`updateSession`) synchronizing Supabase Auth cookies
  *        across SSR navigations without triggering redundant hourly `CLIENT_IP_SYNC` refreshes.
- * @invariant Short-circuit immediately when Supabase env vars or `SUPABASE_AUTH_COOKIE_PATTERN` cookies are absent, or when the local session cookie's `expires_at` / JWT `exp` (`extractSupabaseSessionExpiresAtMs`) still has more than `SESSION_REFRESH_MARGIN_MS` (`90_000ms`) remaining; when near expiry, expired, or unparseable, call `supabase.auth.getSession()` instead of `getUser()` to perform a single refresh without a trailing discarded `/auth/v1/user` call, and ignore `setAll` calls containing solely empty cookie values (`Max-Age=0` deletion protection) so raced server refreshes never wipe active sessions.
+ * @invariant Short-circuit immediately when Supabase env vars or `SUPABASE_AUTH_COOKIE_PATTERN` cookies are absent, or when the local session cookie's expiration (`Math.min(expires_at, jwt.exp)` via `extractSupabaseSessionExpiresAtMs` so an unsigned `expires_at` cannot outlive the JWT `exp`) still has more than `SESSION_REFRESH_MARGIN_MS` (`90_000ms`) remaining; when near expiry, expired, or unparseable, call `supabase.auth.getSession()` instead of `getUser()` to perform a single refresh without a trailing discarded `/auth/v1/user` call, and ignore `setAll` calls containing solely empty cookie values (`Max-Age=0` deletion protection) so raced server refreshes never wipe active sessions.
  * @invariant Propagate rotated auth cookies with protocol-aware `secure` flags (`isHttpsRequest(request)`) without stamping `CLIENT_IP_SYNC` (which is reserved strictly for initial sign-in exchanges in `/auth/callback`), and swallow transient `supabase.auth.getSession()` network errors without blocking navigation.
  * @rationale Concurrent SSR requests can race single-use Supabase refresh tokens; refusing empty cookie deletions preserves valid browser sessions while allowing explicit client sign-out to clear credentials deterministically.
  * @adr ADR-035, ADR-072, ADR-080
@@ -70,31 +70,37 @@ function parseSessionCookieExpiresAtMs(rawCombinedValue: string): number | null 
   }
 
   const record = parsed as Record<string, unknown>;
+  let recordExpiresAtMs: number | null = null;
   if (
     typeof record.expires_at === 'number' &&
     Number.isFinite(record.expires_at) &&
     record.expires_at > 0
   ) {
-    return record.expires_at * 1000;
+    recordExpiresAtMs = record.expires_at * 1000;
   }
 
+  let jwtExpMs: number | null = null;
   if (typeof record.access_token === 'string') {
     const parts = record.access_token.split('.');
     if (parts.length === 3 && parts[1]) {
       const payloadText = decodeBase64UrlToUtf8(parts[1]);
-      if (!payloadText) return null;
-      try {
-        const payload = JSON.parse(payloadText) as Record<string, unknown>;
-        if (typeof payload.exp === 'number' && Number.isFinite(payload.exp) && payload.exp > 0) {
-          return payload.exp * 1000;
+      if (payloadText) {
+        try {
+          const payload = JSON.parse(payloadText) as Record<string, unknown>;
+          if (typeof payload.exp === 'number' && Number.isFinite(payload.exp) && payload.exp > 0) {
+            jwtExpMs = payload.exp * 1000;
+          }
+        } catch {
+          jwtExpMs = null;
         }
-      } catch {
-        return null;
       }
     }
   }
 
-  return null;
+  if (recordExpiresAtMs !== null && jwtExpMs !== null) {
+    return Math.min(recordExpiresAtMs, jwtExpMs);
+  }
+  return recordExpiresAtMs ?? jwtExpMs;
 }
 
 /**

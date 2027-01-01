@@ -1,8 +1,8 @@
 /**
  * @module src/stores/useAuthStore
  * @scope Authentication lifecycle, Cloudflare Turnstile forwarding, delegated profile/credential/session-challenge actions (`auth-profile-sync.ts`, `auth-credentials-actions.ts`), best-effort pre-sign-out write flush (`flushAllPendingWritesBeforeSignOut`), active session verification (`hasVerifiedCloudSyncSession`, `shouldVerifyCloudSession`, `verifyActiveCloudSession`), atomic fail-closed GDPR account deletion, minimized offline auth persistence, guest device wipe, and 4-layer Rule 9 parity.
- * @invariant Non-wipe `resetClientAuthState` teardown must clear all user collections (`customDefaults`, `customDefaultsUpdatedAt`, `speechVoiceURI`, `preferencesUpdatedAt`, plus `useThemeStore`/`useReaderStore` light baseline when `hadAuthenticatedUser` is true while leaving unauthenticated guest themes untouched) BEFORE setting `user: null` while preserving IndexedDB `offline_books` and anonymous root `'/'` HTML (non-`_rsc` / non-`RSC: 1`) inside `bookarium-app-shell-*` Cache Storage, resetting reader and route shell warmups (`resetReaderShellWarmup`, `resetWarmedRouteShells`), clearing in-memory active session caches (`clearAccountSessionsCache`), and pruning sensitive/dynamic HTML/RSC (`/account*`, `/u/*`, `_rsc`, `RSC: 1`) entries; voluntary `signOut()` invokes best-effort `flushAllPendingWritesBeforeSignOut(user.id)` prior to auth session termination, inspects `{ error }` on `supabase.auth.signOut({ scope })`, and always falls back to `supabase.auth.signOut({ scope: 'local' })` when `{ scope: 'global' }` fails or throws so local `sb-*-auth-token` cookies are purged before `resetClientAuthState` runs in `finally` (and rethrows a descriptive error explaining whether local sign-out succeeded while remote revocation failed), whereas `deleteAccount()` invokes atomic `supabase.rpc('delete_current_user')` first without flushing writes and fails closed on any server error before canceling pending cloud debounce timers (`cancelAllPendingCloudDebounceTimers`), executing best-effort global revocation with a `{ scope: 'local' }` cookie-clearing fallback on failure, and invoking `resetClientAuthState({ wipeDeviceStorage: true })` (shared directly with zero server calls by guest `clearGuestDeviceData`, and broadcast to sibling open tabs via `BroadcastChannel('bookarium-sessions-sync')` `'device-wipe'`), resetting auth session/profile state alongside all 8 user/preference Zustand stores (`useJurisdictionStore` preserved), all consumed-recovery markers (`clearConsumedRecoveryMarker(null)`), registered TanStack Query caches (`registerQueryClientClearer`), localStorage keys/quote caches, cookies, `bookarium-app-shell-*` Cache Storage (`clearServiceWorkerAppShellCaches`), shell warmups (`resetReaderShellWarmup`, `resetWarmedRouteShells`), and IndexedDB in lockstep (`Rule 9`).
- * @invariant Persist `STORAGE_KEYS.PENDING_STORE_CLEANUP` synchronously across teardowns so interrupted reloads finish cleanup in `initializeAuth()` without affecting offline signed-in sessions or guest users, scope `pendingProfileUpdates` to `{ userId, patch }` so account switches never flush another user's offline edits, sanitize persisted `bookarium-auth-profile` user payloads via `sanitizePersistedAuthUser` (`auth-payload-utils.ts`), and await module-scoped `waitForActiveLocalStoreCleanup()` / `prepareStoreForAuthenticatedUser()` barriers across interactive sign-in, sign-up, `onAuthStateChange`, and cloud sync transitions so rapid account switches never overwrite fresh sessions or overlap stores.
+ * @invariant Non-wipe `resetClientAuthState` teardown must clear all user collections (`customDefaults`, `customDefaultsUpdatedAt`, `speechVoiceURI`, `preferencesUpdatedAt`, plus `useThemeStore`/`useReaderStore` light baseline when `hadAuthenticatedUser` is true while leaving unauthenticated guest themes untouched), transient `sessionStorage` recovery keys (`bookarium_auto_heal_attempted`, `bookarium-chunk-reload-path`), and in-memory reader/catalog/palette LRU caches (`clearCanonicalIndexMapCache`, `clearClientCatalogHydrationCache`, `clearCoverPaletteCache`) BEFORE setting `user: null` while preserving IndexedDB `offline_books` and anonymous root `'/'` HTML (non-`_rsc` / non-`RSC: 1`) inside `bookarium-app-shell-*` Cache Storage, resetting reader and route shell warmups (`resetReaderShellWarmup`, `resetWarmedRouteShells`), clearing in-memory active session caches (`clearAccountSessionsCache`), and pruning sensitive/dynamic HTML/RSC (`/account*`, `/u/*`, `_rsc`, `RSC: 1`) entries; voluntary `signOut()` invokes best-effort `flushAllPendingWritesBeforeSignOut(user.id)` prior to auth session termination, inspects `{ error }` on `supabase.auth.signOut({ scope })`, and always falls back to `supabase.auth.signOut({ scope: 'local' })` when `{ scope: 'global' }` fails or throws so local `sb-*-auth-token` cookies are purged before `resetClientAuthState` runs in `finally` (and rethrows a descriptive error explaining whether local sign-out succeeded while remote revocation failed), whereas `deleteAccount()` invokes atomic `supabase.rpc('delete_current_user')` first without flushing writes and fails closed on any server error before canceling pending cloud debounce timers (`cancelAllPendingCloudDebounceTimers`), executing best-effort global revocation with a `{ scope: 'local' }` cookie-clearing fallback on failure, and invoking `resetClientAuthState({ wipeDeviceStorage: true })` (shared directly with zero server calls by guest `clearGuestDeviceData`, and broadcast to sibling open tabs via `BroadcastChannel('bookarium-sessions-sync')` `'device-wipe'`), resetting auth session/profile state alongside all 8 user/preference Zustand stores (`useJurisdictionStore` preserved), all consumed-recovery markers (`clearConsumedRecoveryMarker(null)`), registered TanStack Query caches (`registerQueryClientClearer`), localStorage keys/quote caches, cookies, `bookarium-app-shell-*` and legacy `'bookarium-covers-v1'` Cache Storage (`clearServiceWorkerAppShellCaches`), shell warmups (`resetReaderShellWarmup`, `resetWarmedRouteShells`), and IndexedDB in lockstep (`Rule 9`).
+ * @invariant Persist `STORAGE_KEYS.PENDING_STORE_CLEANUP` synchronously across teardowns so interrupted reloads finish cleanup in `initializeAuth()` without affecting offline signed-in sessions or guest users, scope `pendingProfileUpdates` to `{ userId, patch }` so account switches never flush another user's offline edits, sanitize persisted `bookarium-auth-profile` user and profile payloads via `sanitizePersistedAuthUser` and `sanitizePersistedAuthProfile` (`auth-payload-utils.ts`, stripping `deletion_requested_at`), and await module-scoped `waitForActiveLocalStoreCleanup()` / `prepareStoreForAuthenticatedUser()` barriers across interactive sign-in, sign-up, `onAuthStateChange`, and cloud sync transitions so rapid account switches never overwrite fresh sessions or overlap stores.
  * @invariant Delegate profile sync (`get_own_profile()`, `profileSyncController = createUserSyncController()`, write-only `flushPendingProfileUpdates`, `sanitizeProfileUpdatePayload`) via `createAuthProfileActions` and credential/OTP/session/reauthentication actions (`requestPasswordReauthentication()`, progressive `nonce` forwarding in `updatePassword()`, `request_account_deletion_challenge()`, `verifyDeletionSession()`, Turnstile forwarding, `try/catch` error normalization in `requestAccountDeletion`) via `createAuthCredentialsActions`, sequence `onAuthStateChange` store cleanups with monotonic `authTransitionSeq` guards alongside active module cleanup awaits so stale sign-outs never clobber rapid sign-ins, skip redundant `fetchProfile()` on `TOKEN_REFRESHED` when `profile.id === user.id` and throttle other auth-event profile syncs via `AUTH_EVENT_PROFILE_COOLDOWN_MS` (`15_000ms`), seed `lastSessionCheckAtMs` and broadcast `'session-verified'` on clean `checkInitialUser()` resolution, coordinate live session validity checks (supporting optional `minCooldownMs`) across open tabs via `BroadcastChannel('bookarium-sessions-sync')` `'session-verified'` timestamps (`SESSION_VALIDITY_CHECK_COOLDOWN_MS = 300_000`), match auth cookies strictly against `SUPABASE_AUTH_COOKIE_PATTERN` (excluding PKCE `*-code-verifier` cookies), skip redundant `document.cookie` writes inside `syncAuthCookieHint`, and verify `verifyActiveCloudSession` strictly read-only/coalesced via `coalesceInFlight`.
  * @rationale Ordering atomic `delete_current_user()` ahead of teardown eliminates partial-data wipes, pre-sign-out best-effort flushing preserves offline edits during clean logouts, minimizing `localStorage` payloads reduces PII exposure, and hydrating own preferences through `get_own_profile()` pairs with PostgreSQL column-level `profiles.preferences` locking.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
@@ -26,6 +26,7 @@ import {
   extractPendingProfileEntry,
   extractSupabaseError,
   isDefinitiveAuthInvalidError,
+  sanitizePersistedAuthProfile,
   sanitizePersistedAuthUser,
   validateUsername,
   type AuthModalView,
@@ -37,6 +38,7 @@ import { createAuthCredentialsActions } from '@/lib/auth-credentials-actions';
 
 export { coalesceInFlightByUser };
 export {
+  sanitizePersistedAuthProfile,
   sanitizePersistedAuthUser,
   isDefinitiveAuthInvalidError,
   validateUsername,
@@ -297,7 +299,7 @@ export interface AuthState {
     currentPassword?: string,
     captchaToken?: string,
     reauthNonce?: string
-  ) => Promise<{ error: AuthError | null }>;
+  ) => Promise<{ error: AuthError | null; otherSessionsRevoked?: boolean }>;
   requestAccountDeletion: (captchaToken?: string) => Promise<{ error: AuthError | null }>;
   deleteAccount: () => Promise<{ error: Error | null }>;
   clearGuestDeviceData: () => Promise<void>;
@@ -485,7 +487,10 @@ async function clearServiceWorkerAppShellCaches(wipeAll: boolean): Promise<void>
   }
   try {
     const cacheKeys = await caches.keys();
-    const appShellKeys = cacheKeys.filter((key) => key.startsWith('bookarium-app-shell-'));
+    const appShellKeys = cacheKeys.filter(
+      (key) =>
+        key.startsWith('bookarium-app-shell-') || (wipeAll && key === 'bookarium-covers-v1')
+    );
     await Promise.allSettled(
       appShellKeys.map(async (cacheKey) => {
         if (wipeAll) {
@@ -597,6 +602,24 @@ async function runSingleLocalStoreCleanupPass(
       clearAccountSessionsCache();
     },
     async () => {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem('bookarium_auto_heal_attempted');
+        sessionStorage.removeItem('bookarium-chunk-reload-path');
+      }
+    },
+    async () => {
+      const { clearCanonicalIndexMapCache } = await import('@/lib/reader-annotator');
+      clearCanonicalIndexMapCache();
+    },
+    async () => {
+      const { clearClientCatalogHydrationCache } = await import('@/lib/catalog/book-hydrator');
+      clearClientCatalogHydrationCache();
+    },
+    async () => {
+      const { clearCoverPaletteCache } = await import('@/lib/cover-palette');
+      clearCoverPaletteCache();
+    },
+    async () => {
       const { useReaderStore } = await import('@/stores/useReaderStore');
       const { resolveDefaultReaderFontSize } = await import('@/config/reader-config');
       if (wipeDeviceStorage) {
@@ -632,12 +655,6 @@ async function runSingleLocalStoreCleanupPass(
       async () => {
         const { useThemeStore } = await import('@/stores/useThemeStore');
         useThemeStore.getState().setTheme('light');
-      },
-      async () => {
-        if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.removeItem('bookarium_auto_heal_attempted');
-          sessionStorage.removeItem('bookarium-chunk-reload-path');
-        }
       },
       async () => {
         const { clearCachedBookPassages } = await import('@/hooks/useBookPassageShuffle');
@@ -1320,6 +1337,9 @@ export const useAuthStore = create<AuthState>()(
         if (state?.user) {
           syncAuthCookieHint(true);
         }
+        if (state?.profile) {
+          state.profile = sanitizePersistedAuthProfile(state.profile);
+        }
         if (state?.pendingProfileUpdates) {
           state.pendingProfileUpdates = extractPendingProfileEntry(
             state.pendingProfileUpdates,
@@ -1329,7 +1349,7 @@ export const useAuthStore = create<AuthState>()(
       },
       partialize: (state) => ({
         user: sanitizePersistedAuthUser(state.user),
-        profile: state.profile,
+        profile: sanitizePersistedAuthProfile(state.profile),
         pendingProfileUpdates: state.pendingProfileUpdates,
       }),
     }

@@ -67,6 +67,7 @@ concurrency:
 jobs:
   scan-r2-content:
     name: Scan Cloudflare R2 Book Texts
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 60
 

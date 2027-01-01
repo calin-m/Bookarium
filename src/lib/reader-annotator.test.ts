@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  clearCanonicalIndexMapCache,
   computeAnnotationSpans,
   areAnnotationsOverlapping,
   computeSharedQuoteSegments,
@@ -938,6 +939,14 @@ describe('resolveHighlightedSentenceSpan & splitSliceWithSpeechRange', () => {
       { text: 'alpha', isSpeechHighlighted: true },
       { text: ' beta gamma', isSpeechHighlighted: false },
     ]);
+  });
+
+  it('Batch C (SEC-L8): clearCanonicalIndexMapCache executes cleanly and subsequent canonical lookups remain accurate', () => {
+    const first = findCanonicalTextSpan('Hello -- world', 'Hello — world');
+    expect(first).toEqual({ start: 0, end: 14 });
+    clearCanonicalIndexMapCache();
+    const second = findCanonicalTextSpan('Hello -- world', 'Hello — world');
+    expect(second).toEqual({ start: 0, end: 14 });
   });
 });
 

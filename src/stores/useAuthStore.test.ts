@@ -1178,6 +1178,10 @@ describe('useAuthStore', () => {
         update: mockUpdate,
       });
 
+      mockRpc.mockResolvedValueOnce({
+        data: [{ status: 'updated', username: 'jane_austen' }],
+        error: null,
+      });
       const res = await useAuthStore.getState().updateProfile({
         username: '  Jane_Austen  ',
         bio: 'Passionate reader of 19th-century classics.',
@@ -1188,9 +1192,11 @@ describe('useAuthStore', () => {
       });
 
       expect(res.error).toBeNull();
+      expect(mockRpc).toHaveBeenCalledWith('update_scholar_username', {
+        new_username: 'jane_austen',
+      });
       expect(mockUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          username: 'jane_austen',
           bio: 'Passionate reader of 19th-century classics.',
           is_public: true,
           show_streak: true,
@@ -1198,6 +1204,7 @@ describe('useAuthStore', () => {
           show_bookshelves: true,
         })
       );
+      expect(mockUpdate.mock.calls[0]?.[0]).not.toHaveProperty('username');
 
       const state = useAuthStore.getState();
       expect(state.profile?.username).toBe('jane_austen');
@@ -1219,16 +1226,19 @@ describe('useAuthStore', () => {
         update: mockUpdate,
       });
 
+      mockRpc.mockResolvedValueOnce({
+        data: [{ status: 'cleared', username: null }],
+        error: null,
+      });
       const res = await useAuthStore.getState().updateProfile({
         username: '',
       });
 
       expect(res.error).toBeNull();
-      expect(mockUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          username: null,
-        })
-      );
+      expect(mockRpc).toHaveBeenCalledWith('update_scholar_username', {
+        new_username: null,
+      });
+      expect(mockUpdate).not.toHaveBeenCalled();
       expect(useAuthStore.getState().profile?.username).toBeNull();
     });
   });
@@ -2851,6 +2861,83 @@ describe('useAuthStore', () => {
         expect(useAuthStore.getState().user).toBeNull();
       } finally {
         clearSessionsSpy.mockRestore();
+      }
+    });
+
+    it('Batch C (SEC-L4, SEC-L8, SEC-I3): clears sessionStorage recovery keys & LRU caches on signOut, deletes legacy bookarium-covers-v1 on wipe, and strips deletion_requested_at from persisted profile', async () => {
+      const readerAnnotator = await import('@/lib/reader-annotator');
+      const bookHydrator = await import('@/lib/catalog/book-hydrator');
+      const coverPalette = await import('@/lib/cover-palette');
+      const clearCanonicalSpy = vi.spyOn(readerAnnotator, 'clearCanonicalIndexMapCache');
+      const clearHydrationSpy = vi.spyOn(bookHydrator, 'clearClientCatalogHydrationCache');
+      const clearPaletteSpy = vi.spyOn(coverPalette, 'clearCoverPaletteCache');
+
+      const deletedCaches: string[] = [];
+      const origCaches = (globalThis as { caches?: unknown }).caches;
+      (globalThis as { caches?: unknown }).caches = {
+        keys: vi.fn().mockResolvedValue(['bookarium-app-shell-v12', 'bookarium-covers-v1']),
+        open: vi.fn().mockResolvedValue({
+          keys: vi.fn().mockResolvedValue([]),
+          delete: vi.fn().mockResolvedValue(true),
+          match: vi.fn().mockResolvedValue(null),
+        }),
+        delete: vi.fn(async (key: string) => {
+          deletedCaches.push(key);
+          return true;
+        }),
+      };
+
+      try {
+        sessionStorage.setItem('bookarium_auto_heal_attempted', '1');
+        sessionStorage.setItem('bookarium-chunk-reload-path', '/read/1342');
+        useAuthStore.setState({
+          user: { id: 'u-batch-c', email: 'c@bookarium.test' } as never,
+          profile: {
+            id: 'u-batch-c',
+            display_name: 'Reader C',
+            username: 'readerc',
+            bio: null,
+            bio_book_id: null,
+            bio_book_title: null,
+            bio_book_author: null,
+            is_public: false,
+            show_streak: false,
+            show_challenge: false,
+            show_bookshelves: false,
+            show_saved_books: false,
+            show_custom_shelves: false,
+            preferences: null,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+            deletion_requested_at: '2026-05-01T00:00:00Z',
+          },
+        });
+
+        const persistedRaw = localStorage.getItem('bookarium-auth-profile');
+        expect(persistedRaw).not.toBeNull();
+        expect(JSON.parse(persistedRaw!).state.profile.deletion_requested_at).toBeNull();
+
+        mockSignOut.mockResolvedValueOnce({ error: null });
+        await useAuthStore.getState().signOut('local');
+
+        expect(sessionStorage.getItem('bookarium_auto_heal_attempted')).toBeNull();
+        expect(sessionStorage.getItem('bookarium-chunk-reload-path')).toBeNull();
+        expect(clearCanonicalSpy).toHaveBeenCalled();
+        expect(clearHydrationSpy).toHaveBeenCalled();
+        expect(clearPaletteSpy).toHaveBeenCalled();
+        expect(deletedCaches).not.toContain('bookarium-covers-v1');
+
+        await useAuthStore.getState().clearGuestDeviceData();
+        expect(deletedCaches).toContain('bookarium-covers-v1');
+      } finally {
+        clearCanonicalSpy.mockRestore();
+        clearHydrationSpy.mockRestore();
+        clearPaletteSpy.mockRestore();
+        if (origCaches === undefined) {
+          delete (globalThis as { caches?: unknown }).caches;
+        } else {
+          (globalThis as { caches?: unknown }).caches = origCaches;
+        }
       }
     });
   });

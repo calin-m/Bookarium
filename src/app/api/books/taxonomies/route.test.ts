@@ -627,4 +627,76 @@ describe('GET /api/books/taxonomies', () => {
     expect(errRes.status).toBe(503);
     expect(errRes.headers.get('cache-control')).toContain('no-store');
   });
+
+  it('Batch D (SEC-M9): isolates nonexistent author_slug and collection_slug lookups in 60s negative-hit caches without evicting positive LRU entries', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://valid-project.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valid-anon-key-12345');
+
+    const maybeSingleMock = vi.fn().mockResolvedValue({ data: null, error: null });
+    const eqSlugMock = vi.fn().mockReturnValue({
+      abortSignal: vi.fn().mockReturnValue({ maybeSingle: maybeSingleMock }),
+    });
+    const eqKindMock = vi.fn().mockReturnValue({ eq: eqSlugMock });
+    const selectMock = vi.fn().mockReturnValue({ eq: eqKindMock });
+
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: vi.fn().mockReturnValue({ select: selectMock }),
+    } as unknown as ReturnType<typeof supabaseClientModule.createClient>);
+
+    const cacheGlobal = globalThis as {
+      __bookariumAuthorStatsCache?: Map<string, unknown>;
+      __bookariumAuthorStatsNegativeCache?: Map<string, unknown>;
+      __bookariumCollectionStatsCache?: Map<string, unknown>;
+      __bookariumCollectionStatsNegativeCache?: Map<string, unknown>;
+    };
+    cacheGlobal.__bookariumAuthorStatsCache?.clear();
+    cacheGlobal.__bookariumAuthorStatsNegativeCache?.clear();
+    cacheGlobal.__bookariumCollectionStatsCache?.clear();
+    cacheGlobal.__bookariumCollectionStatsNegativeCache?.clear();
+
+    // Nonexistent author_slug queries DB once, caches negatively, and stays out of positive LRU
+    const a1 = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies?author_slug=missing-author-d1', {
+        headers: { 'x-forwarded-for': '198.51.100.70' },
+      })
+    );
+    expect(a1.status).toBe(200);
+    expect(maybeSingleMock).toHaveBeenCalledTimes(1);
+    expect(cacheGlobal.__bookariumAuthorStatsCache?.has('missing-author-d1')).toBeFalsy();
+    expect(cacheGlobal.__bookariumAuthorStatsNegativeCache?.has('missing-author-d1')).toBe(true);
+
+    const a2 = await GET(
+      new NextRequest('https://bookarium.example/api/books/taxonomies?author_slug=missing-author-d1', {
+        headers: { 'x-forwarded-for': '198.51.100.71' },
+      })
+    );
+    expect(a2.status).toBe(200);
+    expect(maybeSingleMock).toHaveBeenCalledTimes(1);
+
+    // Nonexistent collection_slug queries DB once, caches negatively, and stays out of positive LRU
+    const c1 = await GET(
+      new NextRequest(
+        'https://bookarium.example/api/books/taxonomies?collection_kind=reading_list&collection_slug=missing-list-d1',
+        { headers: { 'x-forwarded-for': '198.51.100.72' } }
+      )
+    );
+    expect(c1.status).toBe(200);
+    expect(maybeSingleMock).toHaveBeenCalledTimes(2);
+    expect(
+      cacheGlobal.__bookariumCollectionStatsCache?.has('reading_list:missing-list-d1')
+    ).toBeFalsy();
+    expect(
+      cacheGlobal.__bookariumCollectionStatsNegativeCache?.has('reading_list:missing-list-d1')
+    ).toBe(true);
+
+    const c2 = await GET(
+      new NextRequest(
+        'https://bookarium.example/api/books/taxonomies?collection_kind=reading_list&collection_slug=missing-list-d1',
+        { headers: { 'x-forwarded-for': '198.51.100.73' } }
+      )
+    );
+    expect(c2.status).toBe(200);
+    expect(maybeSingleMock).toHaveBeenCalledTimes(2);
+  });
 });

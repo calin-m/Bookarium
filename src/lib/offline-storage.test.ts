@@ -985,6 +985,7 @@ describe('offline-storage (IndexedDB engine)', () => {
       await fetchAndPatchOfflineCover(402);
       expect(fetchSpy).toHaveBeenCalledWith('/covers/402.jpg', {
         cache: 'force-cache',
+        signal: expect.any(AbortSignal),
       });
       expect(store.get(402)?.coverBlob).toBeDefined();
       fetchSpy.mockRestore();
@@ -1060,6 +1061,7 @@ describe('offline-storage (IndexedDB engine)', () => {
           expect(fetchSpy).toHaveBeenCalledTimes(1);
           expect(fetchSpy).toHaveBeenCalledWith('/covers/555.jpg', {
             cache: 'force-cache',
+            signal: expect.any(AbortSignal),
           });
 
           warmCoverCache(556);
@@ -1609,7 +1611,9 @@ describe('offline-storage (IndexedDB engine)', () => {
       const clearErrorDb = {
         objectStoreNames: { contains: () => true },
         transaction: () => ({
+          oncomplete: null,
           onerror: null,
+          onabort: null,
           objectStore: () => ({
             clear: () => {
               const req: { onsuccess: (() => void) | null; onerror: (() => void) | null; error: Error } = {
@@ -1636,23 +1640,78 @@ describe('offline-storage (IndexedDB engine)', () => {
       });
       await expect(clearAllOfflineBooks()).rejects.toThrow(/Failed to clear offline books: Disk locked/);
 
-      // Simulate cover_cache clear error recovering gracefully when offline_books clear succeeds
+      // Batch C (SEC-M7): transaction.onabort rejects cleanly
+      const abortDb = {
+        objectStoreNames: { contains: () => true },
+        transaction: () => {
+          const txn: {
+            oncomplete: (() => void) | null;
+            onerror: (() => void) | null;
+            onabort: (() => void) | null;
+            error: Error;
+            objectStore: () => { clear: () => Record<string, unknown> };
+          } = {
+            oncomplete: null,
+            onerror: null,
+            onabort: null,
+            error: new Error('Quota aborted'),
+            objectStore: () => ({
+              clear: () => {
+                setTimeout(() => txn.onabort?.(), 0);
+                return {};
+              },
+            }),
+          };
+          return txn;
+        },
+      };
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const req: { result: unknown; onsuccess: (() => void) | null; onerror: (() => void) | null } = {
+            result: abortDb,
+            onsuccess: null,
+            onerror: null,
+          };
+          setTimeout(() => req.onsuccess?.(), 0);
+          return req;
+        }),
+      });
+      await expect(clearAllOfflineBooks()).rejects.toThrow(/Failed to clear offline books: Quota aborted/);
+
+      // Batch C (SEC-M7): cover_cache clear error propagates so PENDING_STORE_CLEANUP stays armed
       const coverClearFailDb = {
         objectStoreNames: { contains: (name: string) => name === 'cover_cache' || name === 'offline_books' },
-        transaction: (name: string) => ({
-          onerror: null,
-          objectStore: () => ({
-            clear: () => {
-              const req: { onsuccess: (() => void) | null; onerror: (() => void) | null; error: Error } = {
-                onsuccess: null,
-                onerror: null,
-                error: new Error('Cover clear failed'),
-              };
-              setTimeout(() => (name === 'cover_cache' ? req.onerror?.() : req.onsuccess?.()), 0);
-              return req;
-            },
-          }),
-        }),
+        transaction: (name: string) => {
+          const txn: {
+            oncomplete: (() => void) | null;
+            onerror: (() => void) | null;
+            onabort: (() => void) | null;
+            objectStore: () => { clear: () => Record<string, unknown> };
+          } = {
+            oncomplete: null,
+            onerror: null,
+            onabort: null,
+            objectStore: () => ({
+              clear: () => {
+                const req: { onsuccess: (() => void) | null; onerror: (() => void) | null; error: Error } = {
+                  onsuccess: null,
+                  onerror: null,
+                  error: new Error('Cover clear failed'),
+                };
+                setTimeout(() => {
+                  if (name === 'cover_cache') {
+                    req.onerror?.();
+                  } else {
+                    req.onsuccess?.();
+                    txn.oncomplete?.();
+                  }
+                }, 0);
+                return req;
+              },
+            }),
+          };
+          return txn;
+        },
       };
       vi.stubGlobal('indexedDB', {
         open: vi.fn(() => {
@@ -1665,7 +1724,9 @@ describe('offline-storage (IndexedDB engine)', () => {
           return req;
         }),
       });
-      await expect(clearAllOfflineBooks()).resolves.toBeUndefined();
+      await expect(clearAllOfflineBooks()).rejects.toThrow(
+        /Failed to clear offline cover cache: Cover clear failed/
+      );
 
       vi.stubGlobal('indexedDB', origIdb);
     });

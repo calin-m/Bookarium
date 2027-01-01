@@ -1,7 +1,7 @@
 /**
  * @module src/lib/auth-payload-utils
  * @scope Pure auth payload sanitization, username validation, Supabase error classification, and persisted session-slice projection helpers for `useAuthStore`.
- * @invariant Strip sensitive identity/provider metadata (`identities`, `phone`, `factors`, `recovery_sent_at`, raw OAuth metadata) via `sanitizePersistedAuthUser` before writing to `localStorage`, enforce the explicit 14-column `WRITABLE_PROFILE_COLUMNS` allowlist (`sanitizeProfileUpdatePayload`, rejecting arrays/non-objects and dropping immutable, retired, or unknown columns), and enforce user-scoped `pendingProfileUpdates` entries (`{ userId, patch }`) via `extractPendingProfileEntry`.
+ * @invariant Strip sensitive identity/provider metadata (`identities`, `phone`, `factors`, `recovery_sent_at`, raw OAuth metadata) via `sanitizePersistedAuthUser` and strip server-only `deletion_requested_at` / unknown columns via `sanitizePersistedAuthProfile` before writing to `localStorage`, enforce the explicit 14-column `WRITABLE_PROFILE_COLUMNS` allowlist (`sanitizeProfileUpdatePayload`, rejecting arrays/non-objects and dropping immutable, retired, or unknown columns), and enforce user-scoped `pendingProfileUpdates` entries (`{ userId, patch }`) via `extractPendingProfileEntry`.
  * @invariant Classify Supabase Auth HTTP `400`/`401`/`403` and `DEFINITIVE_AUTH_ERROR_CODES` strictly via `isDefinitiveAuthInvalidError` so transient offline aborts never trigger false client sign-outs.
  * @rationale Keeping pure serialization and error-classification helpers free of Supabase SDK side effects allows exhaustive unit testing and clean module composition inside `useAuthStore`, `auth-profile-sync`, and `auth-credentials-actions`.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
@@ -41,6 +41,34 @@ export function sanitizePersistedAuthUser(user: User | null): User | null {
   } as User;
 }
 
+/**
+ * Projects a `Profile` row down to safe offline UI fields for `localStorage` (`bookarium-auth-profile`),
+ * stripping `deletion_requested_at` and any unknown server-only columns.
+ */
+export function sanitizePersistedAuthProfile(profile: Profile | null): Profile | null {
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return null;
+  if (typeof profile.id !== 'string' || !profile.id) return null;
+  return {
+    id: profile.id,
+    display_name: profile.display_name ?? null,
+    username: profile.username ?? null,
+    bio: profile.bio ?? null,
+    bio_book_id: profile.bio_book_id ?? null,
+    bio_book_title: profile.bio_book_title ?? null,
+    bio_book_author: profile.bio_book_author ?? null,
+    is_public: Boolean(profile.is_public),
+    show_streak: Boolean(profile.show_streak),
+    show_challenge: Boolean(profile.show_challenge),
+    show_bookshelves: Boolean(profile.show_bookshelves),
+    show_saved_books: Boolean(profile.show_saved_books),
+    show_custom_shelves: Boolean(profile.show_custom_shelves),
+    preferences: profile.preferences ?? null,
+    created_at: profile.created_at,
+    updated_at: profile.updated_at,
+    deletion_requested_at: null,
+  };
+}
+
 export function extractSupabaseError(
   result: unknown
 ): { code?: string; message?: string } | null {
@@ -60,7 +88,10 @@ export function extractSupabaseError(
 
 export function isRpcUnavailableError(
   error: { code?: string; message?: string } | null | undefined,
-  rpcName: 'get_active_sessions' | 'delete_current_user' = 'get_active_sessions'
+  rpcName:
+    | 'get_active_sessions'
+    | 'delete_current_user'
+    | 'update_scholar_username' = 'get_active_sessions'
 ): boolean {
   if (!error) return false;
   const code = typeof error.code === 'string' ? error.code : '';

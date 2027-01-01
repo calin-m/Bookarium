@@ -1,7 +1,7 @@
 /**
  * @module src/app/api/books/route
  * @scope Read-only Edge/serverless catalog gateway serving paginated searches, ID lookups, and the 2-spread rotating quote pool (`?pool=quotes`).
- * @invariant Enforce `guardScraperBotRequest` (`403 private, no-store` on disallowed scrapers), strict parameter allowlisting (`ALLOWED_CATALOG_QUERY_KEYS`, dev-only `?country=`), `booksApiRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses.
+ * @invariant Enforce `guardScraperBotRequest` (`403 private, no-store` on disallowed scrapers), strict parameter allowlisting (`ALLOWED_CATALOG_QUERY_KEYS`, dev-only `?country=`) and enum/boolean validation (`validateCatalogQueryParams` -> `400 no-store`), `booksApiRateLimiter`, and `Cross-Origin-Resource-Policy: same-origin` across all responses.
  * @invariant Fail closed with HTTP `504` on PostgreSQL statement timeouts (`57014`) and HTTP `503` with `Cache-Control: no-store, max-age=0` on transient Supabase outages or `pool=quotes` unavailability; never return static fixture fallback on live DB errors.
  * @invariant Differentiate CDN caching by query mode (`no-store, max-age=0` untagged for `result.source === 'cache'`; `s-maxage=43200` + `Vary: Accept-Encoding` + `Vercel-Cache-Tag: quotes` for `?pool=quotes`; `s-maxage=604800` + `Vary: Accept-Encoding` strictly for `include_restricted_metadata=true`; `s-maxage=86400` + `Vary: resolveVaryCountryHeader()` for country-filtered pages including plain `?ids=...&has_quotes=true`) while normalizing country-agnostic `?pool=quotes` and `include_restricted_metadata=true` metadata (`clientCountry: 'GLOBAL'`, `jurisdictionRule: 'US_PUBLIC_DOMAIN'`).
  * @rationale Prevents Vercel Edge CDN cache poisoning during DB outages, stops query-cache busting abuse, and shields the 78k-row database via global CDN offloading.
@@ -20,7 +20,7 @@ import {
 } from '@/lib/api-utils';
 import { getJurisdictionRule } from '@/lib/copyright-engine';
 import { resolveVaryCountryHeader } from '@/lib/country-resolver';
-import { parseCatalogQuery } from '@/lib/catalog/query-parser';
+import { parseCatalogQuery, validateCatalogQueryParams } from '@/lib/catalog/query-parser';
 import { searchCuratedCatalogFallback } from '@/lib/catalog/curated-fallback';
 import {
   supabaseCatalogProvider,
@@ -85,6 +85,16 @@ export async function GET(request: NextRequest) {
         latencyMs: Date.now() - startTime,
       }
     );
+  }
+
+  const validationError = validateCatalogQueryParams(searchParams);
+  if (validationError) {
+    return createNoStoreErrorResponse(validationError, 400, {
+      results: [],
+      count: 0,
+      source: 'supabase',
+      latencyMs: Date.now() - startTime,
+    });
   }
 
   const queryOptions = parseCatalogQuery(request);

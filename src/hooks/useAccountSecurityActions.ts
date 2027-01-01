@@ -4,7 +4,7 @@
  * @module src/hooks/useAccountSecurityActions
  * @scope Headless Account Security controller managing current-password verified updates,
  *        reusable `useEmailVerificationResend`, OAuth identity linking/unlinking, and deletion requests while delegating multi-device sessions to `useAccountSessionsManager`.
- * @invariant Guard OAuth unlinking behind `canUnlinkGoogle` (`hasGoogleIdentity && hasPasswordIdentity`), enforce `MIN_PASSWORD_LENGTH` (`8` chars) plus `currentPassword` and progressive Supabase `reauthenticate()` nonce verification (`reauthNonce` when `reauthentication_needed` occurs) on password updates, and delegate multi-device session loading, cross-tab synchronization (`BroadcastChannel('bookarium-sessions-sync')`, `bookarium:auth-token-refreshed`), and revocation cleanly to `useAccountSessionsManager`.
+ * @invariant Guard OAuth unlinking behind `canUnlinkGoogle` (`hasGoogleIdentity && hasPasswordIdentity`), enforce `MIN_PASSWORD_LENGTH` (`8` chars) plus `currentPassword` and progressive Supabase `reauthenticate()` nonce verification (`reauthNonce` when `reauthentication_needed` occurs) on password updates while surfacing `otherSessionsRevoked` feedback (`passwordSuccessMessage`), and delegate multi-device session loading, cross-tab synchronization (`BroadcastChannel('bookarium-sessions-sync')`, `bookarium:auth-token-refreshed`), and revocation cleanly to `useAccountSessionsManager`.
  * @invariant Clean up feedback-dismiss timers (`resendSuccessTimerRef`, `passwordSuccessTimerRef`, `identitySuccessTimerRef`) alongside cooldown intervals on unmount, guard post-await updates inside `useEmailVerificationResend`, password-update/reauth, and unlink-identity handlers via `isMountedRef`, and forward optional `onGlobalSignOutError` cleanly to `useAccountSessionsManager`.
  * @rationale Centralizing OWASP re-authentication, cooldowns, feedback timers, and identity invariants while isolating session orchestration in `useAccountSessionsManager` keeps security components purely presentational.
  * @adr ADR-005, ADR-072, ADR-073
@@ -41,7 +41,7 @@ export interface UseAccountSecurityActionsParams {
     currentPassword?: string,
     captchaToken?: string,
     reauthNonce?: string
-  ) => Promise<{ error: Error | null }>;
+  ) => Promise<{ error: Error | null; otherSessionsRevoked?: boolean }>;
   requestPasswordReauthentication?: () => Promise<{ error: Error | null }>;
   resetPasswordForEmail: (email: string, captchaToken?: string) => Promise<{ error: Error | null }>;
   requestAccountDeletion: (captchaToken?: string) => Promise<{ error: Error | null }>;
@@ -230,6 +230,7 @@ export function useAccountSecurityActions({
   const copiedPassword = copiedPasswordKey === 'password';
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [passwordSuccess, setPasswordSuccess] = useState(false);
+  const [passwordSuccessMessage, setPasswordSuccessMessage] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [needsReauthNonce, setNeedsReauthNonce] = useState(false);
   const [reauthNonce, setReauthNonce] = useState('');
@@ -317,12 +318,13 @@ export function useAccountSecurityActions({
     setIsUpdatingPassword(true);
     setPasswordError(null);
     setPasswordSuccess(false);
+    setPasswordSuccessMessage(null);
 
     try {
       const validToken =
         typeof captchaToken === 'string' && captchaToken.length > 0 ? captchaToken : undefined;
       const cleanNonce = needsReauthNonce && reauthNonce.trim() ? reauthNonce.trim() : undefined;
-      const { error } = cleanNonce
+      const { error, otherSessionsRevoked } = cleanNonce
         ? isRecoveryMode || !hasPasswordIdentity
           ? await updatePassword(newPassword, undefined, undefined, cleanNonce)
           : await updatePassword(newPassword, currentPassword, validToken, cleanNonce)
@@ -367,6 +369,11 @@ export function useAccountSecurityActions({
         }
       } else {
         setPasswordSuccess(true);
+        setPasswordSuccessMessage(
+          otherSessionsRevoked === false
+            ? 'Password updated successfully, but we could not sign out your other devices. Use "Sign Out All Other Devices" below to revoke them.'
+            : 'Password updated successfully. Other active sessions have been signed out.'
+        );
         setCurrentPassword('');
         setNewPassword('');
         setConfirmPassword('');
@@ -381,6 +388,7 @@ export function useAccountSecurityActions({
           passwordSuccessTimerRef.current = null;
           if (isMountedRef.current) {
             setPasswordSuccess(false);
+            setPasswordSuccessMessage(null);
           }
         }, 3000);
       }
@@ -547,6 +555,7 @@ export function useAccountSecurityActions({
     copiedPassword,
     isUpdatingPassword,
     passwordSuccess,
+    passwordSuccessMessage,
     passwordError,
     needsReauthNonce,
     reauthNonce,

@@ -1,7 +1,7 @@
 /**
  * @module src/lib/api-utils
  * @scope Shared HTTP security utilities enforcing API query allowlists, Fetch Metadata & programmatic scraper isolation (`guardContentAssetRequest`, `guardScraperBotRequest`, shared `DISALLOWED_SCRAPER_BOT_USER_AGENTS`), `nosniff`/`CORP` response headers, unified HTTPS proxy detection (`resolveForwardedProtoIsHttps`, `isHttpsRequest`), trusted same-origin CSRF checks (`resolveTrustedRequestOrigin`, `isSameOriginBrowserRequest`), and `TRUSTED_PROXY_HOPS`-aware client IP + IPv6 `/64` rate-limit key normalization.
- * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`), `cross-site` subresource hotlinks, and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` across `/api/books/content`, `/covers/*`, and proxy-excluded API/OG routes (`isBlockedContentAssetRequest`, `guardScraperBotRequest`, returning `403` `private, no-store, max-age=0` or `no-store` while failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations (`isDisallowedRawTextBotUserAgent`), trust non-Vercel `cf-connecting-ip` / `x-real-ip` proxy headers only behind explicit opt-in flags (`TRUST_CLOUDFLARE_HEADERS` / `TRUST_X_REAL_IP`), support bounded `TRUSTED_PROXY_HOPS` (`1..10`, default `1`) for rightmost non-Vercel `x-forwarded-for` / `x-forwarded-host` / `x-forwarded-proto` selection (`resolveTrustedRequestOrigin`, rejecting client-spoofed leftmost forwarded headers outside Vercel), require exact same-origin `Origin` or `Sec-Fetch-Site: same-origin` (blocking both `cross-site` and `same-site` in `isSameOriginBrowserRequest`), prevent distinct malformed non-empty IP tokens from collapsing into `'unknown'` in `getRateLimitClientKey`, normalize IPv6 addresses to `/64` prefixes, and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
+ * @invariant Reject unexpected query keys (`hasUnexpectedQueryParams`, restricting dev diagnostic params to `NODE_ENV !== 'production'`), block browser deeplinks (`document|iframe|frame|embed|object|fencedframe`, `mode: navigate`), `cross-site` subresource hotlinks, and `DISALLOWED_SCRAPER_BOT_USER_AGENTS` across `/api/books/content`, `/covers/*`, and proxy-excluded API/OG routes (`isBlockedContentAssetRequest`, `guardScraperBotRequest`, returning `403` `private, no-store, max-age=0` or `no-store` while failing open on headerless crawlers/Node probes) plus disallowed raw-text destinations (`isDisallowedRawTextBotUserAgent`), trust non-Vercel `cf-connecting-ip` / `x-real-ip` proxy headers only behind explicit opt-in flags (`TRUST_CLOUDFLARE_HEADERS` / `TRUST_X_REAL_IP`), support bounded `TRUSTED_PROXY_HOPS` (`1..10`, default `1`) for rightmost non-Vercel `x-forwarded-for` / `x-forwarded-host` / `x-forwarded-proto` selection across both `resolveTrustedRequestOrigin` and `parseContentAssetTarget` (including canonical `NEXT_PUBLIC_SITE_URL` host matching and rejecting client-spoofed leftmost forwarded headers), require exact same-origin `Origin` or `Sec-Fetch-Site: same-origin` (blocking both `cross-site` and `same-site` in `isSameOriginBrowserRequest`), prevent distinct malformed non-empty IP tokens from collapsing into `'unknown'` in `getRateLimitClientKey`, normalize IPv6 addresses to `/64` prefixes, and emit `Cache-Control: no-store, max-age=0` + `Cross-Origin-Resource-Policy` (`same-origin` default) on all error and rate-limit responses.
  * @rationale Centralizing Fetch Metadata, proxy HTTPS detection (`resolveForwardedProtoIsHttps` shared with Supabase SSR & callback routes), bot blocklists (`DISALLOWED_SCRAPER_BOT_USER_AGENTS` shared with `robots.ts`), and `no-store` error headers prevents security-header drift, cache poisoning, and subnet-rotation rate-limit bypasses across API routes.
  * @adr ADR-016, ADR-022, ADR-080, ADR-082, ADR-086
  */
@@ -507,11 +507,31 @@ function parseContentAssetTarget(request: ContentAssetRequestShape): {
   if (hostHeader && hostHeader.trim()) {
     hosts.add(hostHeader.trim().toLowerCase());
   }
-  if (process.env.VERCEL === '1') {
+  const canonicalSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (canonicalSiteUrl) {
+    try {
+      const canonicalHost = new URL(canonicalSiteUrl).host.toLowerCase();
+      if (canonicalHost) hosts.add(canonicalHost);
+    } catch {
+      // Ignore invalid NEXT_PUBLIC_SITE_URL
+    }
+  }
+  const isVercel = process.env.VERCEL === '1';
+  const trustCloudflare = !isVercel && process.env.TRUST_CLOUDFLARE_HEADERS === 'true';
+  const hasExplicitProxyHops =
+    !isVercel && /^[1-9]\d*$/.test((process.env.TRUSTED_PROXY_HOPS || '').trim());
+  if (isVercel || trustCloudflare || hasExplicitProxyHops) {
     const forwardedHost = request.headers.get('x-forwarded-host');
     if (forwardedHost && forwardedHost.trim()) {
-      const firstForwarded = forwardedHost.split(',')[0]?.trim().toLowerCase();
-      if (firstForwarded) hosts.add(firstForwarded);
+      const parts = forwardedHost
+        .split(',')
+        .map((part) => part.trim().toLowerCase())
+        .filter(Boolean);
+      if (parts.length > 0) {
+        const hops = isVercel ? 1 : resolveTrustedProxyHops();
+        const picked = parts[Math.max(0, parts.length - hops)];
+        if (picked) hosts.add(picked);
+      }
     }
   }
 

@@ -214,7 +214,7 @@ describe('auth-credentials-actions', () => {
     const badCurrent = await state.updatePassword('new-pass-2', 'wrong-pass');
     expect(badCurrent.error?.message).toBe('Current password is incorrect.');
 
-    // Recovery mode password update marks recovery marker consumed
+    // Recovery mode password update marks recovery marker consumed & revokes other sessions non-blockingly
     state.isPasswordRecovery = true;
     mockUpdateUser.mockResolvedValueOnce({
       data: {
@@ -226,11 +226,22 @@ describe('auth-credentials-actions', () => {
       },
       error: null,
     });
+    mockSignOut.mockResolvedValueOnce({ error: null });
     const recRes = await state.updatePassword('fresh-strong-pass-1');
-    expect(recRes.error).toBeNull();
+    expect(recRes).toEqual({ error: null, otherSessionsRevoked: true });
+    expect(mockSignOut).toHaveBeenCalledWith({ scope: 'others' });
     expect(state.isPasswordRecovery).toBe(false);
     expect(state.user?.app_metadata?.providers).toEqual(['google', 'email']);
     expect(readConsumedRecoverySentAt('u-cred-1')).toBe('2026-02-01T00:00:00Z');
+
+    // Peer revocation error never fails the already-committed password update
+    mockUpdateUser.mockResolvedValueOnce({
+      data: { user: state.user },
+      error: null,
+    });
+    mockSignOut.mockResolvedValueOnce({ error: { message: 'Revoke timeout' } });
+    const partialRes = await state.updatePassword('another-strong-pass-2');
+    expect(partialRes).toEqual({ error: null, otherSessionsRevoked: false });
   });
 
   it('normalizes thrown rejections in credential/identity actions and formats GitHub lockout errors', async () => {

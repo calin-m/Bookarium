@@ -116,7 +116,7 @@ describe('metadata-cache', () => {
     }
   });
 
-  it('degrades gracefully to bundled FEATURED_HERO_BOOKS when Supabase query times out', async () => {
+  it('fails closed with unavailable status (no hero fallback caching) when Supabase query times out', async () => {
     const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const originalKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://valid-project.supabase.co';
@@ -137,9 +137,9 @@ describe('metadata-cache', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
     try {
-      const result = await resolveBookMetadata(2600);
-      expect(result?.id).toBe(2600);
-      expect(result?.title).toBe('War and Peace');
+      const resolution = await resolveBookMetadataStatus(2600);
+      expect(resolution).toEqual({ status: 'unavailable' });
+      expect(getBookMetadataCache(2600)).toBeUndefined();
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
@@ -148,7 +148,7 @@ describe('metadata-cache', () => {
     }
   });
 
-  it('falls back to bundled FEATURED_HERO_BOOKS when Supabase record is not found and returns null for unknown IDs', async () => {
+  it('fails closed with negative-cached not_found when Supabase record is missing (including featured IDs)', async () => {
     const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const originalKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://valid-project.supabase.co';
@@ -168,10 +168,11 @@ describe('metadata-cache', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
     try {
-      const heroResult = await resolveBookMetadata(84);
-      expect(heroResult?.id).toBe(84);
-      expect(heroResult?.title).toBe('Frankenstein');
-      expect(mockFrom).toHaveBeenCalledWith('books');
+      const heroResolution = await resolveBookMetadataStatus(84);
+      expect(heroResolution).toEqual({ status: 'not_found' });
+      expect(await resolveBookMetadataStatus(84)).toEqual({ status: 'not_found' });
+      expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
+      expect(getBookMetadataCache(84)).toBeUndefined();
 
       const missingResult = await resolveBookMetadata(555);
       expect(missingResult).toBeNull();
@@ -181,6 +182,22 @@ describe('metadata-cache', () => {
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;
       clientSpy.mockRestore();
     }
+  });
+
+  it('preserves featured translators in unconfigured Mode-0 fallback and keeps country-scoped Vary', async () => {
+    const { resolveBookAssetVaryHeader } = await import('./jurisdiction-gate');
+
+    const kafka = await resolveBookMetadata(5200);
+    expect(kafka?.translators).toEqual([
+      { name: 'David Wyllie', birth_year: null, death_year: null },
+    ]);
+    expect(resolveBookAssetVaryHeader(kafka)).not.toBe('Accept-Encoding');
+
+    const sunTzu = await resolveBookMetadata(132);
+    expect(sunTzu?.translators).toEqual([
+      { name: 'Lionel Giles', birth_year: 1875, death_year: 1958 },
+    ]);
+    expect(resolveBookAssetVaryHeader(sunTzu)).not.toBe('Accept-Encoding');
   });
 
   it('enriches missing lifespans on Supabase records from FEATURED_HERO_BOOKS', async () => {

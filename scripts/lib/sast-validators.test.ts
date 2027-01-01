@@ -420,6 +420,59 @@ jobs:
         fs.rmSync(tmpRoot, { recursive: true, force: true });
       }
     });
+
+    it('Batch A (SEC-H2): flags workflow_dispatch jobs referencing privileged secrets without refs/heads/master if:', () => {
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bookarium-wf-dispatch-master-'));
+      try {
+        const wfDir = path.join(tmpRoot, '.github', 'workflows');
+        fs.mkdirSync(wfDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(wfDir, 'r2-sync.yml'),
+          `name: R2 Sync
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          R2_SECRET_ACCESS_KEY: \${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: echo sync
+`,
+          'utf-8'
+        );
+        const badViolations = sastValidators.validateGitHubWorkflowSecurity(wfDir, tmpRoot);
+        expect(
+          badViolations.some((v: string) =>
+            v.includes('workflow_dispatch job "sync"') && v.includes('refs/heads/master')
+          )
+        ).toBe(true);
+
+        fs.writeFileSync(
+          path.join(wfDir, 'r2-sync.yml'),
+          `name: R2 Sync
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          R2_SECRET_ACCESS_KEY: \${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: echo sync
+`,
+          'utf-8'
+        );
+        expect(sastValidators.validateGitHubWorkflowSecurity(wfDir, tmpRoot)).toEqual([]);
+      } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
+    });
   });
 
   describe('validatePackageLockAndLifecycle', () => {

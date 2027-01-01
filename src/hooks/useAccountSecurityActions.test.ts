@@ -60,6 +60,9 @@ describe('useAccountSecurityActions', () => {
     });
     expect(updatePassword).toHaveBeenCalledWith(generatedPassword, 'OldPass123!');
     expect(result.current.passwordSuccess).toBe(true);
+    expect(result.current.passwordSuccessMessage).toBe(
+      'Password updated successfully. Other active sessions have been signed out.'
+    );
     expect(onClearRecoveryParam).toHaveBeenCalled();
 
     // Resend verification & password reset emails
@@ -93,7 +96,7 @@ describe('useAccountSecurityActions', () => {
     const updatePassword = vi
       .fn()
       .mockResolvedValueOnce({ error: new Error('Invalid recovery token') })
-      .mockResolvedValueOnce({ error: null });
+      .mockResolvedValueOnce({ error: null, otherSessionsRevoked: false });
     const resetPasswordForEmail = vi
       .fn()
       .mockResolvedValue({ error: new Error('Rate limit exceeded') });
@@ -171,6 +174,7 @@ describe('useAccountSecurityActions', () => {
       await result.current.handleUpdatePassword({ preventDefault: vi.fn() } as unknown as React.FormEvent);
     });
     expect(result.current.passwordSuccess).toBe(true);
+    expect(result.current.passwordSuccessMessage).toContain('could not sign out your other devices');
     expect(clearPasswordRecovery).toHaveBeenCalledTimes(1);
 
     // 5. Error propagation across verification, reset, and deletion actions

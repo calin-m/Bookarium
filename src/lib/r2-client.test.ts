@@ -15,6 +15,7 @@ import {
   headR2AvailableArchiveFormat,
   MAX_R2_COVER_BYTES,
   MAX_R2_ARCHIVE_BYTES,
+  R2_STREAM_IDLE_TIMEOUT_MS,
   R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS,
 } from './r2-client';
 
@@ -774,5 +775,47 @@ describe('r2-client', () => {
     });
     expect(rawLog).not.toContain(validEnv.R2_SECRET_ACCESS_KEY);
     expect(rawLog).not.toContain('Authorization');
+  });
+
+  it('Batch D (SEC-M8): fetchR2BookTextStream enforces idle timeout and externalSignal abort teardown', async () => {
+    stubValidR2Env();
+    expect(R2_STREAM_IDLE_TIMEOUT_MS).toBe(15_000);
+    const largeText = 'Pride and Prejudice. '.repeat(5000); // > 64 KiB so pull() stays open across multiple reads
+    const gzipPayload = zlib.gzipSync(Buffer.from(largeText, 'utf8'));
+
+    // 1. Mid-stream externalSignal abort errors the stream
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(new Uint8Array(gzipPayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/gzip' },
+      })
+    );
+    const abortController = new AbortController();
+    const abortedStreamRes = await fetchR2BookTextStream(1342, abortController.signal, {
+      streamIdleTimeoutMs: 5_000,
+    });
+    expect(abortedStreamRes.status).toBe('ok');
+    if (abortedStreamRes.status === 'ok') {
+      const reader = abortedStreamRes.stream.getReader();
+      abortController.abort(new Error('client disconnect'));
+      await expect(reader.read()).rejects.toThrow(/client disconnect/i);
+    }
+
+    // 2. Idle timeout errors slow-read streams automatically
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(new Uint8Array(gzipPayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/gzip' },
+      })
+    );
+    const idleStreamRes = await fetchR2BookTextStream(1342, undefined, {
+      streamIdleTimeoutMs: 15,
+    });
+    expect(idleStreamRes.status).toBe('ok');
+    if (idleStreamRes.status === 'ok') {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      const reader = idleStreamRes.stream.getReader();
+      await expect(reader.read()).rejects.toThrow(/idle timeout/i);
+    }
   });
 });

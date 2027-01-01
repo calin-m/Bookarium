@@ -111,10 +111,10 @@ describe('AuthVerifyPage', () => {
     expect(screen.getByRole('heading', { name: /Invalid or Expired Link/i })).toBeInTheDocument();
   });
 
-  it('Batch B (SEC-14): shows active-session warning for magiclink/email/signup/invite when an auth cookie exists', async () => {
+  it('Batch B (SEC-14) / Batch C (SEC-L1): shows active-session warning for magiclink/email/signup/invite/recovery even when ?next=/auth/confirm-deletion', async () => {
     mockGetAllCookies.mockReturnValue([{ name: 'sb-project-auth-token.0', value: 'tok' }]);
 
-    for (const type of ['magiclink', 'email', 'signup', 'invite']) {
+    for (const type of ['magiclink', 'email', 'signup', 'invite', 'recovery']) {
       const el = await AuthVerifyPage({
         searchParams: Promise.resolve({
           token_hash: `tok_${type}`,
@@ -140,26 +140,20 @@ describe('AuthVerifyPage', () => {
     expect(screen.getByTestId('active-session-warning')).toHaveAttribute('role', 'note');
     r0.unmount();
 
-    // Recovery, email_change, and deletion confirmation flows suppress the switch warning
-    const recoveryEl = await AuthVerifyPage({
-      searchParams: Promise.resolve({ token_hash: 'tok_rec', type: 'recovery', next: '/?recovery=true' }),
+    // Untrusted ?next=/auth/confirm-deletion must NOT suppress active-session warning
+    const delEl = await AuthVerifyPage({
+      searchParams: Promise.resolve({ token_hash: 'tok_del', type: 'magiclink', next: ROUTES.CONFIRM_DELETION }),
     });
-    const r1 = render(recoveryEl);
-    expect(screen.queryByTestId('active-session-warning')).not.toBeInTheDocument();
+    const r1 = render(delEl);
+    expect(screen.getByTestId('active-session-warning')).toHaveAttribute('role', 'note');
     r1.unmount();
 
+    // email_change does not replace the active session
     const changeEl = await AuthVerifyPage({
       searchParams: Promise.resolve({ token_hash: 'tok_chg', type: 'email_change' }),
     });
     const r2 = render(changeEl);
     expect(screen.queryByTestId('active-session-warning')).not.toBeInTheDocument();
     r2.unmount();
-
-    const delEl = await AuthVerifyPage({
-      searchParams: Promise.resolve({ token_hash: 'tok_del', type: 'magiclink', next: ROUTES.CONFIRM_DELETION }),
-    });
-    const r3 = render(delEl);
-    expect(screen.queryByTestId('active-session-warning')).not.toBeInTheDocument();
-    r3.unmount();
   });
 });

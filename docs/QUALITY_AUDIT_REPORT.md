@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Fri, 01 Jan 2027 01:01:19 GMT  
+**Last Generated**: Fri, 01 Jan 2027 15:48:03 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 476 passed  
-**Total Verified Tests**: 4022 passed  
+**Total Verified Tests**: 4036 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Single-Pass Full-Tree `npm audit --json` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` (plus optional `.husky/pre-push`) Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`next typegen && tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Zero-spawn verification from Pass 3 `coverage/test-results.json` across `src/hooks/queries`, `src/app/api`, `src/app/auth/callback`, `src/app/covers`, & `src/app/og` (with on-disk suite-count parity) |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **476/476 test suites passed** (4022 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **476/476 test suites passed** (4036 tests); V8 floors: Lines $\ge$ 95%, Statements $\ge$ 95%, Functions $\ge$ 92%, Branches $\ge$ 85% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `docs/CODEBASE_MAP.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `docs/contracts/*.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 93 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 315 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (14 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,16 +27,16 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **96.59%** (28678/29688) — *Target: $\ge$ 95%*
-- **Statements**: **95.28%** (30633/32150) — *Target: $\ge$ 95%*
-- **Functions**: **95.06%** (5763/6062) — *Target: $\ge$ 92%*
-- **Branches**: **87.72%** (28749/32771) — *Target: $\ge$ 85%*
+- **Lines**: **96.51%** (28992/30040) — *Target: $\ge$ 95%*
+- **Statements**: **95.16%** (30944/32515) — *Target: $\ge$ 95%*
+- **Functions**: **95.1%** (5787/6085) — *Target: $\ge$ 92%*
+- **Branches**: **87.61%** (29017/33120) — *Target: $\ge$ 85%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (476 Suites / 4022 Tests)
+## 🧪 Comprehensive Test Suite Catalog (476 Suites / 4036 Tests)
 
-### 🚀 App Routes & Pages (66 Suites · 374 Tests)
+### 🚀 App Routes & Pages (66 Suites · 377 Tests)
 
 <details>
 <summary><b><code>src/app/(app)/account/layout.test.tsx</code></b> (2 tests)</summary>
@@ -119,7 +119,7 @@
 - ✔ `renders a POST form to /auth/callback with hidden token_hash, type, and sanitized next inputs`
 - ✔ `renders contextual copy for account deletion, password recovery, email change, and magic links`
 - ✔ `renders invalid link fallback when token_hash or type is missing, unsupported, or oversized`
-- ✔ `Batch B (SEC-14): shows active-session warning for magiclink/email/signup/invite when an auth cookie exists`
+- ✔ `Batch B (SEC-14) / Batch C (SEC-L1): shows active-session warning for magiclink/email/signup/invite/recovery even when ?next=/auth/confirm-deletion`
 
 </details>
 
@@ -546,14 +546,15 @@
 </details>
 
 <details>
-<summary><b><code>src/app/api/books/content/metadata-cache.test.ts</code></b> (11 tests)</summary>
+<summary><b><code>src/app/api/books/content/metadata-cache.test.ts</code></b> (12 tests)</summary>
 
 - ✔ `stores and retrieves cached metadata correctly`
 - ✔ `returns cached metadata if not expired without network fetch`
 - ✔ `resolves bundled FEATURED_HERO_BOOKS metadata without HTTP fetch when unconfigured, and returns null for unknown IDs`
 - ✔ `resolves metadata directly from Supabase when configured and present`
-- ✔ `degrades gracefully to bundled FEATURED_HERO_BOOKS when Supabase query times out`
-- ✔ `falls back to bundled FEATURED_HERO_BOOKS when Supabase record is not found and returns null for unknown IDs`
+- ✔ `fails closed with unavailable status (no hero fallback caching) when Supabase query times out`
+- ✔ `fails closed with negative-cached not_found when Supabase record is missing (including featured IDs)`
+- ✔ `preserves featured translators in unconfigured Mode-0 fallback and keeps country-scoped Vary`
 - ✔ `enriches missing lifespans on Supabase records from FEATURED_HERO_BOOKS`
 - ✔ `caps bookMetadataCache at MAX_METADATA_CACHE_ENTRIES and evicts expired entries on lookup`
 - ✔ `anchors metadata LRU cache on globalThis to survive Next.js HMR reloads`
@@ -638,7 +639,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/api/books/taxonomies/route.test.ts</code></b> (9 tests)</summary>
+<summary><b><code>src/app/api/books/taxonomies/route.test.ts</code></b> (10 tests)</summary>
 
 - ✔ `rejects disallowed scraper bots with 403 private, no-store ahead of rate limiting`
 - ✔ `rejects unexpected query params and invalid taxonomy kinds with 400 no-store`
@@ -649,6 +650,7 @@
 - ✔ `serves on-demand single-row ?author_slug= full-corpus stats with strict validation and dedicated L4 cache`
 - ✔ `serves on-demand single-row ?collection_kind=&collection_slug= full-corpus stats with strict validation and L4 cache`
 - ✔ `serves global archive observatory stats via ?corpus_stats=1 with validation and 1-entry L4 cache`
+- ✔ `Batch D (SEC-M9): isolates nonexistent author_slug and collection_slug lookups in 60s negative-hit caches without evicting positive LRU entries`
 
 </details>
 
@@ -685,7 +687,7 @@
 </details>
 
 <details>
-<summary><b><code>src/app/api/profiles/revalidate/route.test.ts</code></b> (6 tests)</summary>
+<summary><b><code>src/app/api/profiles/revalidate/route.test.ts</code></b> (7 tests)</summary>
 
 - ✔ `rejects unexpected query params with 400 and enforces rate limiting with 429`
 - ✔ `blocks cross-site Sec-Fetch-Site, same-site, mismatched Origin, headerless requests with 403, and non-JSON with 415`
@@ -693,6 +695,7 @@
 - ✔ `surgically evicts and revalidates caller handle and vacated previousUsername only (blocks live-owner IDOR)`
 - ✔ `ignores malformed previousUsername payloads while still revalidating live handle`
 - ✔ `CQ-10: allows canonical SITE_CONFIG.SITE_URL origin behind self-hosted reverse proxies without TRUSTED_PROXY_HOPS`
+- ✔ `Batch D (SEC-L11): returns 413 on oversized Content-Length or streamed > 2048B bodies, blocks missing-profile callers from purging previousUsername, and enforces per-user rate limit`
 
 </details>
 
@@ -2974,7 +2977,7 @@
 
 </details>
 
-### 🔐 Authentication, Security, Policy & SAST (28 Suites · 259 Tests)
+### 🔐 Authentication, Security, Policy & SAST (28 Suites · 262 Tests)
 
 <details>
 <summary><b><code>src/components/auth/AuthModal.test.tsx</code></b> (30 tests)</summary>
@@ -3070,9 +3073,10 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/auth-payload-utils.test.ts</code></b> (6 tests)</summary>
+<summary><b><code>src/lib/auth-payload-utils.test.ts</code></b> (7 tests)</summary>
 
 - ✔ `sanitizes persisted auth users down to non-sensitive UI metadata`
+- ✔ `Batch C (SEC-I3): sanitizes persisted auth profiles by stripping deletion_requested_at and unknown fields`
 - ✔ `extracts structured Supabase errors and detects unavailable RPC errors`
 - ✔ `distinguishes definitive invalid auth errors from transient reload aborts`
 - ✔ `validates usernames against length and character bounds`
@@ -3340,16 +3344,17 @@
 </details>
 
 <details>
-<summary><b><code>scripts/lib/sast/supply-chain-and-workflows.test.ts</code></b> (3 tests)</summary>
+<summary><b><code>scripts/lib/sast/supply-chain-and-workflows.test.ts</code></b> (4 tests)</summary>
 
 - ✔ `flags banned lifecycle scripts and copyleft licenses in package/lockfile fixtures`
 - ✔ `flags unpinned actions and resolves live workflows directory by default`
 - ✔ `CQ-21: rejects commented or sibling-only head_repository guards on workflow_run checkout jobs`
+- ✔ `SEC-H2: rejects unguarded or comment-masked secret-bearing workflow_dispatch jobs lacking refs/heads/master if:`
 
 </details>
 
 <details>
-<summary><b><code>scripts/lib/sast-validators.test.ts</code></b> (30 tests)</summary>
+<summary><b><code>scripts/lib/sast-validators.test.ts</code></b> (31 tests)</summary>
 
 - ✔ `passes the repository next.config.ts without header or CSP violations`
 - ✔ `flags SAMEORIGIN clickjacking regression, ungated unsafe-eval, production script-src unsafe-inline, missing worker-src/object-src, missing (!isDev) HSTS guard, and syntax errors`
@@ -3360,6 +3365,7 @@
 - ✔ `detects per-job zero-checkout gh gaps, bare always(), catalog-sync master/checksum regressions, release verify write-job scopes, and missing dependabot cooldown`
 - ✔ `accepts live repository .github/workflows/release.yml with workflow_run env bindings and job isolation`
 - ✔ `Batch B (SEC-9): flags workflow_run head_sha checkouts lacking head_repository.full_name == github.repository`
+- ✔ `Batch A (SEC-H2): flags workflow_dispatch jobs referencing privileged secrets without refs/heads/master if:`
 - ✔ `validates real repo package.json / package-lock.json and rejects tampered lockfiles or lifecycle hooks`
 - ✔ `passes live public/sw.js and flags missing cross-origin, CACHE_URLS, auth, eval, or comment-spoofed guards`
 - ✔ `passes live repository config/client files and detects bracket, destructured, aliased, and client privilege leaks`
@@ -3403,7 +3409,7 @@
 
 </details>
 
-### ⚡ Zustand State Stores & Sync Engines (25 Suites · 421 Tests)
+### ⚡ Zustand State Stores & Sync Engines (25 Suites · 422 Tests)
 
 <details>
 <summary><b><code>src/lib/annotation-cloud-sync.test.ts</code></b> (11 tests)</summary>
@@ -3688,7 +3694,7 @@
 </details>
 
 <details>
-<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (70 tests)</summary>
+<summary><b><code>src/stores/useAuthStore.test.ts</code></b> (71 tests)</summary>
 
 - ✔ `manages modal open, close, view, and statusMessage state transitions`
 - ✔ `handles signInWithPassword success and error states`
@@ -3760,6 +3766,7 @@
 - ✔ `purges HTML and RSC Cache Storage entries on signOut while preserving static bundles and anonymous root shell`
 - ✔ `handles SESSION_VERIFIED BroadcastChannel updates and ignores malformed or self-originated broadcasts`
 - ✔ `Batch A (SEC-2, SEC-11, SEC-12): falls back to local signOut when global signOut returns an error or throws, clears customDefaultsUpdatedAt, and clears sessionsCache`
+- ✔ `Batch C (SEC-L4, SEC-L8, SEC-I3): clears sessionStorage recovery keys & LRU caches on signOut, deletes legacy bookarium-covers-v1 on wipe, and strips deletion_requested_at from persisted profile`
 
 </details>
 
@@ -3976,7 +3983,7 @@
 
 </details>
 
-### 📚 Gutenberg Parsers, Catalog & Domain Utilities (64 Suites · 693 Tests)
+### 📚 Gutenberg Parsers, Catalog & Domain Utilities (64 Suites · 699 Tests)
 
 <details>
 <summary><b><code>src/lib/accolades-engine.test.ts</code></b> (14 tests)</summary>
@@ -4057,7 +4064,7 @@
 - ✔ `validates strictly positive bounded integer book IDs and rejects malformed or oversized values`
 - ✔ `extracts bounded book IDs from asset filenames with exact extension matching and rejects whitespace`
 - ✔ `rejects out-of-range IPv4 octets, double ::, invalid hex groups, and malformed IPv4-mapped IPv6`
-- ✔ `trusts first x-forwarded-host value on Vercel for same-origin content asset verification`
+- ✔ `trusts rightmost x-forwarded-host value on Vercel for same-origin content asset verification`
 - ✔ `blocks disallowed scraper UAs with 403 private, no-store on proxy-excluded routes and /covers/*`
 - ✔ `supports bounded TRUSTED_PROXY_HOPS for non-Vercel x-forwarded-for selection and non-collapsing malformed rate-limit keys`
 - ✔ `Batch B (SEC-3, SEC-14): validates rightmost-hop resolveTrustedRequestOrigin and strict isSameOriginBrowserRequest`
@@ -4188,7 +4195,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/catalog/query-parser.test.ts</code></b> (13 tests)</summary>
+<summary><b><code>src/lib/catalog/query-parser.test.ts</code></b> (14 tests)</summary>
 
 - ✔ `defaults to safe base values when no query parameters are provided`
 - ✔ `normalizes whitespace in search query and trims input`
@@ -4201,6 +4208,7 @@
 - ✔ `automatically expands default limit up to 100 when ids batch exceeds 32 items and limit is omitted`
 - ✔ `parses comma-separated languages into string array`
 - ✔ `parses pool=quotes parameter with 48 default and strict DEFAULT_QUOTE_POOL_LIMIT ceiling`
+- ✔ `Batch D (SEC-M9): validateCatalogQueryParams rejects malformed copyright/sort/pool/boolean params`
 - ✔ `resolves country code through the priority cascade`
 - ✔ `parses bounded bookshelf parameter cleanly while dropping empty values`
 
@@ -4415,7 +4423,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/epub/epub-reader.test.ts</code></b> (10 tests)</summary>
+<summary><b><code>src/lib/epub/epub-reader.test.ts</code></b> (11 tests)</summary>
 
 - ✔ `parses EPUB3 spine, TOC labels, raster blob URLs, MathML, and SVG while stripping XSS sinks`
 - ✔ `splits single-file HTML-ZIP archives on H1/H2 headings and preserves plate-only sections`
@@ -4427,16 +4435,18 @@
 - ✔ `rejects case-insensitive duplicate entries and unsupported ZIP compression methods`
 - ✔ `falls back to HTML parsing on malformed XHTML parsererror and sanitizes MathML namespaces/attributes`
 - ✔ `resolves safe intra-archive href links, sets sourceDocPath, rejects external schemes, and honors AbortSignal`
+- ✔ `Batch C (SEC-M5, SEC-L6, SEC-L7): enforces streaming DEFLATE ratio ceiling, caps OPF-less spine items, and isolates XML namespaces`
 
 </details>
 
 <details>
-<summary><b><code>src/lib/epub/export-rich-formats.test.ts</code></b> (4 tests)</summary>
+<summary><b><code>src/lib/epub/export-rich-formats.test.ts</code></b> (5 tests)</summary>
 
 - ✔ `converts HTML-ZIP / EPUB archives to standalone Day/Sepia/Dark HTML with inline raster Base64 images and zero script tags`
 - ✔ `converts HTML-ZIP archive into a valid EPUB 3 package with uncompressed mimetype and embedded images`
 - ✔ `supports light/dark themes, authorNames & empty metadata defaults, EPUB fallbackLanguage, and repeated image cache hits`
 - ✔ `embeds png, gif, webp, and jpeg images with matching OPF media types when building EPUB 3`
+- ✔ `Batch C (SEC-L7): strips internal data-epub-target-doc attributes from exported HTML and EPUB files`
 
 </details>
 
@@ -4615,7 +4625,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/offline-cover-cache.test.ts</code></b> (6 tests)</summary>
+<summary><b><code>src/lib/offline-cover-cache.test.ts</code></b> (7 tests)</summary>
 
 - ✔ `reuses pinned object URLs and skips pinned entries during LRU eviction`
 - ✔ `validates raster magic bytes and evicts expired/overflow cover_cache records`
@@ -4623,6 +4633,7 @@
 - ✔ `warms covers cleanly, skips 429 cooldowns, and resets warm state`
 - ✔ `aborts queue drain offline, falls back on invalid Retry-After header, rejects non-raster blobs, and survives IDB write errors`
 - ✔ `guards getAll() behind count(), refreshes stale LRU cachedAt, and clears non-pinned covers via clearCoverCache()`
+- ✔ `Batch C (SEC-M6): resetCoverWarmState aborts in-flight fetch and discards stale resolved blobs across epoch boundaries`
 
 </details>
 
@@ -4694,7 +4705,7 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/r2-client.test.ts</code></b> (16 tests)</summary>
+<summary><b><code>src/lib/r2-client.test.ts</code></b> (17 tests)</summary>
 
 - ✔ `validates R2 env configuration and rejects malformed account IDs or bucket names`
 - ✔ `generates deterministic AWS Signature V4 GET request headers for private R2 paths`
@@ -4712,11 +4723,12 @@
 - ✔ `fetchR2BookTextStream validates gzip magic and non-HTML text before streaming and respects maxCacheChars`
 - ✔ `rejects non-R2 endpoints during request signing and rejects HTML/empty/whitespace gzip payloads`
 - ✔ `logs sanitized structured JSON on R2 upstream HTTP errors without leaking signed URLs or secrets`
+- ✔ `Batch D (SEC-M8): fetchR2BookTextStream enforces idle timeout and externalSignal abort teardown`
 
 </details>
 
 <details>
-<summary><b><code>src/lib/reader-annotator.test.ts</code></b> (33 tests)</summary>
+<summary><b><code>src/lib/reader-annotator.test.ts</code></b> (34 tests)</summary>
 
 - ✔ `returns empty array when text or annotations are empty`
 - ✔ `returns empty array when no annotations match the text`
@@ -4751,6 +4763,7 @@
 - ✔ `computes monotonic high-water Spoiler Shield boundary and gates fellow annotations strictly`
 - ✔ `resolves wrapped canonical sentences and disambiguates duplicate sentences using preferredStartRatio`
 - ✔ `partitions slices against active speech spans cleanly across non-overlapping, partial, and contained ranges`
+- ✔ `Batch C (SEC-L8): clearCanonicalIndexMapCache executes cleanly and subsequent canonical lookups remain accurate`
 
 </details>
 
@@ -6415,7 +6428,7 @@
 
 </details>
 
-### 🧩 UI Primitives, Motion, Config & Test Harness (50 Suites · 217 Tests)
+### 🧩 UI Primitives, Motion, Config & Test Harness (50 Suites · 218 Tests)
 
 <details>
 <summary><b><code>src/components/motion/ContentCrossfade.test.tsx</code></b> (3 tests)</summary>
@@ -6924,13 +6937,14 @@
 </details>
 
 <details>
-<summary><b><code>src/test/service-worker.test.ts</code></b> (5 tests)</summary>
+<summary><b><code>src/test/service-worker.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `install precaches static assets with credentials omitted and skips uncacheable responses`
 - ✔ `activate removes legacy caches while retaining current CACHE_NAME and claims clients`
 - ✔ `message CACHE_URLS sanitizes URLs, caps extracted assets at 40, deduplicates /read/ shells, and applies 50-entry FIFO eviction`
 - ✔ `protects /compendium and /account shells and refreshes shells + prunes stale chunks on build skew`
 - ✔ `fetch enforces bypass rules, offline /api 503 JSON, RSC HTML-substitution ban, icon ignoreSearch fallback, and /read shell fallback`
+- ✔ `Batch C (SEC-L5): rejects cross-origin/empty message origins, skips no-cache/Vary:*/markdown responses, bypasses exact prefixes, and avoids root text/markdown collisions`
 
 </details>
 

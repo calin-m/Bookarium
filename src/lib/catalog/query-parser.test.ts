@@ -198,6 +198,22 @@ describe('parseCatalogQuery', () => {
     expect(options5.limit).toBe(50);
   });
 
+  it('Batch D (SEC-M9): validateCatalogQueryParams rejects malformed copyright/sort/pool/boolean params', async () => {
+    const { validateCatalogQueryParams } = await import('./query-parser');
+    expect(
+      validateCatalogQueryParams(
+        new URLSearchParams('copyright=false&sort=popular&pool=quotes&has_quotes=true&include_quotes=false&include_restricted_metadata=true')
+      )
+    ).toBeNull();
+    expect(validateCatalogQueryParams(new URLSearchParams('copyright=true'))).toMatch(/copyright/i);
+    expect(validateCatalogQueryParams(new URLSearchParams('copyright=random'))).toMatch(/copyright/i);
+    expect(validateCatalogQueryParams(new URLSearchParams('sort=invalid'))).toMatch(/sort/i);
+    expect(validateCatalogQueryParams(new URLSearchParams('pool=other'))).toMatch(/pool/i);
+    expect(validateCatalogQueryParams(new URLSearchParams('has_quotes=yes'))).toMatch(/has_quotes/i);
+    expect(validateCatalogQueryParams(new URLSearchParams('include_quotes=1'))).toMatch(/include_quotes/i);
+    expect(validateCatalogQueryParams(new URLSearchParams('include_restricted_metadata=maybe'))).toMatch(/include_restricted_metadata/i);
+  });
+
   it('resolves country code through the priority cascade', () => {
     // 1. Development query parameter
     vi.stubEnv('NODE_ENV', 'development');

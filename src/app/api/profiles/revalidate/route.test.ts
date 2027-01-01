@@ -307,4 +307,85 @@ describe('POST /api/profiles/revalidate', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it('Batch D (SEC-L11): returns 413 on oversized Content-Length or streamed > 2048B bodies, blocks missing-profile callers from purging previousUsername, and enforces per-user rate limit', async () => {
+    const evictSpy = vi.spyOn(profileLayoutUtils, 'evictServerProfileCache').mockImplementation(() => {});
+    vi.spyOn(supabaseServer, 'createClient').mockResolvedValue({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u-big' } }, error: null }),
+      },
+      rpc: vi.fn().mockImplementation(async (name: string) => {
+        if (name === 'get_own_profile') return { data: [], error: null };
+        return { data: [], error: null };
+      }),
+    } as unknown as Awaited<ReturnType<typeof supabaseServer.createClient>>);
+
+    // 1. Oversized Content-Length header -> 413 no-store
+    const clRes = await POST(
+      new NextRequest('http://localhost:3000/api/profiles/revalidate', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+          'content-length': '4096',
+        },
+        body: '{}',
+      })
+    );
+    expect(clRes.status).toBe(413);
+    expect(clRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+
+    // 2. Oversized streamed JSON body (> 2048 bytes) -> 413 no-store
+    const hugeBody = JSON.stringify({ previousUsername: 'alice', pad: 'x'.repeat(2500) });
+    const streamRes = await POST(
+      new NextRequest('http://localhost:3000/api/profiles/revalidate', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: hugeBody,
+      })
+    );
+    expect(streamRes.status).toBe(413);
+
+    // 3. Authenticated user with no profile row cannot purge arbitrary previousUsername
+    const noProfRes = await POST(
+      new NextRequest('http://localhost:3000/api/profiles/revalidate', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ previousUsername: 'vacated_handle' }),
+      })
+    );
+    expect(noProfRes.status).toBe(200);
+    expect(((await noProfRes.json()) as { revalidated: string[] }).revalidated).toEqual([]);
+    expect(evictSpy).not.toHaveBeenCalled();
+
+    // 4. Per-user rate limit rejects IP-rotating authenticated caller
+    vi.spyOn(profileRevalidateRateLimiter, 'check').mockImplementation((key: string) => ({
+      success: key !== 'user:u-big',
+      limit: 20,
+      remaining: key === 'user:u-big' ? 0 : 19,
+      resetMs: 12_000,
+    }));
+    const userLimitRes = await POST(
+      new NextRequest('http://localhost:3000/api/profiles/revalidate', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+          'x-forwarded-for': '203.0.113.99',
+        },
+        body: '{}',
+      })
+    );
+    expect(userLimitRes.status).toBe(429);
+  });
 });

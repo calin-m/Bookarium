@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
 import {
   MAX_ARCHIVE_COMPRESSED_BYTES,
+  MAX_ARCHIVE_DEFLATE_RATIO,
   MAX_ARCHIVE_DOM_DEPTH,
   MAX_ARCHIVE_ENTRY_COUNT,
   MAX_ARCHIVE_SPINE_ITEMS,
@@ -555,5 +556,49 @@ describe('epub-reader bounded unpacker & DOMParser AST sanitizer', () => {
         signal: controller.signal,
       })
     ).rejects.toThrow(/aborted/i);
+  });
+
+  it('Batch C (SEC-M5, SEC-L6, SEC-L7): enforces streaming DEFLATE ratio ceiling, caps OPF-less spine items, and isolates XML namespaces', async () => {
+    // 1. Streaming ratio bomb (> 1 MiB unpacked with > MAX_ARCHIVE_DEFLATE_RATIO:1 ratio)
+    expect(MAX_ARCHIVE_DEFLATE_RATIO).toBe(100);
+    const compressibleBomb = new Uint8Array(1_200_000);
+    const ratioBombZip = zipSync({ 'bomb.xhtml': compressibleBomb }, { level: 9 });
+    await expect(unzipBoundedArchive(ratioBombZip)).rejects.toThrow(
+      /compression ratio limit/i
+    );
+
+    // 2. OPF-less EPUB with > MAX_ARCHIVE_SPINE_ITEMS HTML entries caps cleanly at 500
+    const manyHtmlEntries: Record<string, Uint8Array> = {};
+    for (let i = 0; i < MAX_ARCHIVE_SPINE_ITEMS + 5; i++) {
+      const padded = String(i).padStart(4, '0');
+      manyHtmlEntries[`ch-${padded}.xhtml`] = strToU8(
+        `<html><body><p>Chapter ${padded}</p></body></html>`
+      );
+    }
+    const cappedNoOpf = await parseRichArchive(
+      zipSync(manyHtmlEntries, { level: 0 }),
+      'epub',
+      { createBlobUrls: false }
+    );
+    expect(cappedNoOpf.chapters).toHaveLength(MAX_ARCHIVE_SPINE_ITEMS);
+
+    // 3. XML/HTML namespace isolation: <svg> child list contains only SVG-namespaced elements (never <p>)
+    const svgConfusionEpub = buildMinimalEpub([
+      {
+        file: 'ch1.xhtml',
+        title: 'Namespace Check',
+        body: '<p>Safe text</p><svg xmlns="http://www.w3.org/2000/svg"><circle cx="5" cy="5" r="4"/><p xmlns="http://www.w3.org/1999/xhtml">Breakout</p></svg>',
+      },
+    ]);
+    const parsedSvg = await parseRichArchive(svgConfusionEpub, 'epub', {
+      createBlobUrls: false,
+    });
+    const allSvgNodes = parsedSvg.chapters[0].blocks
+      .flatMap((b) => b.nodes)
+      .filter((n) => n.type === 'element' && n.tag === 'svg');
+    expect(allSvgNodes).toHaveLength(1);
+    const svgChildren = allSvgNodes[0].type === 'element' ? allSvgNodes[0].children : [];
+    expect(svgChildren.some((c) => c.type === 'element' && c.tag === 'circle')).toBe(true);
+    expect(svgChildren.some((c) => c.type === 'element' && c.tag === 'p')).toBe(false);
   });
 });

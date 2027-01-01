@@ -1,8 +1,8 @@
 # Caching Strategy, External Integrations, Failure Modes & Edge Ops — Bookarium
 
 > **Auto-Generated Living Architecture Slice** • [← Back to Architecture Hub](../ARCHITECTURE.md)  
-> **Last Synchronized**: `2026-12-31`  
-> **Topology Health**: `426` Modules Analyzed • `2142` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2027-01-01`  
+> **Topology Health**: `426` Modules Analyzed • `2146` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -159,7 +159,7 @@ flowchart TD
 
     subgraph USCompute ["Pinned EU-West Compute & Data Region (Dublin — dub1)"]
         Serverless["⚙️ Next.js Serverless Functions (vercel.json: dub1, /api/**/*.ts maxDuration: 30s; /content: 120s w/ supportsCancellation; /taxonomies, /translations, /covers, /og/books, /profiles/*, /auth/callback: 15s)\n• / • /genres* • /collections* • /authors* • /eras* • /popular* • /languages/* • /api/books* • /api/profiles/card • /covers/[file] • /og/* • /auth/callback\n• In-Memory 5m Metadata LRU (1,000 entries) & Rate Limiters"]
-        SupabaseUS[("🗄️ Supabase PostgreSQL (Co-Located eu-west-1 • anon: 3s / auth: 8s)\n• 16 RLS Tables • 24 B-Tree/GIN Indexes • 21 Functions / Guards")]
+        SupabaseUS[("🗄️ Supabase PostgreSQL (Co-Located eu-west-1 • anon: 3s / auth: 8s)\n• 16 RLS Tables • 24 B-Tree/GIN Indexes • 22 Functions / Guards")]
         CloudflareR2US[("☁️ Cloudflare R2 Private Bucket\n(Zero-Egress covers/*.jpg, books/*.txt.gz, *.epub & *.html.zip)")]
         GutenbergUS["🏛️ Official PG rsync Hosts\n(ftp.ibiblio.org ↔ aleph.gutenberg.org • CLI Only)"]
     end

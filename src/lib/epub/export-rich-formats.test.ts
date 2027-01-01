@@ -140,4 +140,23 @@ describe('export-rich-formats client cross-converter', () => {
       `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none';" />`
     );
   });
+
+  it('Batch C (SEC-L7): strips internal data-epub-target-doc attributes from exported HTML and EPUB files', async () => {
+    const linkedZip = zipSync({
+      'OEBPS/ch1.xhtml': strToU8(
+        '<html><body><p><a href="notes.xhtml#n1">Footnote</a></p></body></html>'
+      ),
+      'OEBPS/notes.xhtml': strToU8('<html><body><p id="n1">Note text.</p></body></html>'),
+    });
+
+    const htmlOut = await buildRichHtmlFromArchive(linkedZip, 'epub', metadata);
+    expect(htmlOut.content).not.toContain('data-epub-target-doc');
+    expect(htmlOut.content).not.toContain('data-archive-path');
+
+    const epubOut = await buildEpubFromHtmlZipArchive(linkedZip, metadata);
+    const unzipped = unzipSync(epubOut.bytes);
+    const ch1 = new TextDecoder().decode(unzipped['OEBPS/chapter-1.xhtml']);
+    expect(ch1).not.toContain('data-epub-target-doc');
+    expect(ch1).not.toContain('data-archive-path');
+  });
 });

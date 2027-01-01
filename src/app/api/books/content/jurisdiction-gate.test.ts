@@ -118,6 +118,23 @@ describe('jurisdiction-gate', () => {
       expect(mxRes.allowed).toBe(false);
       if (!mxRes.allowed) {
         expect(mxRes.response.status).toBe(451);
+        expect(mxRes.response.headers.get('Vercel-Cache-Tag')).toBe('book-content,book:64317');
+      }
+
+      vi.mocked(metadataCache.resolveBookMetadataStatus).mockResolvedValueOnce({
+        status: 'found',
+        book: restrictedBook,
+      });
+      const ogMxRes = await enforceBookAssetJurisdictionGate(
+        64317,
+        mxReq,
+        new URL(mxReq.url).searchParams,
+        { cacheTagScope: 'book-og' }
+      );
+      expect(ogMxRes.allowed).toBe(false);
+      if (!ogMxRes.allowed) {
+        expect(ogMxRes.response.status).toBe(451);
+        expect(ogMxRes.response.headers.get('Vercel-Cache-Tag')).toBe('book-og,book:64317');
       }
 
       vi.mocked(metadataCache.resolveBookMetadataStatus).mockResolvedValueOnce({

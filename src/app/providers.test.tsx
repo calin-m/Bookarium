@@ -620,12 +620,26 @@ describe('Providers component', () => {
 
       const sanitizedQuery = sanitizeVercelTelemetryEvent({
         type: 'pageview',
-        url: 'https://bookarium.vercel.app/account?tab=security&TOKEN_HASH=abc&token=xyz&code=123&type=magiclink&next=/bookshelf&access_token=at&refresh_token=rt',
+        url: 'https://bookarium.vercel.app/account?tab=security&TOKEN_HASH=abc&token=xyz&code=123&type=magiclink&next=/bookshelf&access_token=at&refresh_token=rt&id_token=idt&provider_token=pt&provider_refresh_token=prt&state=st&error_description=err&email=u@x.test&token_type=bearer',
       });
       expect(sanitizedQuery).toEqual({
         type: 'pageview',
         url: 'https://bookarium.vercel.app/account?tab=security',
       });
+
+      // Batch C (SEC-L9): suppress Analytics/SpeedInsights on /auth/confirm-deletion while still running initializeAuth()
+      mockPathname = '/auth/confirm-deletion';
+      const initSpy = vi.spyOn(useAuthStore.getState(), 'initializeAuth').mockImplementation(() => () => {});
+      const { unmount: unmountConfirm } = render(
+        <Providers>
+          <div>Confirm Deletion</div>
+        </Providers>
+      );
+      expect(initSpy).toHaveBeenCalled();
+      expect(screen.queryByTestId('vercel-analytics')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('vercel-speed-insights')).not.toBeInTheDocument();
+      unmountConfirm();
+      mockPathname = '/';
 
       const sanitizedHash = sanitizeVercelTelemetryEvent({
         type: 'pageview',

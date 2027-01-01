@@ -82,6 +82,7 @@ describe('GET /og/books/[file] crawler-accessible OpenGraph card handler', () =>
       { params: Promise.resolve({ file: '7777.png' }) }
     );
     expect(res451.status).toBe(451);
+    expect(res451.headers.get('Vercel-Cache-Tag')).toBe('book-og,book:7777');
 
     vi.spyOn(bookCardRateLimiter, 'check').mockReturnValueOnce({
       success: false,

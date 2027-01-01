@@ -1,7 +1,7 @@
 /**
  * @module src/lib/utils
  * @scope Core presentation, R2 asset URL derivation, protocol sanitization, raster image magic-byte inspection, author/LCSH normalization, and Tailwind class-merge utilities.
- * @invariant Map missing and legacy Project Gutenberg cover hosts (`GUTENBERG_COVER_HOSTS`) to same-origin R2 endpoints (`buildR2CoverUrl`, `buildR2TextUrl`, `buildR2BookFormats`, `resolveBookCoverUrl`) for positive integer book IDs, restrict `resolveBookCoverUrl` to safe same-origin paths, `https:` URLs, `blob:` URLs, and raster base64 `data:` images (upgrading/falling back SVG/HTML/cleartext/script URIs to R2 defaults), and fall back safely to R2 defaults inside `extractBookFormats`.
+ * @invariant Map missing and legacy Project Gutenberg cover hosts (`GUTENBERG_COVER_HOSTS`) to same-origin R2 endpoints (`buildR2CoverUrl`, `buildR2TextUrl`, `buildR2BookFormats`, `resolveBookCoverUrl`) for positive integer book IDs, restrict `resolveBookCoverUrl` to allowlisted relative asset paths (`/covers/<id>.<ext>`, `/icons/*`, `/images/*` without `..`), `https:` URLs, same-origin browser `blob:` URLs (`window.location.origin`), and raster base64 `data:` images (upgrading/falling back invalid paths, cross-origin/SSR `blob:`, SVG/HTML/cleartext/script URIs to R2 defaults), and fall back safely to R2 defaults inside `extractBookFormats`.
  * @invariant Detect authentic raster images (`JPEG`, `PNG`, `GIF`, `WebP`) via `detectRasterImageMimeType` and `isValidRasterImageBlob`; enforce strict protocol allowlisting inside `sanitizeBookFormatUrl` (permitting only `https:`, optional `blob:`, and same-origin `API_ENDPOINTS.INTERNAL_API_CONTENT` or `/covers/<id>.jpg` paths when `allowInternalContentPath` is set) while rejecting `javascript:`, `data:`, `vbscript:`, `//`, and unencrypted `http:` URLs; unify lineage/nobility suffix and lifespan handling in `formatAuthorName` and cover visual states in `getBookCoverStateClasses`.
  * @rationale Eliminating runtime Gutenberg cover URLs, unverified non-raster cover payloads, and unsafe data/script URIs at the normalization boundary prevents browser mirror hotlinking, SVG/HTML content spoofing, and mixed-content/XSS URI injection across cards, shelves, bookmarks, and reader adapters.
  * @adr ADR-070, ADR-080, ADR-084, ADR-087, ADR-089
@@ -196,6 +196,9 @@ export async function isValidRasterImageBlob(blob: Blob | null | undefined): Pro
   }
 }
 
+const SAFE_RELATIVE_COVER_PATH_RE =
+  /^\/(?:covers\/\d+\.(?:jpg|jpeg|png|webp|avif)|(?:icons|images)\/[a-zA-Z0-9._/-]+)$/;
+
 export function resolveBookCoverUrl(bookId: number, primaryUrl?: string | null): string | null {
   const trimmed = (primaryUrl || '').trim();
   if (!trimmed) {
@@ -207,16 +210,40 @@ export function resolveBookCoverUrl(bookId: number, primaryUrl?: string | null):
     return buildR2CoverUrl(bookId);
   }
 
-  // Same-origin relative path (disallow protocol-relative '//' and backslash bypasses)
+  // Same-origin relative path restricted to explicit cover/asset prefixes without '..' traversal
   if (trimmed.startsWith('/')) {
-    if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
+    if (
+      trimmed.startsWith('//') ||
+      trimmed.startsWith('/\\') ||
+      trimmed.includes('..') ||
+      !SAFE_RELATIVE_COVER_PATH_RE.test(trimmed)
+    ) {
       return buildR2CoverUrl(bookId);
     }
     return trimmed;
   }
 
   if (trimmed.toLowerCase().startsWith('blob:')) {
-    return trimmed;
+    if (
+      typeof window === 'undefined' ||
+      !window.location?.origin ||
+      window.location.origin === 'null'
+    ) {
+      return buildR2CoverUrl(bookId);
+    }
+    const inner = trimmed.slice(5);
+    try {
+      const innerUrl = new URL(inner);
+      if (
+        (innerUrl.protocol === 'https:' || innerUrl.protocol === 'http:') &&
+        innerUrl.origin === window.location.origin
+      ) {
+        return trimmed;
+      }
+    } catch {
+      // Malformed blob: URL falls through to R2 default
+    }
+    return buildR2CoverUrl(bookId);
   }
 
   if (trimmed.toLowerCase().startsWith('data:')) {

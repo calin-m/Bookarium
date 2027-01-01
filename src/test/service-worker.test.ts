@@ -175,10 +175,10 @@ function createSwHarness(
     await Promise.allSettled(tasks);
   };
 
-  const dispatchMessage = async (data: unknown) => {
+  const dispatchMessage = async (data: unknown, origin: string = ORIGIN) => {
     const tasks: Promise<unknown>[] = [];
     for (const fn of listeners.get('message') ?? []) {
-      fn({ data, waitUntil: (p: Promise<unknown>) => tasks.push(p) });
+      fn({ origin, data, waitUntil: (p: Promise<unknown>) => tasks.push(p) });
     }
     await Promise.allSettled(tasks);
   };
@@ -451,5 +451,59 @@ describe('public/sw.js runtime behavior', () => {
     // /read/<other-id> navigation falls back to cached /read/1342 shell
     const readRes = await harness.dispatchFetch(makeRequest('/read/999', { mode: 'navigate' }));
     expect(readRes.response?.bodyText).toBe('<html>reader shell</html>');
+  });
+
+  it('Batch C (SEC-L5): rejects cross-origin/empty message origins, skips no-cache/Vary:*/markdown responses, bypasses exact prefixes, and avoids root text/markdown collisions', async () => {
+    const harness = createSwHarness(async (input) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (url.includes('/no-cache')) {
+        return makeResponse('fresh', {
+          headers: { 'content-type': 'text/html', 'cache-control': 'no-cache' },
+        });
+      }
+      if (url.includes('/vary-star')) {
+        return makeResponse('vary', {
+          headers: { 'content-type': 'text/html', vary: 'Accept, *' },
+        });
+      }
+      if (url.includes('/as-md')) {
+        return makeResponse('# Bookarium', {
+          headers: { 'content-type': 'text/markdown; charset=utf-8' },
+        });
+      }
+      return makeResponse('<html>root</html>', {
+        headers: { 'content-type': 'text/html' },
+      });
+    });
+
+    // Reject cross-origin and empty event.origin messages
+    await harness.dispatchMessage({ type: 'CACHE_URLS', urls: ['/evil-msg'] }, 'https://evil.example');
+    await harness.dispatchMessage({ type: 'CACHE_URLS', urls: ['/empty-origin'] }, '');
+    expect(harness.fetchSpy).not.toHaveBeenCalled();
+
+    // Reject exact /auth, /api, /covers, /og paths in CACHE_URLS and fetch handler
+    await harness.dispatchMessage({
+      type: 'CACHE_URLS',
+      urls: ['/auth', '/api', '/covers', '/og', '/no-cache', '/vary-star', '/as-md'],
+    });
+    const fetchedUrls = harness.fetchSpy.mock.calls.map(([u]) => String(u));
+    expect(fetchedUrls).not.toContain('/auth');
+    expect(fetchedUrls).not.toContain('/api');
+    expect(fetchedUrls).not.toContain('/covers');
+    expect(fetchedUrls).not.toContain('/og');
+    const cache = harness.cacheMap.get('bookarium-app-shell-v12')!;
+    expect(cache.has(`${ORIGIN}/no-cache`)).toBe(false);
+    expect(cache.has(`${ORIGIN}/vary-star`)).toBe(false);
+    expect(cache.has(`${ORIGIN}/as-md`)).toBe(false);
+
+    // Exact /auth bypasses fetch interception; non-navigation Accept: text/markdown bypasses '/'
+    expect((await harness.dispatchFetch(makeRequest('/auth'))).intercepted).toBe(false);
+    expect(
+      (
+        await harness.dispatchFetch(
+          makeRequest('/', { mode: 'cors', headers: { Accept: 'text/markdown' } })
+        )
+      ).intercepted
+    ).toBe(false);
   });
 });

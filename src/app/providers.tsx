@@ -3,7 +3,7 @@
 /**
  * @module src/app/providers
  * @scope Client runtime provider orchestrating TanStack Query defaults, global Framer Motion `MotionConfig` accessibility, synchronous jurisdiction/theme initialization, auth notice consumption, online/focus/interval session validity polling, automation-filtered `@vercel/analytics/next` telemetry, and multi-store cloud sync triggers.
- * @invariant Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, never accept or serialize raw SSR CSP nonces into client RSC payloads, short-circuit heavy client runtime effects (`initializeAuth`, `subscribeCrossTabPreferencesSync`, `syncAllStoresWithCloud`, reconnect/visibility/heartbeat listeners, `<ServiceWorkerRegister />`, `<GlobalTitleTooltip />`, `<Analytics />`, `<SpeedInsights />`) on the transient `/auth/verify` interstitial while preserving `<QueryClientProvider>` and `<MotionConfig>`, register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, subscribe to read-only cross-tab preference sync via `subscribeCrossTabPreferencesSync()` and `STORAGE_QUOTA_EXCEEDED_EVENT` (rendering a dismissible `role="alert"` `storage-quota-warning-notice` banner when local storage stays full after emergency compaction), wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, configure `QueryClient` with `refetchOnWindowFocus: false` and `refetchOnReconnect: false`, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS = 300_000ms` forwarded as `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `lastSyncTimeRef`), sequence `online` reconnects through `verifyActiveSessionValidity({ minCooldownMs: ONLINE_SESSION_CHECK_COOLDOWN_MS })` (`15_000ms`) before invoking `syncAllStoresWithCloud`, gate `bookarium:auth-token-refreshed` syncs behind visible-tab and `VISIBILITY_SYNC_COOLDOWN_MS`, trigger `verifyActiveSessionValidity` on `visibilitychange` (`visible`) and visible-tab `SESSION_HEARTBEAT_INTERVAL_MS` (`600_000ms`) intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), sanitize `@vercel/analytics/next` and `@vercel/speed-insights/next` (`sampleRate={0.1}`) events via `sanitizeVercelTelemetryEvent` (dropping headless `navigator.webdriver` sessions and case-insensitive `/auth` / `/auth/*` routes while stripping sensitive auth query/hash tokens case-insensitively), and consume one-time `auth=sign_in` / `auth_notice` / `auth_error` (`verification_failed`, `oauth_failed`, `global_signout_partial`) / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing dismissible `account-deleted-notice` and `global-signout-partial-notice` banners for unauthenticated redirects).
+ * @invariant Hydrate `initializeJurisdiction` and `initializeTheme` synchronously during initial state setup, never accept or serialize raw SSR CSP nonces into client RSC payloads, short-circuit heavy client runtime effects (`initializeAuth`, `subscribeCrossTabPreferencesSync`, `syncAllStoresWithCloud`, reconnect/visibility/heartbeat listeners, `<ServiceWorkerRegister />`, `<GlobalTitleTooltip />`, `<Analytics />`, `<SpeedInsights />`) on the transient `/auth/verify` interstitial while suppressing `<Analytics />` and `<SpeedInsights />` across all `/auth` and `/auth/*` routes (preserving `<QueryClientProvider>` and `<MotionConfig>`), register `queryClient.clear()` with `registerQueryClientClearer` so auth teardowns purge cached React Query entries cleanly without circular imports, subscribe to read-only cross-tab preference sync via `subscribeCrossTabPreferencesSync()` and `STORAGE_QUOTA_EXCEEDED_EVENT` (rendering a dismissible `role="alert"` `storage-quota-warning-notice` banner when local storage stays full after emergency compaction), wrap rendered client overlays inside `<MotionConfig reducedMotion="user">` while latching `hasOpenedAuthModal` so lazy-loaded `AuthModal` completes exit animations, configure `QueryClient` with `refetchOnWindowFocus: false` and `refetchOnReconnect: false`, honor passive visibility sync cooldown (`VISIBILITY_SYNC_COOLDOWN_MS = 300_000ms` forwarded as `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `lastSyncTimeRef`), sequence `online` reconnects through `verifyActiveSessionValidity({ minCooldownMs: ONLINE_SESSION_CHECK_COOLDOWN_MS })` (`15_000ms`) before invoking `syncAllStoresWithCloud`, gate `bookarium:auth-token-refreshed` syncs behind visible-tab and `VISIBILITY_SYNC_COOLDOWN_MS`, trigger `verifyActiveSessionValidity` on `visibilitychange` (`visible`) and visible-tab `SESSION_HEARTBEAT_INTERVAL_MS` (`600_000ms`) intervals while gating `syncAllStoresWithCloud` behind `hasActiveLocalStoreCleanup()` / `waitForActiveLocalStoreCleanup()` (passing `{ authMinSyncIntervalMs: PASSIVE_SYNC_COOLDOWN_MS }` on bootstrap mount vs. `{ minSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS, authMinSyncIntervalMs: VISIBILITY_SYNC_COOLDOWN_MS }` on `bookarium:auth-token-refreshed`), sanitize `@vercel/analytics/next` and `@vercel/speed-insights/next` (`sampleRate={0.1}`) events via `sanitizeVercelTelemetryEvent` (dropping headless `navigator.webdriver` sessions and case-insensitive `/auth` / `/auth/*` routes while stripping sensitive auth query/hash tokens case-insensitively), and consume one-time `auth=sign_in` / `auth_notice` / `auth_error` (`verification_failed`, `oauth_failed`, `global_signout_partial`) / `account_deleted=true` URL params via `window.history.replaceState` without stacking `AuthModal` sign-in prompts over already signed-in sessions (surfacing dismissible `account-deleted-notice` and `global-signout-partial-notice` banners for unauthenticated redirects).
  * @rationale Consolidating session lifecycle listeners, token-refresh events (`bookarium:auth-token-refreshed`), and reconnect outbox synchronization in a single client boundary keeps Zustand stores decoupled from DOM/window listeners while keeping per-request CSP nonces strictly server-side.
  * @adr ADR-005, ADR-022, ADR-069, ADR-072, ADR-080, ADR-086
  */
@@ -48,6 +48,13 @@ const SENSITIVE_TELEMETRY_QUERY_PARAMS = new Set<string>([
   'next',
   'access_token',
   'refresh_token',
+  'id_token',
+  'provider_token',
+  'provider_refresh_token',
+  'state',
+  'error_description',
+  'email',
+  'token_type',
 ]);
 
 const SENSITIVE_TELEMETRY_HASH_PATTERN =
@@ -138,6 +145,8 @@ export function Providers({
 
   const pathname = usePathname();
   const isLightweightAuthInterstitial = pathname === '/auth/verify';
+  const shouldSuppressTelemetry =
+    pathname === '/auth' || Boolean(pathname?.startsWith('/auth/'));
 
   const initializeAuth = useAuthStore((s) => s.initializeAuth);
   const verifyActiveSessionValidity = useAuthStore((s) => s.verifyActiveSessionValidity);
@@ -444,10 +453,10 @@ export function Providers({
             )}
             {children}
             {!isLightweightAuthInterstitial && hasOpenedAuthModal && <AuthModal />}
-            {!isLightweightAuthInterstitial && (
+            {!shouldSuppressTelemetry && (
               <Analytics beforeSend={sanitizeVercelTelemetryEvent} />
             )}
-            {!isLightweightAuthInterstitial && (
+            {!shouldSuppressTelemetry && (
               <SpeedInsights
                 sampleRate={0.1}
                 beforeSend={sanitizeVercelTelemetryEvent}
