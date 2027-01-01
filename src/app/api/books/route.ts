@@ -22,6 +22,7 @@ import { getJurisdictionRule } from '@/lib/copyright-engine';
 import { resolveVaryCountryHeader } from '@/lib/country-resolver';
 import { parseCatalogQuery, validateCatalogQueryParams } from '@/lib/catalog/query-parser';
 import { searchCuratedCatalogFallback } from '@/lib/catalog/curated-fallback';
+import { reportServerError } from '@/lib/server-error-reporter';
 import {
   supabaseCatalogProvider,
   isSupabaseConfigured,
@@ -111,12 +112,28 @@ export async function GET(request: NextRequest) {
         result = await supabaseCatalogProvider.searchBooks(queryOptions);
       } catch (err: unknown) {
         if (err instanceof CatalogProviderError && err.statusCode === 504) {
+          reportServerError({
+            event: 'api.books_error',
+            route: '/api/books',
+            method: 'GET',
+            reason: 'supabase_timeout',
+            status: 504,
+            error: err,
+          });
           throw new CatalogProviderError(
             'Catalog query timed out. Try narrowing your filters or search terms.',
             504,
             'supabase'
           );
         }
+        reportServerError({
+          event: 'api.books_error',
+          route: '/api/books',
+          method: 'GET',
+          reason: 'supabase_query_failed',
+          status: 503,
+          error: err,
+        });
         throw new CatalogProviderError(
           'Catalog database temporarily unavailable. Please try again.',
           503,
@@ -195,6 +212,14 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    reportServerError({
+      event: 'api.books_error',
+      route: '/api/books',
+      method: 'GET',
+      reason: 'unhandled',
+      status: 503,
+      error: err,
+    });
     return createNoStoreErrorResponse('Catalog service temporarily unavailable.', 503, {
       latencyMs,
       results: [],

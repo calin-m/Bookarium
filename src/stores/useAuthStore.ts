@@ -286,6 +286,7 @@ export interface AuthState {
     bio_book_title?: string | null;
     bio_book_author?: string | null;
     is_public?: boolean;
+    show_in_directory?: boolean;
     show_streak?: boolean;
     show_challenge?: boolean;
     show_bookshelves?: boolean;

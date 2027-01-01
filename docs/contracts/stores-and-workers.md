@@ -28,7 +28,7 @@
 - **Design Rationale (`@rationale`)**:
   - Separating persisted LWW `lastAnnotationSyncAt` anchors and delegating cloud/marginalia engines to dedicated modules prevents multi-device highlight divergence and redundant queries without bloating store code.
 - **Governing Decisions (`@adr`)**: [ADR-019](../decisions/adr-001-035.md), [ADR-055](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 15 runtime, 19 type-only ([`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx), [`src/components/presentation/Navbar.tsx`](../../src/components/presentation/Navbar.tsx), [`src/components/presentation/NotebookQuoteCard.tsx`](../../src/components/presentation/NotebookQuoteCard.tsx) *(type)*, [`src/components/presentation/NotebookView.tsx`](../../src/components/presentation/NotebookView.tsx) *(type)*, …)
+- **AST Blast Radius**: 15 runtime, 21 type-only ([`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx), [`src/components/presentation/Navbar.tsx`](../../src/components/presentation/Navbar.tsx), [`src/components/presentation/NotebookQuoteCard.tsx`](../../src/components/presentation/NotebookQuoteCard.tsx) *(type)*, [`src/components/presentation/NotebookView.tsx`](../../src/components/presentation/NotebookView.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: DB Tables: `public.user_annotations` · Storage/Cookies: `bookarium-annotations-storage`
 - **Test Contract**: [`src/stores/useAnnotationStore.test.ts`](../../src/stores/useAnnotationStore.test.ts) (42 tests)
 
@@ -44,7 +44,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-072](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md), [ADR-087](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 34 runtime, 4 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/providers.tsx`](../../src/app/providers.tsx), [`src/components/account/AccountPublicProfileSection.tsx`](../../src/components/account/AccountPublicProfileSection.tsx), [`src/components/auth/AuthModal.tsx`](../../src/components/auth/AuthModal.tsx) *(type)*, [`src/components/auth/AuthPasswordFields.tsx`](../../src/components/auth/AuthPasswordFields.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: RPCs: `public.delete_current_user()` · Signals: emits `BroadcastChannel:bookarium-sessions-sync`, `CustomEvent:bookarium:auth-token-refreshed`; listens `BroadcastChannel:bookarium-sessions-sync` · Storage/Cookies: `bookarium-auth-hint`, `bookarium-auth-profile`, `bookarium-chunk-reload-path`, `bookarium-client-ip-sync`, `bookarium-extracted-passages-v1`, `bookarium-pending-store-cleanup`, `bookarium-quote-enriched-books-v1`, `bookarium_auto_heal_attempted` · Env Vars: `NODE_ENV`
-- **Test Contract**: [`src/stores/useAuthStore.test.ts`](../../src/stores/useAuthStore.test.ts) (71 tests)
+- **Test Contract**: [`src/stores/useAuthStore.test.ts`](../../src/stores/useAuthStore.test.ts) (72 tests)
 
 #### [`src/stores/useBookshelfStore.ts`](../../src/stores/useBookshelfStore.ts) *(Tier-2 Protected)*
 
@@ -55,9 +55,9 @@
 - **Design Rationale (`@rationale`)**:
   - Scoped IndexedDB retention prevents losing downloaded chapters while organizing multiple shelves, outbox + tombstone separation keeps offline edits deterministic across multi-device syncs, and stripping retired metadata columns from persisted outboxes keeps returning offline PWAs 100% compatible.
 - **Governing Decisions (`@adr`)**: [ADR-003](../decisions/adr-001-035.md), [ADR-069](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-087](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 28 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx), [`src/components/compendium/CompendiumBookDossier.tsx`](../../src/components/compendium/CompendiumBookDossier.tsx), …)
+- **AST Blast Radius**: 30 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx), [`src/components/account/SeasonalChallengesCard.tsx`](../../src/components/account/SeasonalChallengesCard.tsx), …)
 - **Cross-Boundary Coupling**: DB Tables: `public.bookshelf_items`, `public.user_favorites` · Storage/Cookies: `bookarium-bookshelf-storage`
-- **Test Contract**: [`src/stores/useBookshelfStore.test.ts`](../../src/stores/useBookshelfStore.test.ts) (56 tests)
+- **Test Contract**: [`src/stores/useBookshelfStore.test.ts`](../../src/stores/useBookshelfStore.test.ts) (57 tests)
 
 #### [`src/stores/useFellowshipStore.ts`](../../src/stores/useFellowshipStore.ts) *(Tier-2 Protected)*
 
@@ -68,7 +68,7 @@
 - **Design Rationale (`@rationale`)**:
   - Delegating coalesced RPC sync, debounced symposium uploads, and CRUD mutations keeps `useFellowshipStore.ts` lean and auditable around persisted state, selectors, and epoch ownership.
 - **Governing Decisions (`@adr`)**: [ADR-055](../decisions/adr-036-065.md), [ADR-069](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md), [ADR-087](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 28 runtime, 1 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/AccountSymposiumSection.tsx`](../../src/components/account/AccountSymposiumSection.tsx), [`src/components/account/symposium/FellowshipInvitationsSubTab.tsx`](../../src/components/account/symposium/FellowshipInvitationsSubTab.tsx), [`src/lib/fellowship-mutations.ts`](../../src/lib/fellowship-mutations.ts) *(type)*, …)
+- **AST Blast Radius**: 29 runtime, 1 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/AccountSymposiumSection.tsx`](../../src/components/account/AccountSymposiumSection.tsx), [`src/components/account/symposium/FellowshipInvitationsSubTab.tsx`](../../src/components/account/symposium/FellowshipInvitationsSubTab.tsx), [`src/lib/fellowship-mutations.ts`](../../src/lib/fellowship-mutations.ts) *(type)*, …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-fellowship-storage`
 - **Test Contract**: [`src/stores/useFellowshipStore.test.ts`](../../src/stores/useFellowshipStore.test.ts) (24 tests)
 
@@ -83,7 +83,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-027](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md), [ADR-087](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 7 runtime, 1 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/AccountHabitsCard.tsx`](../../src/components/account/AccountHabitsCard.tsx), [`src/hooks/usePublicScholarProfile.ts`](../../src/hooks/usePublicScholarProfile.ts), [`src/lib/accolades-engine.ts`](../../src/lib/accolades-engine.ts) *(type)*, …)
 - **Cross-Boundary Coupling**: DB Tables: `public.user_reading_habits` · Storage/Cookies: `bookarium-habits-storage`
-- **Test Contract**: [`src/stores/useHabitsStore.test.ts`](../../src/stores/useHabitsStore.test.ts) (22 tests)
+- **Test Contract**: [`src/stores/useHabitsStore.test.ts`](../../src/stores/useHabitsStore.test.ts) (23 tests)
 
 #### [`src/stores/useJurisdictionStore.ts`](../../src/stores/useJurisdictionStore.ts) *(Tier-2 Protected)*
 
@@ -113,17 +113,17 @@
 
 #### [`src/stores/useReaderStore.ts`](../../src/stores/useReaderStore.ts) *(Tier-1 Protected)*
 
-- **Intended Scope (`@scope`)**: Focus Reader persisted typography/theme/page-turn state (`pageTransition`, `isPageTransitionCustomized`), reflow-safe reading positions, silk row-bookmark persistence, and delegated `reading_progress` cloud reconciliation (`reader-cloud-sync.ts`) with pre-sign-out write flushing (`flushPendingPositions`).
+- **Intended Scope (`@scope`)**: Focus Reader persisted typography/theme/page-turn/layout state (`pageTransition`, `isPageTransitionCustomized`, `pageLayout`), reflow-safe reading positions, silk row-bookmark persistence, and delegated `reading_progress` cloud reconciliation (`reader-cloud-sync.ts`) with pre-sign-out write flushing (`flushPendingPositions`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Suppress and scrub synthetic `0%` Page-1 ghost coordinates (`isGhostReadingPosition`) from local dirty tracking and cloud writes while preserving explicit user `'finished'` statuses, resolve hardware-tier baseline transitions cleanly inside `useHydratedReader()` / `useHydratedReaderAppearance()` (`resolveDefaultPageTransition` when uncustomized), exclude transient `isOpen` / `isMobileTrayOpen` flags and multi-KB `currentBook.quotes` while capping `deletedPositionBookIds` at `MAX_PERSISTED_POSITION_TOMBSTONES` (`500`) in `partialize` / `onRehydrateStorage`, and normalize persisted `readingPositions[*].coverUrl` away from legacy Gutenberg URLs (`resolveBookCoverUrl`) during save, enrichment, and rehydration.
+  - Suppress and scrub synthetic `0%` Page-1 ghost coordinates (`isGhostReadingPosition`) from local dirty tracking and cloud writes while preserving explicit user `'finished'` statuses, resolve hardware-tier baseline transitions cleanly inside `useHydratedReader()` / `useHydratedReaderAppearance()` (`resolveDefaultPageTransition` when uncustomized), validate `pageLayout` strictly to `'single' | 'spread'` (defaulting to `'single'`), exclude transient `isOpen` / `isMobileTrayOpen` flags and multi-KB `currentBook.quotes` while capping `deletedPositionBookIds` at `MAX_PERSISTED_POSITION_TOMBSTONES` (`500`) in `partialize` / `onRehydrateStorage`, and normalize persisted `readingPositions[*].coverUrl` away from legacy Gutenberg URLs (`resolveBookCoverUrl`) during save, enrichment, and rehydration.
   - Track dirty edits via `dirtyPositionBookIds`, forward cloud sync (`executeReaderCloudSync`), debounced position uploads (`scheduleDebouncedPositionSync`), write-only pre-sign-out flushes (`flushPendingPositions` -> `executeFlushPendingPositions`), cloud clearing (`executeClearCloudReadingPosition`, `executeClearAllCloudVolumes`), and cold-device `fetchCatalogBooksByIds` hydration cleanly to `src/lib/reader-cloud-sync.ts`, and never erase authentic contributor lifespans (`hasEmbeddedLifespans` / `isPlaceholderAuthor`) or replace authentic titles with placeholders.
   - Cancel pending debounce timers (`clearPositionDebounceTimer`, `clearAllPositionDebounceTimers`) whenever newer cloud bookmarks are adopted or stores reset so stale tabs cannot overwrite or resurrect cleared positions.
 - **Design Rationale (`@rationale`)**:
   - Delegating multi-volume batching and conflict resolution to `reader-cloud-sync.ts` keeps `useReaderStore` concise while eliminating mount-reflow bookmark overwrites, runtime Gutenberg cover hotlinks, and sign-out position loss.
-- **Governing Decisions (`@adr`)**: [ADR-003](../decisions/adr-001-035.md), [ADR-014](../decisions/adr-001-035.md), [ADR-068](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md), [ADR-087](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 33 runtime, 35 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/bookshelf/ReadingStatusSelector.tsx`](../../src/components/bookshelf/ReadingStatusSelector.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../../src/components/account/AccountPreferencesSection.tsx) *(type)*, [`src/components/account/AccountTypographySubPanel.tsx`](../../src/components/account/AccountTypographySubPanel.tsx) *(type)*, …)
+- **Governing Decisions (`@adr`)**: [ADR-003](../decisions/adr-001-035.md), [ADR-014](../decisions/adr-001-035.md), [ADR-068](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md), [ADR-087](../decisions/adr-085-092.md), [ADR-096](../decisions/adr-093-110.md)
+- **AST Blast Radius**: 34 runtime, 35 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/account/SeasonalChallengesCard.tsx`](../../src/components/account/SeasonalChallengesCard.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../../src/components/account/AccountPreferencesSection.tsx) *(type)*, [`src/components/account/AccountTypographySubPanel.tsx`](../../src/components/account/AccountTypographySubPanel.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-reader-preferences`
-- **Test Contract**: [`src/stores/useReaderStore.test.ts`](../../src/stores/useReaderStore.test.ts) (42 tests)
+- **Test Contract**: [`src/stores/useReaderStore.test.ts`](../../src/stores/useReaderStore.test.ts) (43 tests)
 
 #### [`src/stores/useThemeStore.ts`](../../src/stores/useThemeStore.ts) *(Tier-2 Protected)*
 
@@ -134,7 +134,7 @@
 - **Design Rationale (`@rationale`)**:
   - Synchronizing the theme cookie lets `src/app/(app)/layout.tsx` server-render the exact theme class on initial HTML response, guaranteeing 0.00 CLS and zero white-flash on dark/sepia loads.
 - **Governing Decisions (`@adr`)**: [ADR-001](../decisions/adr-001-035.md), [ADR-042](../decisions/adr-036-065.md), [ADR-079](../decisions/adr-066-079.md)
-- **AST Blast Radius**: 13 runtime, 8 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/providers.tsx`](../../src/app/providers.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/compendium/CompendiumBookDossier.tsx`](../../src/components/compendium/CompendiumBookDossier.tsx), [`src/app/(app)/layout.tsx`](<../../src/app/(app)/layout.tsx>) *(type)*, [`src/components/account/AccountBottomDock.tsx`](../../src/components/account/AccountBottomDock.tsx) *(type)*, …)
+- **AST Blast Radius**: 14 runtime, 8 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/providers.tsx`](../../src/app/providers.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/compendium/CompendiumBookDossier.tsx`](../../src/components/compendium/CompendiumBookDossier.tsx), [`src/app/(app)/layout.tsx`](<../../src/app/(app)/layout.tsx>) *(type)*, [`src/components/account/AccountBottomDock.tsx`](../../src/components/account/AccountBottomDock.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-theme-preference`
 - **Test Contract**: [`src/stores/useThemeStore.test.ts`](../../src/stores/useThemeStore.test.ts) (8 tests)
 
@@ -164,7 +164,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/workers/gutenberg.worker.test.ts`](../../src/workers/gutenberg.worker.test.ts) (4 tests)
 
-### Layer: Config & Type Contracts (12 Contracted)
+### Layer: Config & Type Contracts (13 Contracted)
 
 #### [`next.config.ts`](../../next.config.ts) *(Tier-1 Protected)*
 
@@ -186,7 +186,7 @@
 - **Design Rationale (`@rationale`)**:
   - Single-source token configuration keeps reader `<mark>` styles, hover selections, adjust-handle overlap rings, notebook card corner washes, and notebook color swatches synchronized without hardcoding color lists in components.
 - **Governing Decisions (`@adr`)**: [ADR-019](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 13 runtime, 0 type-only ([`src/components/presentation/NotebookQuoteCard.tsx`](../../src/components/presentation/NotebookQuoteCard.tsx), [`src/components/presentation/notebook/NotebookFilterStrip.tsx`](../../src/components/presentation/notebook/NotebookFilterStrip.tsx), [`src/components/presentation/notebook/QuickColorSwatchPopover.tsx`](../../src/components/presentation/notebook/QuickColorSwatchPopover.tsx), [`src/components/reader/EpubContentRenderer.tsx`](../../src/components/reader/EpubContentRenderer.tsx), …)
+- **AST Blast Radius**: 14 runtime, 0 type-only ([`src/components/presentation/NotebookQuoteCard.tsx`](../../src/components/presentation/NotebookQuoteCard.tsx), [`src/components/presentation/notebook/NotebookFilterStrip.tsx`](../../src/components/presentation/notebook/NotebookFilterStrip.tsx), [`src/components/presentation/notebook/QuickColorSwatchPopover.tsx`](../../src/components/presentation/notebook/QuickColorSwatchPopover.tsx), [`src/components/reader/EpubContentRenderer.tsx`](../../src/components/reader/EpubContentRenderer.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/config/annotation-tokens.test.ts`](../../src/config/annotation-tokens.test.ts) (6 tests)
 
@@ -194,13 +194,25 @@
 
 - **Intended Scope (`@scope`)**: Single-source internal Next.js App Router API route path registry (`API_ENDPOINTS`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Expose immutable `as const` relative `/api/*` endpoint paths (`INTERNAL_API_BOOKS`, `INTERNAL_API_TAXONOMIES`, `INTERNAL_API_CONTENT`) with zero external Project Gutenberg or third-party host URLs.
+  - Expose immutable `as const` relative `/api/*` endpoint paths (`INTERNAL_API_BOOKS`, `INTERNAL_API_TAXONOMIES`, `INTERNAL_API_CONTENT`, `INTERNAL_API_DICTIONARY`) with zero external Project Gutenberg or third-party host URLs.
 - **Design Rationale (`@rationale`)**:
   - Centralizing internal API proxy paths guarantees consistent client fetches and strictly routes text/cover delivery through self-hosted `/api/books/content` Cloudflare R2 handlers.
 - **Governing Decisions (`@adr`)**: [ADR-007](../decisions/adr-001-035.md), [ADR-082](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md), [ADR-091](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 9 runtime, 0 type-only ([`src/components/reader/ReaderErrorView.tsx`](../../src/components/reader/ReaderErrorView.tsx), [`src/hooks/queries/useBookContent.ts`](../../src/hooks/queries/useBookContent.ts), [`src/hooks/queries/useBooks.ts`](../../src/hooks/queries/useBooks.ts), [`src/hooks/queries/useCatalogTaxonomies.ts`](../../src/hooks/queries/useCatalogTaxonomies.ts), …)
+- **AST Blast Radius**: 10 runtime, 0 type-only ([`src/components/reader/ReaderErrorView.tsx`](../../src/components/reader/ReaderErrorView.tsx), [`src/hooks/queries/useBookContent.ts`](../../src/hooks/queries/useBookContent.ts), [`src/hooks/queries/useBooks.ts`](../../src/hooks/queries/useBooks.ts), [`src/hooks/queries/useCatalogTaxonomies.ts`](../../src/hooks/queries/useCatalogTaxonomies.ts), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/config/api-endpoints.test.ts`](../../src/config/api-endpoints.test.ts) (1 test)
+
+#### [`src/config/challenges-config.ts`](../../src/config/challenges-config.ts)
+
+- **Intended Scope (`@scope`)**: Curated, zero-UGC quarterly seasonal reading anthology definitions (`SEASONAL_CHALLENGES`), calendar season resolver (`resolveActiveSeason`), and lookup helper (`getSeasonalChallengeById`).
+- **Behavioral Invariants (`@invariant`)**:
+  - Keep all 4 seasonal anthologies strictly grounded in verified public-domain classics (`targetCount: 3` per season) with deterministic month-to-season mapping (`resolveActiveSeason`) and zero remote fetch or user-generated content dependencies.
+- **Design Rationale (`@rationale`)**:
+  - Static curated anthologies deliver Milestone 13 reading challenges offline and at zero database/Edge quota while honoring ADR-033 zero-UGC moderation hygiene.
+- **Governing Decisions (`@adr`)**: [ADR-033](../decisions/adr-001-035.md), [ADR-097](../decisions/adr-093-110.md)
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/components/account/SeasonalChallengesCard.tsx`](../../src/components/account/SeasonalChallengesCard.tsx), [`src/lib/challenges-engine.ts`](../../src/lib/challenges-engine.ts))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/config/challenges-config.test.ts`](../../src/config/challenges-config.test.ts) (3 tests)
 
 #### [`src/config/featured-books.ts`](../../src/config/featured-books.ts) *(Tier-4 Protected)*
 
@@ -216,15 +228,15 @@
 
 #### [`src/config/reader-config.ts`](../../src/config/reader-config.ts) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Immutable Focus Reader typography/brightness limits (`READER_FONT_CONFIG`), tactile swipe/pinch/curl/tap thresholds (`READER_GESTURE_CONFIG`), page-turn animation timings/options (`READER_PAGE_TRANSITION_CONFIG`), adaptive baseline resolvers (`resolveDefaultReaderFontSize`, `resolveDefaultPageTransition`), and interactive curl math (`resolveInteractiveCurlSpanPx`, `shouldCommitInteractiveCurl`, `resolveCurlSettleDurationSec`).
+- **Intended Scope (`@scope`)**: Immutable Focus Reader typography/brightness limits (`READER_FONT_CONFIG`), tactile swipe/pinch/curl/tap thresholds (`READER_GESTURE_CONFIG`), page-turn animation timings/options (`READER_PAGE_TRANSITION_CONFIG`), dual-page spread eligibility config (`READER_PAGE_LAYOUT_CONFIG`, `isSpreadLayoutEligible`), adaptive baseline resolvers (`resolveDefaultReaderFontSize`, `resolveDefaultPageTransition`), and interactive curl math (`resolveInteractiveCurlSpanPx`, `shouldCommitInteractiveCurl`, `resolveCurlSettleDurationSec`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Keep `READER_FONT_CONFIG`, `READER_GESTURE_CONFIG`, and `READER_PAGE_TRANSITION_CONFIG` authoritative across stores, gestures, and surfaces, evaluate tactile curl commit/snap-back thresholds consistently through shared pure helpers, and fall back safely to `DEFAULT_SIZE` and `DEFAULT_TRANSITION` during SSR or unrecognized hardware tiers.
+  - Keep `READER_FONT_CONFIG`, `READER_GESTURE_CONFIG`, `READER_PAGE_TRANSITION_CONFIG`, and `READER_PAGE_LAYOUT_CONFIG` authoritative across stores, gestures, and surfaces, evaluate tactile curl commit/snap-back thresholds consistently through shared pure helpers, fail closed to `false` in `isSpreadLayoutEligible` during SSR when `viewportWidth` is omitted, and fall back safely to `DEFAULT_SIZE`, `DEFAULT_TRANSITION`, and `DEFAULT_LAYOUT` during SSR or unrecognized hardware tiers.
 - **Design Rationale (`@rationale`)**:
-  - Concentrating typography bounds, gesture ergonomics, page-turn defaults, and tactile scrub math in one pure config prevents store presets, gesture hooks, and reader surfaces from diverging.
-- **Governing Decisions (`@adr`)**: [ADR-001](../decisions/adr-001-035.md), [ADR-009](../decisions/adr-001-035.md), [ADR-018](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 12 runtime, 0 type-only ([`src/components/account/AccountPreferencesSection.tsx`](../../src/components/account/AccountPreferencesSection.tsx), [`src/components/account/AccountTypographySubPanel.tsx`](../../src/components/account/AccountTypographySubPanel.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/reader/ReaderControls.tsx`](../../src/components/reader/ReaderControls.tsx), …)
+  - Concentrating typography bounds, gesture ergonomics, page-turn defaults, spread breakpoint eligibility, and tactile scrub math in one pure config prevents store presets, gesture hooks, and reader surfaces from diverging.
+- **Governing Decisions (`@adr`)**: [ADR-001](../decisions/adr-001-035.md), [ADR-009](../decisions/adr-001-035.md), [ADR-018](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-096](../decisions/adr-093-110.md)
+- **AST Blast Radius**: 13 runtime, 0 type-only ([`src/components/account/AccountPreferencesSection.tsx`](../../src/components/account/AccountPreferencesSection.tsx), [`src/components/account/AccountTypographySubPanel.tsx`](../../src/components/account/AccountTypographySubPanel.tsx), [`src/components/account/ConnectedAccountPreferencesSection.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.tsx), [`src/components/reader/ReaderControls.tsx`](../../src/components/reader/ReaderControls.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/config/reader-config.test.ts`](../../src/config/reader-config.test.ts) (5 tests)
+- **Test Contract**: [`src/config/reader-config.test.ts`](../../src/config/reader-config.test.ts) (6 tests)
 
 #### [`src/config/reader-themes.ts`](../../src/config/reader-themes.ts) *(Tier-4 Protected)*
 
@@ -240,13 +252,13 @@
 
 #### [`src/config/routes.ts`](../../src/config/routes.ts) *(Tier-3 Protected)*
 
-- **Intended Scope (`@scope`)**: Single source of truth (`ROUTES`) for static navigation views, info & legal pages (`ABOUT`, `CONTACT`, `PRIVACY`, `TERMS`, `COPYRIGHT`), indexable discovery hubs (`GENRES`, `GENRE`, `GENRE_PAGE`, `COLLECTIONS`, `COLLECTION`, `COLLECTION_PAGE`, `AUTHORS`, `AUTHOR`, `ERAS`, `ERA`, `POPULAR`, `POPULAR_PAGE`, `LANGUAGE`, `COMPENDIUM`, `COMPENDIUM_AUTHOR`, `COMPENDIUM_COLLECTION`, `COMPENDIUM_BOOK`), parameterized reader/sanctuary builders (`READ`, `PUBLIC_PROFILE`), clean image gateways (`COVER_ASSET`, `OG_BOOK_CARD`, `OG_SITE_CARD`), and internal API routes (`API_BOOKS`, `API_TAXONOMIES`, `API_CONTENT`, `API_PROFILE_CARD`, `API_PROFILE_REVALIDATE`).
+- **Intended Scope (`@scope`)**: Single source of truth (`ROUTES`) for static navigation views, info & legal pages (`ABOUT`, `CONTACT`, `PRIVACY`, `TERMS`, `COPYRIGHT`), indexable discovery hubs (`GENRES`, `GENRE`, `GENRE_PAGE`, `COLLECTIONS`, `COLLECTION`, `COLLECTION_PAGE`, `AUTHORS`, `AUTHOR`, `ERAS`, `ERA`, `POPULAR`, `POPULAR_PAGE`, `LANGUAGE`, `COMPENDIUM`, `COMPENDIUM_AUTHOR`, `COMPENDIUM_COLLECTION`, `COMPENDIUM_BOOK`), parameterized reader/sanctuary builders (`READ`, `PUBLIC_PROFILE`), clean image gateways (`COVER_ASSET`, `OG_BOOK_CARD`, `OG_SITE_CARD`), and internal API routes (`API_BOOKS`, `API_TAXONOMIES`, `API_CONTENT`, `API_DICTIONARY`, `API_PROFILE_CARD`, `API_PROFILE_DIRECTORY`, `API_PROFILE_REVALIDATE`, `API_CLIENT_ERRORS`).
 - **Behavioral Invariants (`@invariant`)**:
   - Normalize and URL-encode handles and hub params in `PUBLIC_PROFILE`, `GENRE`, `COLLECTION`, `AUTHOR`, `ERA`, `LANGUAGE`, `COMPENDIUM_AUTHOR`, `COMPENDIUM_COLLECTION`, and `COMPENDIUM_BOOK`, bound paginated route builders cleanly, keep `/covers/<id>.jpg`, `/og/books/<id>.png`, and `/og/site.png` synchronized with root crawler handlers, and map `'catalog'` cleanly to `'/'` inside `VIEW`.
 - **Design Rationale (`@rationale`)**:
   - Centralizing route templates prevents broken internal links across App Router transitions, crawlers, discovery hubs, share cards, and ESLint open-redirect exemptions (`no-tainted-request-sink`).
 - **Governing Decisions (`@adr`)**: [ADR-016](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-082](../decisions/adr-080-084.md), [ADR-090](../decisions/adr-085-092.md), [ADR-091](../decisions/adr-085-092.md), [ADR-093](../decisions/adr-093-110.md)
-- **AST Blast Radius**: 95 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/auth/verify/page.tsx`](<../../src/app/(app)/auth/verify/page.tsx>), [`src/app/(app)/compendium/layout.tsx`](<../../src/app/(app)/compendium/layout.tsx>), …)
+- **AST Blast Radius**: 99 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/auth/verify/page.tsx`](<../../src/app/(app)/auth/verify/page.tsx>), [`src/app/(app)/compendium/layout.tsx`](<../../src/app/(app)/compendium/layout.tsx>), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/config/routes.test.ts`](../../src/config/routes.test.ts) (5 tests)
 
@@ -283,7 +295,7 @@
 - **Design Rationale (`@rationale`)**:
   - Isolating accolade domain types in a pure dependency-free contract module prevents circular dependencies between store persistence, evaluation math, and 3D bookplate components.
 - **Governing Decisions (`@adr`)**: [ADR-027](../decisions/adr-001-035.md), [ADR-030](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 6 runtime, 4 type-only ([`src/components/accolades/AccoladeCelebrationModal.tsx`](../../src/components/accolades/AccoladeCelebrationModal.tsx), [`src/components/accolades/ExLibrisBookplate.tsx`](../../src/components/accolades/ExLibrisBookplate.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/config/accolades-config.ts`](../../src/config/accolades-config.ts), [`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>) *(type)*, [`src/components/account/AccountBottomDock.tsx`](../../src/components/account/AccountBottomDock.tsx) *(type)*, …)
+- **AST Blast Radius**: 6 runtime, 6 type-only ([`src/components/accolades/AccoladeCelebrationModal.tsx`](../../src/components/accolades/AccoladeCelebrationModal.tsx), [`src/components/accolades/ExLibrisBookplate.tsx`](../../src/components/accolades/ExLibrisBookplate.tsx), [`src/components/account/AccountAccoladesCard.tsx`](../../src/components/account/AccountAccoladesCard.tsx), [`src/config/accolades-config.ts`](../../src/config/accolades-config.ts), [`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>) *(type)*, [`src/components/account/AccountBottomDock.tsx`](../../src/components/account/AccountBottomDock.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: _Covered via runtime/verification harness_
 
@@ -295,7 +307,7 @@
 - **Design Rationale (`@rationale`)**:
   - Keeping provider DTOs (`CatalogBook`) and UI entities (`Book`) strictly typed in one dependency-free contract file enables bidirectional adapters and multi-jurisdictional evaluation without circular imports.
 - **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-087](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 0 runtime, 82 type-only ([`src/app/(app)/read/[id]/layout.tsx`](<../../src/app/(app)/read/[id]/layout.tsx>) *(type)*, [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../../src/app/(app)/read/[id]/reader-layout-utils.ts>) *(type)*, …)
+- **AST Blast Radius**: 0 runtime, 85 type-only ([`src/app/(app)/read/[id]/layout.tsx`](<../../src/app/(app)/read/[id]/layout.tsx>) *(type)*, [`src/app/(app)/read/[id]/reader-layout-utils.ts`](<../../src/app/(app)/read/[id]/reader-layout-utils.ts>) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: _Covered via runtime/verification harness_
 

@@ -498,4 +498,21 @@ describe('ReaderFooter', () => {
     fireEvent.blur(input);
     expect(onPageJump).not.toHaveBeenCalled();
   });
+
+  it('displays dual-page spread range for chapter and global counters when spread props are provided', () => {
+    render(
+      <ReaderFooter
+        {...defaultProps}
+        globalPage={3}
+        spreadRightGlobalPage={4}
+        chapterPage={1}
+        spreadRightChapterPage={2}
+        chapterPageCount={5}
+        totalBookPages={100}
+      />
+    );
+
+    expect(screen.getByText('(Sec. pp. 1–2/5)')).toBeInTheDocument();
+    expect(screen.getByText('–4 of 100')).toBeInTheDocument();
+  });
 });

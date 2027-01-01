@@ -302,7 +302,7 @@ export default function PrivacyPage() {
                     <Link href={ROUTES.BOOKSHELF} prefetch={false} className="text-primary hover:underline underline-offset-4 font-medium">
                       /bookshelf
                     </Link>
-                    . Email, credentials, sessions, ratings, reading positions, Private Shelves, and unshared notes never become public.
+                    . A separate opt-in toggle, <strong>List in Public Scholar Directory</strong> (<code className="font-mono">show_in_directory = false</code> by default), controls whether your display name, <code className="font-mono">@username</code>, favorite book attribution, pinned bookplates, and public custom-shelf count appear in the Fellow Scholar directory—free-text bio prose is always omitted from directory grid cards. Email, credentials, sessions, ratings, reading positions, Private Shelves, and unshared notes never become public.
                   </p>
                 </div>
               </div>

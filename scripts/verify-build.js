@@ -867,18 +867,36 @@ async function runAllGateways() {
     process.exit(0);
   }
 
+  const skipBuild = process.argv.includes('--skip-build');
+  const skipTests = process.argv.includes('--skip-tests');
+  if ((skipBuild || skipTests) && process.env.CI === 'true') {
+    const blockedFlags = [skipBuild ? '--skip-build' : null, skipTests ? '--skip-tests' : null]
+      .filter(Boolean)
+      .join(', ');
+    logFail(`Flag(s) ${blockedFlags} are strictly forbidden in CI (process.env.CI === 'true').`);
+    process.exit(1);
+  }
+
   console.log(`\n${colors.bright}${colors.magenta}🛡️  BOOKARIUM 7-GATEWAY CLOSED-LOOP QUALITY ENGINE${colors.reset}\n`);
+
+  const skippedLabels = [];
+  if (skipTests) skippedLabels.push('Pass 3 (Vitest) & Pass 2 (Server Mocks)');
+  if (skipBuild) skippedLabels.push('Pass 7 (Production Build & Live Probe)');
+  if (skippedLabels.length > 0) {
+    console.log(
+      `${colors.yellow}⚠ [LOCAL DX] Skipping: ${skippedLabels.join('; ')}. Do not rely on this partial run for release sign-off.${colors.reset}\n`
+    );
+  }
 
   const gateways = [
     pass05SecretScanner,
     pass075SecurityAndSastAudit,
     pass1Typecheck,
-    pass3ClientUI,
-    pass2ServerMocks,
+    ...(skipTests ? [] : [pass3ClientUI, pass2ServerMocks]),
     pass4DocsSync,
     pass5AdrValidation,
     pass6QualityAudit,
-    pass7ProductionBuild,
+    ...(skipBuild ? [] : [pass7ProductionBuild]),
   ];
 
   for (const gateway of gateways) {

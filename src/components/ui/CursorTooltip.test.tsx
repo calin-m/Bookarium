@@ -461,6 +461,43 @@ describe('GlobalTitleTooltip', () => {
     fireEvent.focusOut(target);
     expect(screen.queryByTestId('global-cursor-tooltip')).not.toBeInTheDocument();
   });
+
+  it('hits exact 0-hit native title backup/restore on focusIn, switch-before-timer, and copy-revert cleanup', () => {
+    render(
+      <div>
+        <GlobalTitleTooltip delayMs={100} />
+        <button type="button" data-testid="native-1" title="Native One">One</button>
+        <button type="button" data-testid="native-2" title="Native Two" data-copy-book-id="77">Two</button>
+        <button type="button" data-testid="native-empty" title="">Empty</button>
+      </div>
+    );
+
+    const n1 = screen.getByTestId('native-1');
+    const n2 = screen.getByTestId('native-2');
+    const nEmpty = screen.getByTestId('native-empty');
+
+    // Focus backs up title -> data-original-title and removes title
+    fireEvent.focusIn(n1);
+    expect(n1.getAttribute('data-original-title')).toBe('Native One');
+    expect(n1.hasAttribute('title')).toBe(false);
+
+    // Focus switches directly to n2 before delay fires -> restores n1 title & clears timer
+    fireEvent.focusIn(n2);
+    expect(n1.getAttribute('title')).toBe('Native One');
+
+    // Dispatch book-link-copied event while n2 is focused, then switch to nEmpty to clear copyRevertTimerRef
+    act(() => {
+      window.dispatchEvent(new CustomEvent('bookarium:book-link-copied', { detail: { bookId: '77' } }));
+    });
+    fireEvent.focusIn(nEmpty);
+    expect(n2.getAttribute('title')).toBe('Native Two');
+    expect(screen.queryByTestId('global-cursor-tooltip')).not.toBeInTheDocument();
+
+    // Dispatch empty detail event safely ignored
+    act(() => {
+      window.dispatchEvent(new CustomEvent('bookarium:book-link-copied', { detail: {} }));
+    });
+  });
 });
 
 

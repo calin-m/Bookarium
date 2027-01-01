@@ -10,6 +10,7 @@ import {
 import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import {
   READER_FONT_CONFIG,
+  READER_PAGE_LAYOUT_CONFIG,
   READER_PAGE_TRANSITION_CONFIG,
 } from '@/config/reader-config';
 import type { AppTheme } from '@/stores/useThemeStore';
@@ -31,6 +32,7 @@ import type {
   ReaderFontFamily,
   ReaderReadingMode,
   ReaderColumnWidth,
+  ReaderPageLayout,
   ReaderPageTransition,
 } from '@/stores/useReaderStore';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
@@ -60,6 +62,8 @@ export interface AccountPreferencesSectionProps {
   onColumnWidthChange?: (width: ReaderColumnWidth) => void;
   pageTransition?: ReaderPageTransition;
   onPageTransitionChange?: (transition: ReaderPageTransition) => void;
+  pageLayout?: ReaderPageLayout;
+  onPageLayoutChange?: (layout: ReaderPageLayout) => void;
   spoilerShieldEnabled?: boolean;
   onSpoilerShieldChange?: (enabled: boolean) => void;
   exitBookmarkReminderEnabled?: boolean;
@@ -106,39 +110,43 @@ export interface AccountPreferencesSectionProps {
   onResetToFactoryDefaults?: () => void;
 }
 
+const NOOP = () => {};
+
 export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps> = ({
   theme,
   onThemeChange,
   stickyScrollEnabled,
   onStickyScrollChange,
   fontFamily = 'serif',
-  onFontFamilyChange = () => {},
+  onFontFamilyChange = NOOP,
   fontSize = READER_FONT_CONFIG.DEFAULT_SIZE,
-  onFontSizeChange = () => {},
+  onFontSizeChange = NOOP,
   lineHeight = READER_FONT_CONFIG.DEFAULT_LINE_HEIGHT,
-  onLineHeightChange = () => {},
+  onLineHeightChange = NOOP,
   brightness = READER_FONT_CONFIG.DEFAULT_BRIGHTNESS,
-  onBrightnessChange = () => {},
+  onBrightnessChange = NOOP,
   readingMode = 'paginated',
-  onReadingModeChange = () => {},
+  onReadingModeChange = NOOP,
   columnWidth = 'wide',
-  onColumnWidthChange = () => {},
+  onColumnWidthChange = NOOP,
   pageTransition = READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
-  onPageTransitionChange = () => {},
+  onPageTransitionChange = NOOP,
+  pageLayout = READER_PAGE_LAYOUT_CONFIG.DEFAULT_LAYOUT,
+  onPageLayoutChange,
   spoilerShieldEnabled = true,
-  onSpoilerShieldChange = () => {},
+  onSpoilerShieldChange = NOOP,
   exitBookmarkReminderEnabled = true,
   onExitBookmarkReminderChange,
   catalogViewMode = DEFAULT_CATALOG_VIEW_MODE,
-  onCatalogViewModeChange = () => {},
+  onCatalogViewModeChange = NOOP,
   catalogPageSize = DEFAULT_CATALOG_PAGE_SIZE,
-  onCatalogPageSizeChange = () => {},
+  onCatalogPageSizeChange = NOOP,
   bookshelfViewMode = DEFAULT_BOOKSHELF_VIEW_MODE,
-  onBookshelfViewModeChange = () => {},
+  onBookshelfViewModeChange = NOOP,
   compendiumBrowseMode = DEFAULT_COMPENDIUM_BROWSE_MODE,
-  onCompendiumBrowseModeChange = () => {},
+  onCompendiumBrowseModeChange = NOOP,
   compendiumPageSize = DEFAULT_COMPENDIUM_PAGE_SIZE,
-  onCompendiumPageSizeChange = () => {},
+  onCompendiumPageSizeChange = NOOP,
   speechRate,
   onSpeechRateChange,
   speechVoiceURI,
@@ -380,6 +388,8 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
             onColumnWidthChange={onColumnWidthChange}
             pageTransition={pageTransition}
             onPageTransitionChange={onPageTransitionChange}
+            pageLayout={pageLayout}
+            onPageLayoutChange={onPageLayoutChange}
             spoilerShieldEnabled={spoilerShieldEnabled}
             onSpoilerShieldChange={onSpoilerShieldChange}
             exitBookmarkReminderEnabled={exitBookmarkReminderEnabled}

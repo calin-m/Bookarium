@@ -240,4 +240,38 @@ describe('useAccountSessionsManager', () => {
     });
     expect(listActiveSessions).toHaveBeenCalledTimes(2);
   });
+
+  it('serves cached sessions across remounts without refetching when bypassCache is false', async () => {
+    const listActiveSessions = vi.fn().mockResolvedValue({
+      sessions: [currentSession],
+      error: null,
+    });
+    const first = renderHook(() =>
+      useAccountSessionsManager({
+        userId: 'user-cache-hit',
+        activeTab: 'security',
+        isOffline: false,
+        isPreviewMode: false,
+        signOut: vi.fn(),
+        listActiveSessions,
+      })
+    );
+    await waitFor(() => expect(first.result.current.hasLoadedSessions).toBe(true));
+    expect(listActiveSessions).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    const second = renderHook(() =>
+      useAccountSessionsManager({
+        userId: 'user-cache-hit',
+        activeTab: 'security',
+        isOffline: false,
+        isPreviewMode: false,
+        signOut: vi.fn(),
+        listActiveSessions,
+      })
+    );
+    await waitFor(() => expect(second.result.current.hasLoadedSessions).toBe(true));
+    expect(listActiveSessions).toHaveBeenCalledTimes(1);
+    expect(second.result.current.sessions).toEqual([currentSession]);
+  });
 });

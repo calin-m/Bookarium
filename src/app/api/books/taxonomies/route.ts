@@ -22,6 +22,7 @@ import {
   CURATED_READING_LIST_TAXONOMIES,
 } from '@/config/catalog-filters';
 import { BoundedLruCache, coalesceInFlightWithLeader } from '@/lib/bounded-lru';
+import { reportServerError } from '@/lib/server-error-reporter';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import type {
   AuthorFullStats,
@@ -309,7 +310,15 @@ export async function GET(request: NextRequest) {
         status: 200,
         headers: buildStatsResponseHeaders(rowExists && payload.stats === null),
       });
-    } catch {
+    } catch (err) {
+      reportServerError({
+        event: 'api.taxonomies_error',
+        route: '/api/books/taxonomies',
+        method: 'GET',
+        reason: 'corpus_stats_failed',
+        status: 503,
+        error: err,
+      });
       return createNoStoreErrorResponse('Corpus statistics temporarily unavailable.', 503, {
         stats: null,
         source: 'supabase',
@@ -421,7 +430,15 @@ export async function GET(request: NextRequest) {
         status: 200,
         headers: buildStatsResponseHeaders(rowExists && payload.stats === null),
       });
-    } catch {
+    } catch (err) {
+      reportServerError({
+        event: 'api.taxonomies_error',
+        route: '/api/books/taxonomies',
+        method: 'GET',
+        reason: 'collection_stats_failed',
+        status: 503,
+        error: err,
+      });
       return createNoStoreErrorResponse('Collection statistics temporarily unavailable.', 503, {
         kind: collectionKind,
         slug: rawCollectionSlug,
@@ -519,7 +536,15 @@ export async function GET(request: NextRequest) {
         status: 200,
         headers: buildStatsResponseHeaders(rowExists && payload.stats === null),
       });
-    } catch {
+    } catch (err) {
+      reportServerError({
+        event: 'api.taxonomies_error',
+        route: '/api/books/taxonomies',
+        method: 'GET',
+        reason: 'author_stats_failed',
+        status: 503,
+        error: err,
+      });
       return createNoStoreErrorResponse('Author statistics temporarily unavailable.', 503, {
         slug: rawAuthorSlug,
         stats: null,
@@ -637,7 +662,15 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: liveResponseHeaders,
     });
-  } catch {
+  } catch (err) {
+    reportServerError({
+      event: 'api.taxonomies_error',
+      route: '/api/books/taxonomies',
+      method: 'GET',
+      reason: 'directory_failed',
+      status: 503,
+      error: err,
+    });
     return createNoStoreErrorResponse(
       'Taxonomy catalog database temporarily unavailable.',
       503,

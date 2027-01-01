@@ -3,7 +3,7 @@
 > **Auto-Generated Living Architecture**: Programmatically compiled from Source AST via `scripts/lib/ast-parser.js` (Governance Rule 2).  
 > **Fast Subsystem Index**: For a compact 1-page lookup mapping subsystems to entrypoints, modules, tables/RPCs, diagrams, ADRs, and tests, see [`CODEBASE_MAP.md`](CODEBASE_MAP.md).  
 > **Last Synchronized**: `2027-01-01`  
-> **Topology Health**: `426` Modules Analyzed • `2146` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Topology Health**: `443` Modules Analyzed • `2234` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 
@@ -22,7 +22,7 @@ flowchart TD
         CatalogViews["📚 Catalog, Compendium, Discovery Hubs, Shelves, Bookmarks, Notebook & Sanctuary\n(/ • /compendium • /genres* • /collections* • /authors* • /eras* • /popular* • /languages/* • /bookshelf • /bookmarks • /notebook • /u/[username])"]
         ReaderRuntime["📖 Focus Reader, Web Speech & Drawers\n(/read/[id] • Worker Plain-Text AST • Pure-JSX EPUB/HTML-ZIP • Export)"]
         AccountLegal["🔐 Account Hub & Legal Governance\n(/account • Turnstile Auth • Privacy • Terms • Copyright)"]
-        Stores["⚡ 10 Zustand Stores & Cloud Outbox\n(9 LocalStorage + Jurisdiction • 19-Key Prefs • 7-Store RLS Sync)"]
+        Stores["⚡ 10 Zustand Stores & Cloud Outbox\n(9 LocalStorage + Jurisdiction • 20-Key Prefs • 7-Store RLS Sync)"]
         OfflineIDB[("📦 IndexedDB Offline Cache (BookariumOfflineDB)\n(.txt & binary archiveBlob capped at 250 MiB default • 300 covers)")]
         TanStack["🔄 TanStack Query v5 Layer\n(useBooks SSR initialData • useBookContent • useRichBookArchive • useBookTranslations)"]
     end
@@ -36,7 +36,7 @@ flowchart TD
     end
 
     subgraph InfraAndOps ["Cloud Persistence, Private R2 & Autonomous CLI Ops"]
-        SupabaseCloud[("🗄️ Supabase PostgreSQL + Auth (16 RLS Tables • 24 Indexes)\n(78k+ books • FRBR translations • profiles • shelves • progress • habits)")]
+        SupabaseCloud[("🗄️ Supabase PostgreSQL + Auth (16 RLS Tables • 25 Indexes)\n(78k+ books • FRBR translations • profiles • shelves • progress • habits)")]
         CloudflareR2[("☁️ Cloudflare R2 Private Bucket\n(covers/*.jpg • books/*.txt.gz • *.epub • *.html.zip • _meta state)")]
         OpsPipelines["🔄 GitHub Actions & CLI Sync Engines\n(catalog-sync + Fault-Isolated R2/Trans/Quotes • Purge • 7-Gateway CI)"]
         ExternalSources["🏛️ Official PG rsync & Wikidata CC0\n(ftp.ibiblio.org ↔ aleph • SPARQL • CLI Only)"]
@@ -96,9 +96,9 @@ Bookarium enforces a deterministic 7-stage quality assurance pipeline (`scripts/
 | **Pass 0.75** | 7-Pillar SAST, Lockfile, Workflow & Full AST Suite | Lockfile SRI/registry/GPL-AGPL license check, SHA-pinned/permissions workflow scanner, `npm audit`, 9-rule AST taint engine, SQL RLS, plus `sast-validators.js` Babel AST API/Redirect/Public-Domain/Rule-9/SW/Header auditors | Enforces lockfile SHA-512/registry integrity & offline GPL/AGPL copyleft ban, 40-char commit-SHA & `permissions:` GitHub Actions hardening, 0 High/Critical CVEs, standalone AST coverage across `src/`, `scripts/`, `public/sw.js`, & `next.config.ts` (with explicit `ast-parse-error` reporting), server + client `router.push()`/`replace()` taint, Pillar-3 XSS/eval deduplication, API route limiter/manual-redirect checks, PostgreSQL RLS + AST Rule-9 teardown parity, AST `public/sw.js` guards, and AST-verified `X-Frame-Options: DENY` / `object-src 'none'` CSP headers |
 | **Pass 1** | TypeScript Strict Compilation | `next typegen && tsc --noEmit` | Strict type safety across all components, stores, hooks, and types |
 | **Pass 2** | MSW Server & React Query Validation | Pass 3 `coverage/test-results.json` | Zero-spawn check asserting all on-disk suites across `src/hooks/queries/`, `src/app/api/`, `src/app/auth/callback/`, `src/app/covers/`, & `src/app/og/` passed inside Pass 3 |
-| **Pass 3** | Unit & Integration Test Suites | `vitest run --coverage` | Tiered 95/95/92/85% coverage floor across all co-located suites |
+| **Pass 3** | Unit & Integration Test Suites | `vitest run --coverage` | Tiered 96/96/93/86% coverage floor across all co-located suites |
 | **Pass 4** | Living AST Documentation Sync | `docs:sync` toolchain | Auto-generates living `ARCHITECTURE.md` hub, `7` `docs/architecture/*.md` subsystem specs, `docs/CODEBASE_MAP.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `GUTENBERG_PARSER.md`, `SYSTEM_CONTRACTS.md` + `6` `docs/contracts/*.md` slices, `ROADMAP.md`, `CHANGELOG.md`, `QUALITY_AUDIT_REPORT.md`, and synced blocks inside `README.md`, `docs/GITHUB_ACTIONS.md`, and `docs/PIPELINE_GUIDE.md` |
-| **Pass 5** | ADR, Schema, Inventory, Doc Parity & Test Co-Location | Markdown/SQL/TS AST & filesystem co-location verification | Validates contiguous ADR sequence & 4-field schema, 19 mandatory governance docs, bidirectional `docs/ARCHITECTURE.md`<->`docs/architecture/*.md` TOC & corpus parity, circular `SECURITY.md` symbol/table/feed parity (`auditSecurityDocumentationParity`), dynamic `/privacy`/`/terms`/`/copyright`/`AccountDeleteModal` technical & erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams (`validateMermaidDiagramsInMarkdown`), `@scope`/`@invariant`/`@adr` behavioral contracts across 315 Tier-1..Tier-4 protected modules + bidirectional `docs/SYSTEM_CONTRACTS.md` heading/count parity, semantic command/metric/workflow-count parity, dead-path & `14`-map orphaned generator lookup key checks, placeholder-prose guards, 1:1 `src/`<->architecture corpus inventory, 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules, and 100% 1:1 co-located `.test.ts(x)` suites across `src/` & CLI/AST scripts |
+| **Pass 5** | ADR, Schema, Inventory, Doc Parity & Test Co-Location | Markdown/SQL/TS AST & filesystem co-location verification | Validates contiguous ADR sequence & 4-field schema, 19 mandatory governance docs, bidirectional `docs/ARCHITECTURE.md`<->`docs/architecture/*.md` TOC & corpus parity, circular `SECURITY.md` symbol/table/feed parity (`auditSecurityDocumentationParity`), dynamic `/privacy`/`/terms`/`/copyright`/`AccountDeleteModal` technical & erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams (`validateMermaidDiagramsInMarkdown`), `@scope`/`@invariant`/`@adr` behavioral contracts across 320 Tier-1..Tier-4 protected modules + bidirectional `docs/SYSTEM_CONTRACTS.md` heading/count parity, semantic command/metric/workflow-count parity, dead-path & `14`-map orphaned generator lookup key checks, placeholder-prose guards, 1:1 `src/`<->architecture corpus inventory, 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules, and 100% 1:1 co-located `.test.ts(x)` suites across `src/` & CLI/AST scripts |
 | **Pass 6** | Code Quality, Custom AST Security Lint & Dead Code Audit | `eslint . --max-warnings 0` (`bookarium-security`) & Knip | Zero ESLint errors or warnings across Next.js, TypeScript, and 9 custom AST/taint security rules (`src/`, `scripts/`, `public/sw.js`, `next.config.ts` audited via Pass 0.75); zero dead files/exports |
 | **Pass 7** | Production Application Build & Live HTTP Smoke Probe | `next build --webpack` + `.next/routes-manifest.json` + loopback `next start` probe | Optimized production Next.js bundle compilation within byte budget, compiled security header parity (`X-Frame-Options: DENY`, `object-src 'none'`, `frame-ancestors 'none'`), and live runtime HTTP verification of headers, `400` SSRF/param blocking, and origin-locked `/auth/callback` redirects |
 

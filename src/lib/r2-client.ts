@@ -1,7 +1,7 @@
 /**
  * @module src/lib/r2-client
  * @scope Server-only Cloudflare R2 S3-compatible AWS SigV4 fetch, HEAD existence check, bounded archive stream (`books/<id>.epub`, `books/<id>.html.zip`), and gzip decompression client for private book texts (`books/<id>.txt.gz`) and cover artwork (`covers/<id>.jpg`).
- * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `isAllowedR2EndpointUrl()` and `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` (`20s`) / `R2_STREAM_IDLE_TIMEOUT_MS` (`15s`) guards inside `fetchR2BookArchiveStream` and `fetchR2BookTextStream` (releasing `payloadRef`, timers, and abort listeners on close, error, or cancel), and bound streamed cover payloads (`MAX_R2_COVER_BYTES` with `0xFF 0xD8 0xFF` JPEG magic-byte verification), gzip decompression output (`MAX_R2_BOOK_BYTES` via `gunzipBounded` pre-header validation before chunked `64 KiB` `ReadableStream` output in `fetchR2BookTextStream`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
+ * @invariant Never expose `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, or `R2_SECRET_ACCESS_KEY` to client bundles, validate `accountId` and `bucket` identifiers before URL construction, enforce `isAllowedR2EndpointUrl()` and `redirect: 'manual'` on all outbound R2 requests, cancel unconsumed `GET` response bodies (`cancelUnreadBody`) on rejected status/HTML/size exits to prevent Undici socket leaks, keep `externalSignal` active alongside per-chunk `R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS` (`20s`) / `R2_STREAM_IDLE_TIMEOUT_MS` (`15s`) guards inside `fetchR2BookArchiveStream` and `fetchR2BookTextStream` (releasing `payloadRef`, timers, and abort listeners on close, error, or cancel), and bound streamed cover payloads (`MAX_R2_COVER_BYTES` with `0xFF 0xD8 0xFF` JPEG magic-byte verification), gzip decompression output (`MAX_R2_BOOK_BYTES` via `gunzipBounded` pre-header validation before chunked `64 KiB` `ReadableStream` output in `fetchR2BookTextStream`), dictionary prefix shards (`MAX_R2_DICTIONARY_SHARD_BYTES` with strict `/^[a-z]{1,2}$/` prefix validation and plain-object JSON checking in `fetchR2DictionaryShard`), and streamed EPUB/HTML-ZIP archives (`MAX_R2_ARCHIVE_BYTES` with `PK\x03\x04` magic-byte pre-validation).
  * @invariant Return explicit `'unconfigured'` status when `R2_*` credentials are absent so local unconfigured environments fail closed predictably (`404`/`503`) without unhandled configuration errors or Project Gutenberg fallbacks, and emit sanitized structured JSON error diagnostics (`reason`, `upstreamStatus`) without logging signed URLs or credentials.
  * @rationale Using built-in `node:crypto` AWS Signature V4 signing and bounded `node:zlib` `gunzip` keeps R2 reads completely dependency-free, fast on serverless Node runtimes, and resilient against decompression bombs or open redirects.
  * @adr ADR-016, ADR-082, ADR-084, ADR-089
@@ -9,11 +9,14 @@
 
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
+import { reportServerError } from '@/lib/server-error-reporter';
+import type { DictionaryShardEntry, DictionaryShardMap } from '@/lib/dictionary-lookup';
 
 export const MAX_R2_BOOK_BYTES = 15 * 1024 * 1024;
 const MAX_R2_BOOK_GZIP_BYTES = MAX_R2_BOOK_BYTES;
 export const MAX_R2_ARCHIVE_BYTES = 25 * 1024 * 1024;
 export const MAX_R2_COVER_BYTES = 2 * 1024 * 1024;
+export const MAX_R2_DICTIONARY_SHARD_BYTES = 512 * 1024;
 export const R2_DEFAULT_TIMEOUT_MS = 10_000;
 export const R2_STREAM_IDLE_TIMEOUT_MS = 15_000;
 export const R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS = 20_000;
@@ -53,15 +56,16 @@ function logR2UpstreamError(
   reason: R2ErrorReason,
   upstreamStatus?: number
 ): void {
-  console.error(
-    JSON.stringify({
-      level: 'error',
-      event: 'r2.upstream_error',
-      key: objectKey,
-      reason,
-      ...(typeof upstreamStatus === 'number' ? { upstreamStatus } : {}),
-    })
-  );
+  reportServerError({
+    event: 'r2.upstream_error',
+    key: objectKey,
+    reason,
+    ...(typeof upstreamStatus === 'number' ? { upstreamStatus } : {}),
+    message:
+      typeof upstreamStatus === 'number'
+        ? `R2 upstream error (${reason}, HTTP ${upstreamStatus}) for ${objectKey}`
+        : `R2 upstream error (${reason}) for ${objectKey}`,
+  });
 }
 
 export type R2CoverFetchResult =
@@ -602,7 +606,8 @@ export async function fetchR2BookArchiveStream(
 
   if (!reqResult.response.body) {
     reqResult.cleanup();
-    return { status: 'error' };
+    logR2UpstreamError(objectKey, 'invalid_payload');
+    return { status: 'error', reason: 'invalid_payload' };
   }
 
   const reader = reqResult.response.body.getReader();
@@ -624,7 +629,8 @@ export async function fetchR2BookArchiveStream(
             // Ignore reader cancel cleanup failures
           }
           reqResult.cleanup();
-          return { status: 'error' };
+          logR2UpstreamError(objectKey, 'oversized');
+          return { status: 'error', reason: 'oversized' };
         }
       }
     }
@@ -636,7 +642,8 @@ export async function fetchR2BookArchiveStream(
         // Ignore reader cancel cleanup failures
       }
       reqResult.cleanup();
-      return { status: 'error' };
+      logR2UpstreamError(objectKey, 'invalid_payload');
+      return { status: 'error', reason: 'invalid_payload' };
     }
 
     const headerProbe = new Uint8Array(4);
@@ -659,7 +666,7 @@ export async function fetchR2BookArchiveStream(
       logR2UpstreamError(objectKey, 'invalid_payload');
       return { status: 'error', reason: 'invalid_payload' };
     }
-  } catch {
+  } catch (err) {
     reqResult.controller.abort();
     try {
       void reader.cancel().catch(() => {});
@@ -667,7 +674,9 @@ export async function fetchR2BookArchiveStream(
       // Ignore reader cancel cleanup failures
     }
     reqResult.cleanup();
-    return { status: 'error' };
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    logR2UpstreamError(objectKey, isAbort ? 'timeout' : 'network');
+    return { status: 'error', reason: isAbort ? 'timeout' : 'network' };
   }
 
   // Clear initial header timeout while preserving externalSignal abort propagation during active streaming
@@ -706,6 +715,7 @@ export async function fetchR2BookArchiveStream(
             } catch {
               // Ignore reader cancel cleanup failures
             }
+            logR2UpstreamError(objectKey, 'oversized');
             controller.error(new Error('Archive exceeded MAX_R2_ARCHIVE_BYTES'));
             return;
           }
@@ -714,6 +724,8 @@ export async function fetchR2BookArchiveStream(
       } catch (err) {
         reqResult.controller.abort();
         reqResult.detachExternalSignal();
+        const isAbort = err instanceof Error && err.name === 'AbortError';
+        logR2UpstreamError(objectKey, isAbort ? 'timeout' : 'network');
         controller.error(err instanceof Error ? err : new Error('R2 archive stream error'));
       } finally {
         clearTimeout(idleTimeoutId);
@@ -839,12 +851,14 @@ export async function fetchR2BookTextStream(
   }
 
   if (isHtmlPayload(result.contentType)) {
-    return { status: 'error' };
+    logR2UpstreamError(`books/${Math.trunc(bookId)}.txt.gz`, 'invalid_payload');
+    return { status: 'error', reason: 'invalid_payload' };
   }
 
   const compressedView = new Uint8Array(result.bytes);
   if (!isValidGzipLeadingBytes(compressedView)) {
-    return { status: 'error' };
+    logR2UpstreamError(`books/${Math.trunc(bookId)}.txt.gz`, 'invalid_payload');
+    return { status: 'error', reason: 'invalid_payload' };
   }
 
   let decompressed: Buffer;
@@ -858,14 +872,16 @@ export async function fetchR2BookTextStream(
   }
 
   if (decompressed.byteLength === 0) {
-    return { status: 'error' };
+    logR2UpstreamError(`books/${Math.trunc(bookId)}.txt.gz`, 'invalid_payload');
+    return { status: 'error', reason: 'invalid_payload' };
   }
 
   const probeSlice = new TextDecoder('utf-8').decode(
     decompressed.subarray(0, Math.min(512, decompressed.byteLength))
   );
   if (!probeSlice.trim() || isHtmlPayload('text/plain', probeSlice)) {
-    return { status: 'error' };
+    logR2UpstreamError(`books/${Math.trunc(bookId)}.txt.gz`, 'invalid_payload');
+    return { status: 'error', reason: 'invalid_payload' };
   }
 
   const maxCacheChars =
@@ -922,6 +938,7 @@ export async function fetchR2BookTextStream(
       if (streamClosed) return;
       streamClosed = true;
       cleanup();
+      logR2UpstreamError(`books/${Math.trunc(bookId)}.txt.gz`, 'timeout');
       controller.error(new Error('R2 text stream idle timeout exceeded.'));
     }, idleTimeoutMs);
     if (typeof idleTimer === 'object' && idleTimer !== null && 'unref' in idleTimer) {
@@ -980,4 +997,112 @@ export async function fetchR2BookTextStream(
     stream,
     contentLength: null,
   };
+}
+
+export type R2DictionaryShardFetchResult =
+  | { status: 'ok'; entries: DictionaryShardMap }
+  | { status: 'not_found' }
+  | { status: 'unconfigured' }
+  | R2ErrorResult;
+
+const R2_DICTIONARY_PREFIX_REGEX = /^[a-z]{1,2}$/;
+
+/**
+ * Fetches and validates a bounded gzipped 2-letter English dictionary shard
+ * (`dict/en/<prefix>.json.gz`) from private Cloudflare R2.
+ */
+export async function fetchR2DictionaryShard(
+  prefix: string,
+  options: { timeoutMs?: number; env?: Record<string, string | undefined> } = {}
+): Promise<R2DictionaryShardFetchResult> {
+  const normalizedPrefix = typeof prefix === 'string' ? prefix.trim().toLowerCase() : '';
+  if (!R2_DICTIONARY_PREFIX_REGEX.test(normalizedPrefix)) {
+    return { status: 'not_found' };
+  }
+
+  const config = getR2Config(options.env ?? process.env);
+  if (!config) {
+    return { status: 'unconfigured' };
+  }
+
+  const objectKey = `dict/en/${normalizedPrefix}.json.gz`;
+  const timeoutMs = options.timeoutMs ?? R2_DEFAULT_TIMEOUT_MS;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const signed = signR2GetRequest(config, objectKey);
+    const response = await fetch(signed.url, {
+      method: 'GET',
+      headers: signed.headers,
+      redirect: 'manual',
+      signal: controller.signal,
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      cancelUnreadBody(response);
+      logR2UpstreamError(objectKey, 'redirect_blocked', response.status);
+      return { status: 'error', reason: 'redirect_blocked', upstreamStatus: response.status };
+    }
+    if (response.status === 404) {
+      cancelUnreadBody(response);
+      return { status: 'not_found' };
+    }
+    if (!response.ok) {
+      cancelUnreadBody(response);
+      logR2UpstreamError(objectKey, 'http_status', response.status);
+      return { status: 'error', reason: 'http_status', upstreamStatus: response.status };
+    }
+
+    const contentType = response.headers?.get('content-type');
+    if (isHtmlPayload(contentType)) {
+      cancelUnreadBody(response);
+      logR2UpstreamError(objectKey, 'invalid_payload', response.status);
+      return { status: 'error', reason: 'invalid_payload', upstreamStatus: response.status };
+    }
+
+    const rawBuffer = await readBoundedArrayBuffer(response, MAX_R2_DICTIONARY_SHARD_BYTES, controller);
+    if (!rawBuffer) {
+      logR2UpstreamError(objectKey, 'oversized', response.status);
+      return { status: 'error', reason: 'oversized', upstreamStatus: response.status };
+    }
+
+    const gzBytes = Buffer.from(rawBuffer);
+    if (gzBytes.byteLength < 2 || gzBytes[0] !== 0x1f || gzBytes[1] !== 0x8b) {
+      logR2UpstreamError(objectKey, 'invalid_payload', response.status);
+      return { status: 'error', reason: 'invalid_payload', upstreamStatus: response.status };
+    }
+
+    const decompressed = await gunzipBounded(gzBytes, MAX_R2_DICTIONARY_SHARD_BYTES);
+    const parsed: unknown = JSON.parse(decompressed.toString('utf-8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      logR2UpstreamError(objectKey, 'invalid_payload', response.status);
+      return { status: 'error', reason: 'invalid_payload', upstreamStatus: response.status };
+    }
+
+    const entries: DictionaryShardMap = Object.create(null) as DictionaryShardMap;
+    for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!val || typeof val !== 'object' || Array.isArray(val)) continue;
+      const candidate = val as { pos?: unknown; defs?: unknown };
+      if (!Array.isArray(candidate.defs)) continue;
+      const defs = candidate.defs
+        .filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
+        .slice(0, 3);
+      if (defs.length === 0) continue;
+      const entry: DictionaryShardEntry = { defs };
+      if (typeof candidate.pos === 'string' && candidate.pos.trim()) {
+        entry.pos = candidate.pos.trim().slice(0, 24);
+      }
+      entries[key] = entry;
+    }
+
+    return { status: 'ok', entries };
+  } catch (err) {
+    const isTimeout =
+      controller.signal.aborted || (err instanceof Error && err.name === 'AbortError');
+    logR2UpstreamError(objectKey, isTimeout ? 'timeout' : 'network');
+    return { status: 'error', reason: isTimeout ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }

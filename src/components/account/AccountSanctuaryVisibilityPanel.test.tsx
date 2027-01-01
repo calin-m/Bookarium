@@ -7,11 +7,13 @@ describe('AccountSanctuaryVisibilityPanel', () => {
   const baseProps = {
     isEditing: false,
     isPublic: false,
+    showInDirectory: false,
     showStreak: true,
     showChallenge: false,
     showSavedBooks: true,
     showCustomShelves: false,
     onToggleIsPublic: vi.fn(),
+    onToggleShowInDirectory: vi.fn(),
     onToggleShowStreak: vi.fn(),
     onToggleShowChallenge: vi.fn(),
     onToggleShowSavedBooks: vi.fn(),
@@ -33,20 +35,28 @@ describe('AccountSanctuaryVisibilityPanel', () => {
     expect(screen.getByTestId('public-profile-status-indicator')).toHaveTextContent(
       'Publicly Visible'
     );
+    expect(screen.getByTestId('scholar-directory-status-indicator')).toHaveTextContent('Unlisted');
+
+    rerender(
+      <AccountSanctuaryVisibilityPanel {...baseProps} isPublic={true} showInDirectory={true} />
+    );
+    expect(screen.getByTestId('scholar-directory-status-indicator')).toHaveTextContent('Listed');
   });
 
-  it('toggles public switch and all four granular visibility checkboxes in Edit Mode', () => {
+  it('toggles public switch, double-opt-in directory switch, and all four granular visibility checkboxes in Edit Mode', () => {
     const onToggleIsPublic = vi.fn();
+    const onToggleShowInDirectory = vi.fn();
     const onToggleShowStreak = vi.fn();
     const onToggleShowChallenge = vi.fn();
     const onToggleShowSavedBooks = vi.fn();
     const onToggleShowCustomShelves = vi.fn();
 
-    render(
+    const { rerender } = render(
       <AccountSanctuaryVisibilityPanel
         {...baseProps}
         isEditing={true}
         onToggleIsPublic={onToggleIsPublic}
+        onToggleShowInDirectory={onToggleShowInDirectory}
         onToggleShowStreak={onToggleShowStreak}
         onToggleShowChallenge={onToggleShowChallenge}
         onToggleShowSavedBooks={onToggleShowSavedBooks}
@@ -54,8 +64,29 @@ describe('AccountSanctuaryVisibilityPanel', () => {
       />
     );
 
+    expect(
+      screen.getByRole('switch', { name: /List in Public Scholar Directory/i })
+    ).toBeDisabled();
+
     fireEvent.click(screen.getByRole('switch', { name: /Enable Public Scholar Profile/i }));
     expect(onToggleIsPublic).toHaveBeenCalledWith(true);
+
+    rerender(
+      <AccountSanctuaryVisibilityPanel
+        {...baseProps}
+        isEditing={true}
+        isPublic={true}
+        onToggleIsPublic={onToggleIsPublic}
+        onToggleShowInDirectory={onToggleShowInDirectory}
+        onToggleShowStreak={onToggleShowStreak}
+        onToggleShowChallenge={onToggleShowChallenge}
+        onToggleShowSavedBooks={onToggleShowSavedBooks}
+        onToggleShowCustomShelves={onToggleShowCustomShelves}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('switch', { name: /List in Public Scholar Directory/i }));
+    expect(onToggleShowInDirectory).toHaveBeenCalledWith(true);
 
     fireEvent.click(screen.getByLabelText(/Reading Streak/i));
     expect(onToggleShowStreak).toHaveBeenCalledWith(false);

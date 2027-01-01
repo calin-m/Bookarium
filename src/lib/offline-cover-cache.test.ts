@@ -437,4 +437,390 @@ describe('offline-cover-cache', () => {
     expect(stores.get('cover_cache')!.size).toBe(0);
     expect(cache.getMemoryCachedCoverUrl(99)).toBeNull();
   });
+
+  it('handles 429 cooldown, invalid HTML/SVG content-type, missing stores, and clearCoverCache fallback', async () => {
+    const emptyDb = {
+      objectStoreNames: { contains: () => false },
+    } as unknown as IDBDatabase;
+    const emptyCache = createOfflineCoverCache({
+      openDB: async () => emptyDb,
+      storeName: 'offline_books',
+      coverCacheStoreName: 'cover_cache',
+      maxCachedCovers: 5,
+      coverCacheTtlMs: 60_000,
+      getOfflineBookIds: async () => [],
+      getOfflineBookRecord: async () => null,
+      notifyOfflineStorageChanged: () => {},
+    });
+    expect(await emptyCache.getOfflineBookCover(1)).toBeNull();
+    expect(await emptyCache.clearCoverCache()).toBe(0);
+
+    const { db, stores } = createFakeIdb();
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response('<html>blocked</html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(null, { status: 429, headers: { 'Retry-After': '10' } })
+      );
+
+    const cache = createOfflineCoverCache({
+      openDB: async () => db,
+      storeName: 'offline_books',
+      coverCacheStoreName: 'cover_cache',
+      maxCachedCovers: 5,
+      coverCacheTtlMs: 60_000,
+      getOfflineBookIds: async () => [],
+      getOfflineBookRecord: async () => null,
+      notifyOfflineStorageChanged: () => {},
+    });
+
+    // Invalid IDs ignored
+    cache.warmCoverCache(0);
+    cache.warmCoverCache(-1);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // HTML response rejected + 429 triggers cooldown
+    cache.warmCoverCache(51);
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    cache.warmCoverCache(52);
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    // During cooldown, additional warms do not fetch
+    cache.warmCoverCache(53);
+    await Promise.resolve();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(stores.get('cover_cache')!.size).toBe(0);
+    cache.resetCoverWarmState();
+  });
+
+  it('evicts oldest covers beyond maxCachedCovers, falls back to getAll in clearCoverCache, and patches valid online covers', async () => {
+    const { db, stores } = createFakeIdb();
+    const coverStore = stores.get('cover_cache')!;
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const jpegBlob = new Blob([jpegBytes], { type: 'image/jpeg' });
+
+    const offlineBooks = stores.get('offline_books')!;
+    offlineBooks.set(99, { bookId: 99, title: 'No Cover Book', text: 'Hi' });
+
+    const cache = createOfflineCoverCache({
+      openDB: async () => db,
+      storeName: 'offline_books',
+      coverCacheStoreName: 'cover_cache',
+      maxCachedCovers: 2,
+      coverCacheTtlMs: 60_000,
+      getOfflineBookIds: async () => [99],
+      getOfflineBookRecord: async (id: number) =>
+        (offlineBooks.get(id) as { bookId: number; title: string; text: string; byteSize: number } | undefined) ?? null,
+      notifyOfflineStorageChanged: () => {},
+    });
+
+    // Save 3 covers with maxCachedCovers=2 -> oldest (bookId=1) evicted via LRU
+    await cache.saveCachedCoverBlob(1, jpegBlob);
+    await new Promise((r) => setTimeout(r, 5));
+    await cache.saveCachedCoverBlob(2, jpegBlob);
+    await new Promise((r) => setTimeout(r, 5));
+    await cache.saveCachedCoverBlob(3, jpegBlob);
+    expect(coverStore.size).toBeLessThanOrEqual(2);
+    expect(coverStore.has(1)).toBe(false);
+
+    // clearCoverCache frees bytes via getAll fallback when openCursor is absent
+    const freed = await cache.clearCoverCache();
+    expect(freed).toBeGreaterThan(0);
+    expect(coverStore.size).toBe(0);
+
+    // fetchAndPatchOfflineCover saves valid raster cover for offline book
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      headers: new Headers({ 'content-type': 'image/jpeg' }),
+      blob: async () => jpegBlob,
+    } as Response);
+    await cache.fetchAndPatchOfflineCover(99);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect((offlineBooks.get(99) as { coverBlob?: Blob })?.coverBlob).toBeDefined();
+    fetchSpy.mockRestore();
+  });
+
+  it('hits exact 0-hit IDB error callbacks, missing count/openCursor/getAll fallbacks, and offline/invalid fetchAndPatchOfflineCover guards', async () => {
+    const jpegBlob = makeJpegBlob();
+    const makeErrDb = (mode: 'put-err' | 'no-count' | 'cursor-ok' | 'cursor-err' | 'getall-err' | 'empty-ops') => ({
+      objectStoreNames: { contains: () => true },
+      transaction: () => {
+        const txn: { oncomplete: (() => void) | null; onerror: (() => void) | null; onabort: (() => void) | null; objectStore: () => Record<string, unknown> } = {
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+          objectStore: () => {
+            if (mode === 'put-err') {
+              return {
+                put: () => {
+                  const r: { onsuccess: (() => void) | null; onerror: (() => void) | null } = { onsuccess: null, onerror: null };
+                  queueMicrotask(() => { r.onerror?.(); txn.onerror?.(); });
+                  return r;
+                },
+                count: () => {
+                  const r: { onsuccess: (() => void) | null; onerror: (() => void) | null } = { onsuccess: null, onerror: null };
+                  queueMicrotask(() => r.onerror?.());
+                  return r;
+                },
+                getAll: () => {
+                  const r: { onsuccess: (() => void) | null; onerror: (() => void) | null } = { onsuccess: null, onerror: null };
+                  queueMicrotask(() => r.onerror?.());
+                  return r;
+                },
+                clear: () => {
+                  const r: { onsuccess: (() => void) | null; onerror: (() => void) | null } = { onsuccess: null, onerror: null };
+                  queueMicrotask(() => { r.onerror?.(); txn.onerror?.(); });
+                  return r;
+                },
+              };
+            }
+            if (mode === 'no-count') {
+              return {
+                put: () => {
+                  const r: { onsuccess: (() => void) | null } = { onsuccess: null };
+                  queueMicrotask(() => r.onsuccess?.());
+                  return r;
+                },
+                getAll: () => {
+                  const r: { result: unknown[]; onsuccess: (() => void) | null } = { result: [], onsuccess: null };
+                  queueMicrotask(() => r.onsuccess?.());
+                  return r;
+                },
+              };
+            }
+            if (mode === 'cursor-ok') {
+              let yielded = false;
+              return {
+                openCursor: () => {
+                  const r: { result: unknown; onsuccess: ((e: unknown) => void) | null; onerror: (() => void) | null } = {
+                    result: null, onsuccess: null, onerror: null,
+                  };
+                  const emit = () => {
+                    if (!yielded) {
+                      yielded = true;
+                      r.result = { value: { bookId: 1, byteSize: 123, blob: jpegBlob }, continue: () => queueMicrotask(emit) };
+                      r.onsuccess?.({ target: r });
+                    } else {
+                      r.result = null;
+                      r.onsuccess?.({ target: r });
+                    }
+                  };
+                  queueMicrotask(emit);
+                  return r;
+                },
+                clear: () => {
+                  const r: { onsuccess: (() => void) | null; onerror: (() => void) | null } = { onsuccess: null, onerror: null };
+                  queueMicrotask(() => { r.onsuccess?.(); txn.oncomplete?.(); });
+                  return r;
+                },
+              };
+            }
+            if (mode === 'cursor-err') {
+              return {
+                openCursor: () => {
+                  const r: { onsuccess: (() => void) | null; onerror: (() => void) | null } = { onsuccess: null, onerror: null };
+                  queueMicrotask(() => { r.onerror?.(); txn.onerror?.(); });
+                  return r;
+                },
+                clear: () => {
+                  const r: { onsuccess: (() => void) | null; onerror: (() => void) | null } = { onsuccess: null, onerror: null };
+                  queueMicrotask(() => txn.oncomplete?.());
+                  return r;
+                },
+              };
+            }
+            if (mode === 'getall-err') {
+              return {
+                getAll: () => {
+                  const r: { onsuccess: (() => void) | null; onerror: (() => void) | null } = { onsuccess: null, onerror: null };
+                  queueMicrotask(() => { r.onerror?.(); txn.onerror?.(); });
+                  return r;
+                },
+                clear: () => {
+                  const r: { onsuccess: (() => void) | null; onerror: (() => void) | null } = { onsuccess: null, onerror: null };
+                  queueMicrotask(() => txn.oncomplete?.());
+                  return r;
+                },
+              };
+            }
+            return {
+              clear: () => {
+                const r: { onsuccess: (() => void) | null; onerror: (() => void) | null } = { onsuccess: null, onerror: null };
+                queueMicrotask(() => txn.oncomplete?.());
+                return r;
+              },
+            };
+          },
+        };
+        return txn;
+      },
+    });
+
+    const mkCache = (db: unknown) =>
+      createOfflineCoverCache({
+        openDB: async () => db as IDBDatabase,
+        storeName: 'offline_books',
+        coverCacheStoreName: 'cover_cache',
+        maxCachedCovers: 2,
+        coverCacheTtlMs: 60_000,
+        getOfflineBookIds: async () => [],
+        getOfflineBookRecord: async () => null,
+        notifyOfflineStorageChanged: () => {},
+      });
+
+    await mkCache(makeErrDb('put-err')).saveCachedCoverBlob(1, jpegBlob);
+    await mkCache(makeErrDb('no-count')).saveCachedCoverBlob(2, jpegBlob);
+    expect(await mkCache(makeErrDb('cursor-ok')).clearCoverCache()).toBe(123);
+    expect(await mkCache(makeErrDb('cursor-err')).clearCoverCache()).toBe(0);
+    expect(await mkCache(makeErrDb('getall-err')).clearCoverCache()).toBe(0);
+    expect(await mkCache(makeErrDb('empty-ops')).clearCoverCache()).toBe(0);
+
+    // Offline & invalid bookId guards in fetchAndPatchOfflineCover
+    const origOnLine = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    try {
+      await mkCache(makeErrDb('empty-ops')).fetchAndPatchOfflineCover(0);
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+      await mkCache(makeErrDb('empty-ops')).fetchAndPatchOfflineCover(11);
+    } finally {
+      if (origOnLine) Object.defineProperty(navigator, 'onLine', origOnLine);
+    }
+  });
+
+  it('hits exact 0-hit warmedCoverIds LRU eviction, memory cache miss, missing store put guard, and offline warm queue clear', async () => {
+    const missingStoreDb = {
+      objectStoreNames: { contains: () => false },
+    } as unknown as IDBDatabase;
+    const cache = createOfflineCoverCache({
+      openDB: async () => missingStoreDb,
+      storeName: 'offline_books',
+      coverCacheStoreName: 'cover_cache',
+      maxCachedCovers: 1,
+      coverCacheTtlMs: 60_000,
+      getOfflineBookIds: async () => [],
+      getOfflineBookRecord: async () => null,
+      notifyOfflineStorageChanged: () => {},
+    });
+
+    // L142: memory cache miss returns null
+    expect(cache.getMemoryCachedCoverUrl(999)).toBeNull();
+    // L224: saveCachedCoverBlob returns early when cover_cache store missing
+    await cache.saveCachedCoverBlob(1, makeJpegBlob());
+
+    // L88-92: warmCoverCache evicts oldest warmedCoverIds when exceeding MAX_WARMED_COVER_IDS (2 * 1 = 2)
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      headers: new Headers({ 'content-type': 'image/jpeg' }),
+      blob: async () => makeJpegBlob(),
+    } as Response);
+    cache.warmCoverCache(10);
+    cache.warmCoverCache(11);
+    cache.warmCoverCache(12);
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(3));
+
+    // L390-391: offline drain clears queued IDs without fetching
+    const origOnLine = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    try {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+      cache.warmCoverCache(13);
+      await Promise.resolve();
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      if (origOnLine) Object.defineProperty(navigator, 'onLine', origOnLine);
+      fetchSpy.mockRestore();
+      cache.resetCoverWarmState();
+    }
+  });
+
+  it('keeps pinned slots when memory cache is saturated and survives synchronous db.transaction throws across read/write/overflow paths', async () => {
+    // L161: all slots pinned at capacity breaks cleanly without revoking pinned URLs
+    const throwingDb = {
+      objectStoreNames: { contains: () => true },
+      transaction: () => {
+        throw new Error('tx fail');
+      },
+    } as unknown as IDBDatabase;
+    const cache = createOfflineCoverCache({
+      openDB: async () => throwingDb,
+      storeName: 'offline_books',
+      coverCacheStoreName: 'cover_cache',
+      maxCachedCovers: 2,
+      coverCacheTtlMs: 60_000,
+      getOfflineBookIds: async () => [],
+      getOfflineBookRecord: async () => null,
+      notifyOfflineStorageChanged: () => {},
+    });
+
+    const p1 = cache.getOrCreateMemoryCoverUrl(1, makeJpegBlob(1), { pin: true });
+    const p2 = cache.getOrCreateMemoryCoverUrl(2, makeJpegBlob(2), { pin: true });
+    const p3 = cache.getOrCreateMemoryCoverUrl(3, makeJpegBlob(3));
+    expect(p1).not.toBeNull();
+    expect(p2).not.toBeNull();
+    expect(p3).not.toBeNull();
+    expect(cache.getMemoryCachedCoverUrl(1)).toBe(p1);
+    expect(cache.getMemoryCachedCoverUrl(2)).toBe(p2);
+
+    // L242, L261, L281, L375: synchronous transaction throws are handled non-blockingly
+    await cache.saveCachedCoverBlob(10, makeJpegBlob(4));
+    expect(await cache.getOfflineBookCover(10)).toBeNull();
+    expect(await cache.clearCoverCache()).toBe(0);
+
+    // L311: overflow eviction transaction throw settles cleanly
+    let txCall = 0;
+    const overflowThrowDb = {
+      objectStoreNames: { contains: () => true },
+      transaction: () => {
+        txCall += 1;
+        if (txCall === 4) {
+          throw new Error('overflow tx fail');
+        }
+        return {
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+          objectStore: () => ({
+            put: () => {
+              const r: { onsuccess: (() => void) | null; onerror: (() => void) | null } = { onsuccess: null, onerror: null };
+              queueMicrotask(() => r.onsuccess?.());
+              return r;
+            },
+            count: () => {
+              const r: { result?: number; onsuccess: (() => void) | null; onerror: (() => void) | null } = { onsuccess: null, onerror: null };
+              queueMicrotask(() => {
+                r.result = 5;
+                r.onsuccess?.();
+              });
+              return r;
+            },
+            getAll: () => {
+              const r: { result?: unknown[]; onsuccess: (() => void) | null; onerror: (() => void) | null } = { onsuccess: null, onerror: null };
+              queueMicrotask(() => {
+                r.result = [
+                  { bookId: 1, blob: makeJpegBlob(), cachedAt: 1, byteSize: 8 },
+                  { bookId: 2, blob: makeJpegBlob(), cachedAt: 2, byteSize: 8 },
+                  { bookId: 3, blob: makeJpegBlob(), cachedAt: 3, byteSize: 8 },
+                ];
+                r.onsuccess?.();
+              });
+              return r;
+            },
+          }),
+        };
+      },
+    } as unknown as IDBDatabase;
+    const overflowCache = createOfflineCoverCache({
+      openDB: async () => overflowThrowDb,
+      storeName: 'offline_books',
+      coverCacheStoreName: 'cover_cache',
+      maxCachedCovers: 2,
+      coverCacheTtlMs: 60_000,
+      getOfflineBookIds: async () => [],
+      getOfflineBookRecord: async () => null,
+      notifyOfflineStorageChanged: () => {},
+    });
+    await overflowCache.saveCachedCoverBlob(20, makeJpegBlob(5));
+  });
 });

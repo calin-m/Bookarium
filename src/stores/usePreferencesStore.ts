@@ -16,6 +16,7 @@ import type {
   ReaderFontFamily,
   ReaderReadingMode,
   ReaderColumnWidth,
+  ReaderPageLayout,
   ReaderPageTransition,
 } from './useReaderStore';
 
@@ -79,6 +80,7 @@ export interface ScholarPreferencesSnapshot {
   brightness: number;
   readingMode: ReaderReadingMode;
   columnWidth: ReaderColumnWidth;
+  pageLayout?: ReaderPageLayout;
   pageTransition?: ReaderPageTransition;
   spoilerShieldEnabled: boolean;
   speechRate: number;

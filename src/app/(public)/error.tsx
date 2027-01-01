@@ -11,16 +11,34 @@ import { Button } from '@/components/ui/Button';
 import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { AlertTriangle, RotateCcw, Home } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
+import {
+  attemptOneTimeChunkReload,
+  isChunkLoadError,
+  reportClientError,
+} from '@/lib/client-error-reporter';
 
 export interface PublicRouteErrorProps {
   error: Error & { digest?: string };
   reset: () => void;
+  onReloadPage?: () => void;
 }
 
-export default function PublicRouteError({ error, reset }: PublicRouteErrorProps) {
+export default function PublicRouteError({ error, reset, onReloadPage }: PublicRouteErrorProps) {
+  const isChunkFault = isChunkLoadError(error);
+  const isOffline =
+    typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean' && !navigator.onLine;
+
   useEffect(() => {
     console.error('[AppRouter:PublicHubBoundary]', error);
-  }, [error]);
+    reportClientError({
+      kind: isChunkFault ? 'chunk_load' : 'boundary',
+      boundary: 'public-error',
+      name: error?.name || 'Error',
+      message: error?.message || 'Public hub rendering fault',
+      digest: error?.digest,
+    });
+    attemptOneTimeChunkReload(error, onReloadPage);
+  }, [error, isChunkFault, onReloadPage]);
 
   return (
     <div className="min-h-[70vh] flex items-center justify-center p-6" role="alert">
@@ -32,10 +50,14 @@ export default function PublicRouteError({ error, reset }: PublicRouteErrorProps
         </div>
         <div className="relative z-10 space-y-2">
           <h1 className="text-2xl font-serif font-bold text-foreground">
-            A Disturbance in the Library
+            {isChunkFault ? 'Updated Edition Available' : 'A Disturbance in the Library'}
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            This discovery collection encountered an unexpected rendering fault.
+            {isChunkFault
+              ? isOffline
+                ? 'A newer interface component could not load while offline. Reconnect to the internet and try again.'
+                : 'A newer version of Bookarium was deployed while this tab was open. Reload to finish loading this collection.'
+              : 'This discovery collection encountered an unexpected rendering fault.'}
           </p>
           {error.digest && (
             <p className="text-[11px] font-mono text-muted-foreground/60 break-all">

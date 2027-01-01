@@ -27,6 +27,7 @@ export interface Database {
           bio_book_title?: string | null;
           bio_book_author?: string | null;
           is_public: boolean;
+          show_in_directory?: boolean;
           show_streak: boolean;
           show_challenge: boolean;
           show_bookshelves: boolean;
@@ -46,6 +47,7 @@ export interface Database {
           bio_book_title?: string | null;
           bio_book_author?: string | null;
           is_public?: boolean;
+          show_in_directory?: boolean;
           show_streak?: boolean;
           show_challenge?: boolean;
           show_bookshelves?: boolean;
@@ -65,6 +67,7 @@ export interface Database {
           bio_book_title?: string | null;
           bio_book_author?: string | null;
           is_public?: boolean;
+          show_in_directory?: boolean;
           show_streak?: boolean;
           show_challenge?: boolean;
           show_bookshelves?: boolean;
@@ -599,6 +602,23 @@ export interface Database {
           active_days: number | null;
           annual_goal: number | null;
           completed_books_count: number | null;
+        }[];
+      };
+      get_public_scholar_directory: {
+        Args: {
+          p_limit?: number;
+          p_offset?: number;
+        };
+        Returns: {
+          username: string | null;
+          display_name: string | null;
+          bio_book_id: number | null;
+          bio_book_title: string | null;
+          bio_book_author: string | null;
+          pinned_accolade_ids: string[];
+          public_shelf_count: number;
+          updated_at: string;
+          total_count: number;
         }[];
       };
       invite_scholar_by_username: {

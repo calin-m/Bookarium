@@ -362,4 +362,68 @@ describe('src/lib/book-export-runner', () => {
       })
     ).toBe(false);
   });
+
+  it('covers html_zip->epub export, single-signal createLinkedAbortSignal, non-browser triggerBlobDownload guard, and corrupted offline prose fallback', async () => {
+    vi.useFakeTimers();
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-revoke');
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    try {
+      // Single-signal linked abort returns signal directly & empty returns undefined
+      const s = new AbortController().signal;
+      expect(createLinkedAbortSignal([]).signal).toBeUndefined();
+      expect(createLinkedAbortSignal([s]).signal).toBe(s);
+
+      // triggerBlobDownload schedules URL.revokeObjectURL via setTimeout
+      expect(triggerBlobDownload(['abc'], 'text/plain', 'a.txt')).toBe(true);
+      vi.advanceTimersByTime(1100);
+      expect(revokeSpy).toHaveBeenCalledWith('blob:mock-revoke');
+
+      // Corrupted offline text is skipped and fetched cleanly from R2
+      vi.mocked(offlineStorage.getOfflineBook).mockResolvedValueOnce(
+        '\x1f\uFFFD\x08\x00' + '\uFFFD'.repeat(40)
+      );
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValueOnce(new Response('Clean fallback text', { status: 200 }))
+      );
+      expect(await resolvePlainTextForExport(1342, true, false, undefined)).toBe(
+        'Clean fallback text'
+      );
+
+      // Empty archive bytes rejected
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValueOnce(new Response(new Uint8Array(0), { status: 200 }))
+      );
+      await expect(resolveArchiveBytesForExport(1342, 'html_zip', false, false)).rejects.toThrow(
+        /Received empty archive/
+      );
+
+      // html_zip -> .epub conversion via buildEpubFromHtmlZipArchive
+      const htmlZip = zipSync({
+        'index.html': strToU8('<html><body><h1>Title</h1><p>Content</p></body></html>'),
+      });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValueOnce(new Response(htmlZip.slice(), { status: 200 }))
+      );
+      const htmlZipBook: CatalogBook = { ...mockBooks[0], id: 779, content_format: 'html_zip' };
+      expect(
+        await executeBookExport({
+          book: htmlZipBook,
+          extension: '.epub',
+          activeTheme: 'light',
+          isOffline: false,
+          isNetworkOffline: false,
+          queryClient: undefined,
+          isAborted: () => false,
+        })
+      ).toBe(true);
+      expect(createSpy).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

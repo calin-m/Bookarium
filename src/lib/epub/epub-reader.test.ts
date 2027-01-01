@@ -601,4 +601,126 @@ describe('epub-reader bounded unpacker & DOMParser AST sanitizer', () => {
     expect(svgChildren.some((c) => c.type === 'element' && c.tag === 'circle')).toBe(true);
     expect(svgChildren.some((c) => c.type === 'element' && c.tag === 'p')).toBe(false);
   });
+
+  it('handles short non-ZIP buffers, corrupt Central Directory metadata, null/leading-slash paths, empty/multi-slice entries, and inline equation heuristics', async () => {
+    // 1. < 22-byte non-ZIP buffer bypasses Central Directory inspection cleanly
+    const tiny = await unzipBoundedArchive(new Uint8Array(10));
+    expect(Object.keys(tiny)).toEqual([]);
+
+    // 2. Corrupt Central Directory header signature
+    const badCdHeader = new Uint8Array(zipSync({ 'a.xhtml': strToU8('<p>hi</p>') }, { level: 0 }));
+    let cdOffset = -1;
+    for (let i = 0; i <= badCdHeader.length - 4; i++) {
+      if (
+        badCdHeader[i] === 0x50 &&
+        badCdHeader[i + 1] === 0x4b &&
+        badCdHeader[i + 2] === 0x01 &&
+        badCdHeader[i + 3] === 0x02
+      ) {
+        cdOffset = i;
+        break;
+      }
+    }
+    expect(cdOffset).toBeGreaterThanOrEqual(0);
+    badCdHeader[cdOffset] = 0x00;
+    await expect(unzipBoundedArchive(badCdHeader)).rejects.toThrow(/Corrupt ZIP Central Directory header/i);
+
+    // 3. Corrupt Central Directory entry filename length running past EOCD
+    const badCdName = new Uint8Array(zipSync({ 'a.xhtml': strToU8('<p>hi</p>') }, { level: 0 }));
+    badCdName[cdOffset + 28] = 0xff;
+    badCdName[cdOffset + 29] = 0x0f;
+    await expect(unzipBoundedArchive(badCdName)).rejects.toThrow(/Corrupt ZIP Central Directory entry filename/i);
+
+    // 4. Null byte and leading slash paths rejected
+    await expect(unzipBoundedArchive(zipSync({ '/abs.xhtml': strToU8('<p>no</p>') }))).rejects.toThrow(
+      /Unsafe ZIP entry path rejected/i
+    );
+    await expect(unzipBoundedArchive(zipSync({ 'bad\0name.xhtml': strToU8('<p>no</p>') }))).rejects.toThrow(
+      /Unsafe ZIP entry path rejected/i
+    );
+
+    // 5. Zero-byte entry and multi-slice (> 256 KiB) STORE payload decompress intact
+    const largeText = new Uint8Array(300_000).fill(0x41);
+    const multiSlice = await unzipBoundedArchive(
+      zipSync(
+        {
+          'empty.txt': new Uint8Array(0),
+          'large.txt': largeText,
+        },
+        { level: 0 }
+      )
+    );
+    expect(multiSlice['empty.txt'].byteLength).toBe(0);
+    expect(multiSlice['large.txt'].byteLength).toBe(300_000);
+
+    // 6. Inline equation detection via class="math" and small width inside <p>
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const eqEpub = buildMinimalEpub(
+      [
+        {
+          file: 'ch1.xhtml',
+          title: 'Equations',
+          body: '<p>See <img class="math" src="images/e1.png" alt="expr" /> and <img src="images/e2.png" width="32" alt="sym" />.</p>',
+        },
+      ],
+      {
+        'OEBPS/images/e1.png': pngBytes,
+        'OEBPS/images/e2.png': pngBytes,
+      }
+    );
+    const parsedEq = await parseRichArchive(eqEpub, 'epub', { createBlobUrls: false });
+    const imgNodes = parsedEq.chapters[0].blocks
+      .flatMap((b) => b.nodes)
+      .flatMap((n) => (n.type === 'element' ? n.children : []))
+      .filter((n) => n.type === 'element' && n.tag === 'img');
+    expect(imgNodes).toHaveLength(2);
+    for (const img of imgNodes) {
+      expect(img.type === 'element' && img.inlineEquation).toBe(true);
+    }
+  });
+
+  it('hits exact 0-hit guards for hash-only src, missing EOCD, missing DOMParser, comments, invalid ids, and missing manifest items', async () => {
+    // L315: >= 22-byte non-ZIP buffer without EOCD signature
+    const noEocd = await unzipBoundedArchive(new Uint8Array(30));
+    expect(Object.keys(noEocd)).toEqual([]);
+
+    // L570: DOMParser unavailable throws clear error
+    const origDomParser = globalThis.DOMParser;
+    try {
+      // @ts-expect-error testing missing DOMParser guard
+      delete globalThis.DOMParser;
+      const sample = buildMinimalEpub([{ file: 'ch1.xhtml', title: 'Ch', body: '<p>Hi</p>' }]);
+      await expect(parseRichArchive(sample, 'epub', { createBlobUrls: false })).rejects.toThrow(
+        /DOMParser is required/i
+      );
+    } finally {
+      globalThis.DOMParser = origDomParser;
+    }
+
+    // L255, L672, L697, L837, L917, L1068: hash-only img src, invalid id, XML comment, empty manifest id, missing spine target
+    const mixedEpub = zipSync({
+      'META-INF/container.xml': strToU8(
+        '<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>'
+      ),
+      'OEBPS/content.opf': strToU8(`<?xml version="1.0"?>
+        <package><metadata><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/">Edge</dc:title></metadata>
+          <manifest>
+            <item id="" href="ignored.xhtml" media-type="application/xhtml+xml"/>
+            <item id="missing" href="does-not-exist.xhtml" media-type="application/xhtml+xml"/>
+            <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+          </manifest>
+          <spine>
+            <itemref idref="missing"/>
+            <itemref idref="unknown"/>
+            <itemref idref="c1"/>
+          </spine>
+        </package>`),
+      'OEBPS/ch1.xhtml': strToU8(
+        '<html><body><!-- xml comment --><p id="123-invalid">Hello <img src="#onlyhash" alt="hash"/> world</p></body></html>'
+      ),
+    });
+    const parsed = await parseRichArchive(mixedEpub, 'epub', { createBlobUrls: false });
+    expect(parsed.chapters).toHaveLength(1);
+    expect(JSON.stringify(parsed.chapters[0].blocks)).not.toContain('123-invalid');
+  });
 });

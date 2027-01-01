@@ -12,9 +12,11 @@ import {
   fetchR2BookText,
   fetchR2BookTextStream,
   fetchR2BookArchiveStream,
+  fetchR2DictionaryShard,
   headR2AvailableArchiveFormat,
   MAX_R2_COVER_BYTES,
   MAX_R2_ARCHIVE_BYTES,
+  MAX_R2_DICTIONARY_SHARD_BYTES,
   R2_STREAM_IDLE_TIMEOUT_MS,
   R2_ARCHIVE_STREAM_IDLE_TIMEOUT_MS,
 } from './r2-client';
@@ -772,6 +774,7 @@ describe('r2-client', () => {
       key: 'books/1342.txt.gz',
       reason: 'http_status',
       upstreamStatus: 403,
+      message: 'R2 upstream error (http_status, HTTP 403) for books/1342.txt.gz',
     });
     expect(rawLog).not.toContain(validEnv.R2_SECRET_ACCESS_KEY);
     expect(rawLog).not.toContain('Authorization');
@@ -816,6 +819,274 @@ describe('r2-client', () => {
       await new Promise((resolve) => setTimeout(resolve, 40));
       const reader = idleStreamRes.stream.getReader();
       await expect(reader.read()).rejects.toThrow(/idle timeout/i);
+    }
+  });
+
+  it('fetchR2DictionaryShard validates prefix, enforces decompression cap & plain-object JSON, and handles not_found/unconfigured', async () => {
+    expect(MAX_R2_DICTIONARY_SHARD_BYTES).toBe(512 * 1024);
+    expect(await fetchR2DictionaryShard('../bad')).toEqual({ status: 'not_found' });
+    expect(await fetchR2DictionaryShard('al', { env: {} })).toEqual({ status: 'unconfigured' });
+
+    const shardGz = zlib.gzipSync(
+      Buffer.from(JSON.stringify({ alack: { pos: 'interj.', defs: ['Alas.', 'Woe.'] }, skip: 'bad' }))
+    );
+    vi.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array(shardGz), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array(zlib.gzipSync(Buffer.from('[]'))), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+
+    const ok = await fetchR2DictionaryShard('AL', { env: validEnv });
+    expect(ok).toEqual({
+      status: 'ok',
+      entries: { alack: { pos: 'interj.', defs: ['Alas.', 'Woe.'] } },
+    });
+    expect(await fetchR2DictionaryShard('zx', { env: validEnv })).toEqual({ status: 'not_found' });
+    expect(await fetchR2DictionaryShard('ab', { env: validEnv })).toMatchObject({
+      status: 'error',
+      reason: 'invalid_payload',
+    });
+
+    // Additional negative branches: 3xx redirect, 500 http_status, HTML payload, bad gzip magic bytes,
+    // oversized buffer, empty/non-string defs filtering, and aborted/rejected fetch error
+    vi.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: 'https://evil.example/x' } })
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockResolvedValueOnce(
+        new Response('<html>blocked</html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([0x00, 0x01, 0x02]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array(MAX_R2_DICTIONARY_SHARD_BYTES + 16), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          new Uint8Array(
+            zlib.gzipSync(
+              Buffer.from(
+                JSON.stringify({
+                  badArr: { pos: 'n.', defs: 'not-array' },
+                  emptyDefs: { pos: 'n.', defs: ['   '] },
+                  noPos: { defs: ['Valid def without pos.'] },
+                })
+              )
+            )
+          ),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+      .mockRejectedValueOnce(new Error('socket hang up'));
+
+    expect(await fetchR2DictionaryShard('ba', { env: validEnv })).toMatchObject({
+      status: 'error',
+      reason: 'redirect_blocked',
+    });
+    expect(await fetchR2DictionaryShard('bb', { env: validEnv })).toMatchObject({
+      status: 'error',
+      reason: 'http_status',
+    });
+    expect(await fetchR2DictionaryShard('bc', { env: validEnv })).toMatchObject({
+      status: 'error',
+      reason: 'invalid_payload',
+    });
+    expect(await fetchR2DictionaryShard('bd', { env: validEnv })).toMatchObject({
+      status: 'error',
+      reason: 'invalid_payload',
+    });
+    expect(await fetchR2DictionaryShard('be', { env: validEnv })).toMatchObject({
+      status: 'error',
+      reason: 'oversized',
+    });
+    expect(await fetchR2DictionaryShard('bf', { env: validEnv })).toEqual({
+      status: 'ok',
+      entries: { noPos: { defs: ['Valid def without pos.'] } },
+    });
+    expect(await fetchR2DictionaryShard('bg', { env: validEnv })).toMatchObject({
+      status: 'error',
+    });
+  });
+
+  it('covers fetchR2BookTextStream payload validations, onCompleteText callback, stream idle timeout/cancel, and dictionary prefix/env guards', async () => {
+    const validEnv = {
+      R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+      R2_BUCKET_NAME: 'bookarium-assets',
+      R2_ACCESS_KEY_ID: 'test-key',
+      R2_SECRET_ACCESS_KEY: 'test-secret',
+    };
+    expect(await fetchR2DictionaryShard('123', { env: validEnv })).toEqual({ status: 'not_found' });
+    expect(await fetchR2DictionaryShard('ab', { env: {} })).toEqual({ status: 'unconfigured' });
+
+    const { fetchR2BookTextStream } = await import('./r2-client');
+    const origEnv = { ...process.env };
+    Object.assign(process.env, validEnv);
+
+    try {
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(
+          new Response('<html>error</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })
+        )
+        .mockResolvedValueOnce(
+          new Response(new Uint8Array([0x01, 0x02, 0x03]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/octet-stream' },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(new Uint8Array(zlib.gzipSync(Buffer.from(''))), {
+            status: 200,
+            headers: { 'Content-Type': 'application/gzip' },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(new Uint8Array(zlib.gzipSync(Buffer.from('<!DOCTYPE html><html></html>'))), {
+            status: 200,
+            headers: { 'Content-Type': 'application/gzip' },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(new Uint8Array(zlib.gzipSync(Buffer.from('Valid book prose content.'))), {
+            status: 200,
+            headers: { 'Content-Type': 'application/gzip' },
+          })
+        );
+
+      expect(await fetchR2BookTextStream(1342)).toMatchObject({ status: 'error', reason: 'invalid_payload' });
+      expect(await fetchR2BookTextStream(1342)).toMatchObject({ status: 'error', reason: 'invalid_payload' });
+      expect(await fetchR2BookTextStream(1342)).toMatchObject({ status: 'error', reason: 'invalid_payload' });
+      expect(await fetchR2BookTextStream(1342)).toMatchObject({ status: 'error', reason: 'invalid_payload' });
+
+      const onComplete = vi.fn();
+      const okRes = await fetchR2BookTextStream(1342, undefined, {
+        maxCacheChars: 1000,
+        onCompleteText: onComplete,
+      });
+      expect(okRes.status).toBe('ok');
+      expect(onComplete).toHaveBeenCalledWith('Valid book prose content.');
+      if (okRes.status === 'ok') {
+        await okRes.stream.cancel();
+      }
+      fetchSpy.mockRestore();
+    } finally {
+      process.env = origEnv;
+    }
+  });
+
+  it('hits exact 0-hit endpoint, full-stream close, idle timeout, abort, and dictionary timeout paths', async () => {
+    const {
+      isAllowedR2EndpointUrl,
+      fetchR2BookTextStream,
+    } = await import('./r2-client');
+    const validEnv = {
+      R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+      R2_BUCKET_NAME: 'bookarium-assets',
+      R2_ACCESS_KEY_ID: 'test-key',
+      R2_SECRET_ACCESS_KEY: 'test-secret',
+    };
+
+    // L141, L149: empty and malformed endpoint URLs
+    expect(isAllowedR2EndpointUrl('')).toBe(false);
+    expect(isAllowedR2EndpointUrl('not-a-valid-url')).toBe(false);
+
+    const origEnv = { ...process.env };
+    Object.assign(process.env, validEnv);
+    try {
+      const gzValid = new Uint8Array(zlib.gzipSync(Buffer.from('Hello full stream!')));
+      // 1. Read valid stream completely to done: true (hits close path)
+      const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response(gzValid, { status: 200, headers: { 'Content-Type': 'application/gzip' } })
+      );
+      const streamRes = await fetchR2BookTextStream(1342);
+      expect(streamRes.status).toBe('ok');
+      if (streamRes.status === 'ok') {
+        const reader = streamRes.stream.getReader();
+        const chunks: Uint8Array[] = [];
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+        }
+        expect(Buffer.concat(chunks).toString('utf8')).toBe('Hello full stream!');
+      }
+
+      // 2. Idle timeout fires when stream sits unread across chunks past streamIdleTimeoutMs
+      const largeValid = new Uint8Array(zlib.gzipSync(Buffer.alloc(300_000, 0x61)));
+      spy.mockResolvedValueOnce(
+        new Response(largeValid, { status: 200, headers: { 'Content-Type': 'application/gzip' } })
+      );
+      const idleRes = await fetchR2BookTextStream(1342, undefined, { streamIdleTimeoutMs: 15 });
+      expect(idleRes.status).toBe('ok');
+      if (idleRes.status === 'ok') {
+        const idleReader = idleRes.stream.getReader();
+        await idleReader.read();
+        await new Promise((r) => setTimeout(r, 35));
+        // Second read drains any pre-pulled chunk; third read sees the idle timeout error
+        await expect(
+          (async () => {
+            while (true) {
+              const { done } = await idleReader.read();
+              if (done) return;
+            }
+          })()
+        ).rejects.toThrow(/idle timeout/i);
+      }
+
+      // 3. External AbortController cancels active multi-chunk stream cleanly
+      const ac = new AbortController();
+      spy.mockResolvedValueOnce(
+        new Response(largeValid.slice(), { status: 200, headers: { 'Content-Type': 'application/gzip' } })
+      );
+      const abortRes = await fetchR2BookTextStream(1342, ac.signal, { streamIdleTimeoutMs: 5000 });
+      expect(abortRes.status).toBe('ok');
+      ac.abort(new Error('Client left'));
+      if (abortRes.status === 'ok') {
+        const abortReader = abortRes.stream.getReader();
+        await expect(
+          (async () => {
+            while (true) {
+              const { done } = await abortReader.read();
+              if (done) return;
+            }
+          })()
+        ).rejects.toThrow(/Client left/);
+      }
+
+      // 4. Timeout callback fires on dictionary shard helper (L1031)
+      const hangingFetch = (_url: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+          });
+        });
+      spy.mockImplementation(hangingFetch);
+      expect(await fetchR2DictionaryShard('ab', { env: validEnv, timeoutMs: 10 })).toMatchObject({
+        status: 'error',
+      });
+      spy.mockRestore();
+    } finally {
+      process.env = origEnv;
     }
   });
 });

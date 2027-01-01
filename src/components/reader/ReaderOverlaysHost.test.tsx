@@ -237,9 +237,10 @@ describe('ReaderOverlaysHost', () => {
     rerender(
       <ReaderOverlaysHost
         {...makeProps({
+          bookLanguage: 'en',
           selectionPopover: {
             isOpen: true,
-            selectedText: 'Selected passage',
+            selectedText: 'perchance',
             position: { top: 120, left: 120 },
             activeAnnotation: null,
             fellowAnnotation: null,
@@ -249,7 +250,7 @@ describe('ReaderOverlaysHost', () => {
       />
     );
     await waitFor(() => {
-      expect(screen.getAllByRole('button').length).toBeGreaterThan(0);
+      expect(screen.getByTestId('highlight-define-btn')).toBeInTheDocument();
     });
 
     rerender(

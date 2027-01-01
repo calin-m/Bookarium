@@ -11,18 +11,14 @@ import { Button } from '@/components/ui/Button';
 import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { AlertTriangle, RotateCcw, Home } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
+import {
+  CHUNK_RELOAD_STORAGE_KEY,
+  attemptOneTimeChunkReload,
+  isChunkLoadError,
+  reportClientError,
+} from '@/lib/client-error-reporter';
 
-export const CHUNK_RELOAD_STORAGE_KEY = 'bookarium-chunk-reload-path';
-
-const CHUNK_LOAD_ERROR_PATTERN =
-  /Loading chunk [\w-]+ failed|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i;
-
-export function isChunkLoadError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const errObj = error as { name?: unknown; message?: unknown };
-  if (errObj.name === 'ChunkLoadError') return true;
-  return typeof errObj.message === 'string' && CHUNK_LOAD_ERROR_PATTERN.test(errObj.message);
-}
+export { CHUNK_RELOAD_STORAGE_KEY, isChunkLoadError };
 
 export interface RouteErrorProps {
   error: Error & { digest?: string };
@@ -38,23 +34,14 @@ export default function RouteError({ error, reset, onReloadPage }: RouteErrorPro
   useEffect(() => {
     // Surface boundary exception for diagnostic tracing
     console.error('[AppRouter:FatalBoundary]', error);
-
-    if (!isChunkFault || typeof window === 'undefined') return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-
-    const currentPath = window.location.pathname || '/';
-    try {
-      if (window.sessionStorage.getItem(CHUNK_RELOAD_STORAGE_KEY) !== currentPath) {
-        window.sessionStorage.setItem(CHUNK_RELOAD_STORAGE_KEY, currentPath);
-        if (onReloadPage) {
-          onReloadPage();
-        } else {
-          window.location.reload();
-        }
-      }
-    } catch {
-      // sessionStorage may be blocked in strict privacy contexts
-    }
+    reportClientError({
+      kind: isChunkFault ? 'chunk_load' : 'boundary',
+      boundary: 'app-error',
+      name: error?.name || 'Error',
+      message: error?.message || 'Unexpected rendering fault',
+      digest: error?.digest,
+    });
+    attemptOneTimeChunkReload(error, onReloadPage);
   }, [error, isChunkFault, onReloadPage]);
 
   return (

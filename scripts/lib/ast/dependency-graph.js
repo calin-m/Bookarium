@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/ast/dependency-graph
- * @scope Layer-0 Babel 8 AST source and CLI dependency graph engine exporting `getDeterministicTextOrBinaryBytes`, `getAllSourceFiles`, `resolveImportPath`, `analyzeDependencyGraph`, `detectCircularDependencies`, `getAstParseErrors`, `detectLayerViolations`, `detectOrphanedModules`, `collectScriptFiles`, `resolveScriptRequirePath`, and `analyzeScriptsDependencyGraph`.
- * @invariant Normalize LF byte counts for text assets, separate runtime edges from `_(type)_` edges cleanly, sort all graph nodes and cycles with OS-independent codepoint order (`compareCodepoint`), walk `scripts/` recursively (excluding `data/`, `node_modules/`, and dot-directories) while capturing relative JSON `dataRequires`, and maintain zero imports from sibling `scripts/lib/ast/*` modules or `ast-parser.js`.
+ * @scope Layer-0 Babel 8 AST source and CLI dependency graph engine exporting `getDeterministicTextOrBinaryBytes`, `getAllSourceFiles`, `resolveImportPath`, `parseModuleAstCached`, `clearAstParseCache`, `analyzeDependencyGraph`, `detectCircularDependencies`, `getAstParseErrors`, `detectLayerViolations`, `detectOrphanedModules`, `collectScriptFiles`, `resolveScriptRequirePath`, and `analyzeScriptsDependencyGraph`.
+ * @invariant Normalize LF byte counts for text assets, cache read-only Babel ASTs inside a bounded `2048`-entry LRU keyed by `(absPath, cacheTag)` verifying exact `entry.source === source`, separate runtime edges from `_(type)_` edges cleanly, sort all graph nodes and cycles with OS-independent codepoint order (`compareCodepoint`), walk `scripts/` recursively (excluding `data/`, `node_modules/`, and dot-directories) while capturing relative JSON `dataRequires`, and maintain zero imports from sibling `scripts/lib/ast/*` modules or `ast-parser.js`.
  * @rationale Keeping file discovery and graph/cycle/layer/orphan analysis in a Layer-0 leaf eliminates circular requires across all AST catalog extractors.
  * @adr ADR-079, ADR-081, ADR-084
  */
@@ -12,6 +12,52 @@ const parser = require('@babel/parser');
 const traverseModule = require('@babel/traverse');
 const traverse = traverseModule.default || traverseModule;
 const { compareCodepoint } = require('../cli-common');
+
+const AST_PARSE_CACHE_MAX_ENTRIES = 2048;
+const astParseCache = new Map();
+
+/**
+ * Parses a JS/TS module with Babel and caches the read-only AST in a bounded LRU
+ * keyed by `(absPath, cacheTag)` while verifying exact `entry.source === source`.
+ */
+function parseModuleAstCached(absPath, source, options = {}) {
+  const sourceType = options.sourceType || 'module';
+  const allowReturnOutsideFunction = Boolean(options.allowReturnOutsideFunction);
+  const plugins = Array.isArray(options.plugins)
+    ? [...options.plugins].sort(compareCodepoint)
+    : ['typescript', 'jsx'];
+  const cacheKey = `${absPath}\0${sourceType}\0${allowReturnOutsideFunction ? '1' : '0'}\0${plugins.join(',')}`;
+
+  const cached = astParseCache.get(cacheKey);
+  if (cached && cached.source === source) {
+    // Refresh insertion order for LRU eviction
+    astParseCache.delete(cacheKey);
+    astParseCache.set(cacheKey, cached);
+    return cached.ast;
+  }
+
+  const ast = parser.parse(source, {
+    sourceType,
+    allowReturnOutsideFunction,
+    plugins,
+  });
+
+  if (astParseCache.size >= AST_PARSE_CACHE_MAX_ENTRIES) {
+    const oldestKey = astParseCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      astParseCache.delete(oldestKey);
+    }
+  }
+  astParseCache.set(cacheKey, { source, ast });
+  return ast;
+}
+
+/**
+ * Clears the bounded in-process Babel AST parse cache.
+ */
+function clearAstParseCache() {
+  astParseCache.clear();
+}
 
 /**
  * Computes LF-normalized UTF-8 byte length for text files (preventing CRLF vs LF
@@ -132,7 +178,7 @@ function analyzeDependencyGraph(srcDir, rootDir) {
     };
 
     try {
-      const ast = parser.parse(content, {
+      const ast = parseModuleAstCached(file, content, {
         sourceType: 'module',
         plugins: ['typescript', 'jsx'],
       });
@@ -561,7 +607,7 @@ function analyzeScriptsDependencyGraph(rootDir) {
     let parseError = null;
 
     try {
-      const ast = parser.parse(content, {
+      const ast = parseModuleAstCached(fileInfo.abs, content, {
         sourceType: 'unambiguous',
         allowReturnOutsideFunction: true,
         plugins: ['typescript', 'jsx'],
@@ -653,6 +699,8 @@ module.exports = {
   getDeterministicTextOrBinaryBytes,
   getAllSourceFiles,
   resolveImportPath,
+  parseModuleAstCached,
+  clearAstParseCache,
   analyzeDependencyGraph,
   detectCircularDependencies,
   getAstParseErrors,

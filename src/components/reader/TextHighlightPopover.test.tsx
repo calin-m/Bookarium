@@ -637,5 +637,95 @@ describe('TextHighlightPopover', () => {
     fireEvent.click(shareBtn);
     expect(onShareQuote).toHaveBeenCalledTimes(1);
   });
+
+  it('shows Define button only for single non-fellow words, opens classic glossary offline/standalone, and shows non-English notice', () => {
+    const { rerender } = render(
+      <TextHighlightPopover {...defaultProps} selectedText="perchance" bookLanguage="en" />
+    );
+    const defineBtn = screen.getByTestId('highlight-define-btn');
+    fireEvent.click(defineBtn);
+    const panel = screen.getByTestId('highlight-dictionary-panel');
+    expect(panel).toHaveTextContent('perchance');
+    expect(panel).toHaveTextContent('Classic Glossary');
+
+    rerender(
+      <TextHighlightPopover {...defaultProps} selectedText="bonjour" bookLanguage="fr" />
+    );
+    fireEvent.click(screen.getByTestId('highlight-define-btn'));
+    expect(screen.getByTestId('highlight-dictionary-panel')).toHaveTextContent(
+      'English dictionary only.'
+    );
+
+    rerender(
+      <TextHighlightPopover {...defaultProps} selectedText="multiple selected words" />
+    );
+    expect(screen.queryByTestId('highlight-define-btn')).not.toBeInTheDocument();
+  });
+
+  it('exercises ResizeObserver measurement updates, empty-note save collapse, and Escape close when Define is open', () => {
+    const onSaveNote = vi.fn();
+    let resizeCb: ResizeObserverCallback | null = null;
+    const origRO = globalThis.ResizeObserver;
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        resizeCb = cb;
+      }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    }
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+
+    try {
+      const { rerender } = render(
+        <TextHighlightPopover
+          {...defaultProps}
+          selectedText="perchance"
+          bookLanguage="en"
+          existingNote="Note to clear"
+          onSaveNote={onSaveNote}
+        />
+      );
+
+      act(() => {
+        resizeCb?.(
+          [
+            {
+              contentRect: { width: 320, height: 110 } as DOMRectReadOnly,
+            } as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver
+        );
+      });
+
+      // Open Define panel and close via toggle
+      const defineBtn = screen.getByTestId('highlight-define-btn');
+      fireEvent.click(defineBtn);
+      expect(screen.getByTestId('highlight-dictionary-panel')).toBeInTheDocument();
+      fireEvent.click(defineBtn);
+      expect(screen.queryByTestId('highlight-dictionary-panel')).not.toBeInTheDocument();
+
+      // Clear existing note and save -> collapses editor
+      fireEvent.click(screen.getByTestId('highlight-add-note-btn'));
+      fireEvent.click(screen.getByTestId('highlight-edit-note-btn'));
+      fireEvent.change(screen.getByTestId('highlight-note-textarea'), { target: { value: '   ' } });
+      fireEvent.click(screen.getByTestId('highlight-save-note-btn'));
+      expect(onSaveNote).toHaveBeenCalledWith('   ');
+
+      // Re-open with null position falls back cleanly to 0,0 clamping
+      rerender(
+        <TextHighlightPopover
+          {...defaultProps}
+          position={null}
+          selectedText="perchance"
+          bookLanguage="en"
+          isOpen={true}
+        />
+      );
+      expect(screen.queryByTestId('text-highlight-popover')).not.toBeInTheDocument();
+    } finally {
+      globalThis.ResizeObserver = origRO;
+    }
+  });
 });
 

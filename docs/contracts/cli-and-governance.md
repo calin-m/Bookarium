@@ -4,7 +4,7 @@
 
 > **Auto-Generated Contract Slice**: Compiled by [`scripts/generate-contracts-docs.js`](../../scripts/generate-contracts-docs.js) (`npm run docs:contracts` / `npm run docs:sync`). Gutenberg/R2/Wikidata/Quote CLI scripts, custom ESLint security rules, stateless SAST validators, and AST parsers.
 
-### Layer: CLI Pipelines & Governance (54 Contracted)
+### Layer: CLI Pipelines & Governance (55 Contracted)
 
 #### [`scripts/approval-gate.js`](../../scripts/approval-gate.js) *(Tier-4 Protected)*
 
@@ -17,6 +17,18 @@
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`scripts/lib/verify/pass5-docs-and-architecture.js`](../../scripts/lib/verify/pass5-docs-and-architecture.js))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`scripts/approval-gate.test.ts`](../../scripts/approval-gate.test.ts) (5 tests)
+
+#### [`scripts/build-dictionary-shards.js`](../../scripts/build-dictionary-shards.js)
+
+- **Intended Scope (`@scope`)**: Zero-dependency offline CLI compiler transforming Project Gutenberg Webster's 1913 plain text (`#29765`) or JSON seed maps into bounded 2-letter gzipped dictionary shards (`dict/en/<prefix>.json.gz`) for private Cloudflare R2 storage.
+- **Behavioral Invariants (`@invariant`)**:
+  - Enforce max `3` definitions per headword, max `240` chars per definition, and `<= 512 KiB` uncompressed JSON per shard; reject invalid/empty input paths; keep all R2 uploads strictly behind `scripts/lib/r2-sigv4.js` `isAllowedR2EndpointUrl` AWS SigV4 `PUT` at bounded concurrency `8` (`--upload`); and export `parseWebsters1913Text`, `buildDictionaryShardsMap`, and `serializeDictionaryShards` for deterministic testing.
+- **Design Rationale (`@rationale`)**:
+  - Pre-compiling public-domain classic lexicography offline avoids shipping a multi-megabyte lexicon inside the web bundle or making external dictionary API calls at runtime.
+- **Governing Decisions (`@adr`)**: [ADR-083](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md), [ADR-095](../decisions/adr-093-110.md)
+- **AST Blast Radius**: Entrypoint / zero static importers
+- **Cross-Boundary Coupling**: Helpers: `scripts/lib/r2-sigv4.js`
+- **Test Contract**: [`scripts/build-dictionary-shards.test.ts`](../../scripts/build-dictionary-shards.test.ts) (2 tests)
 
 #### [`scripts/cut-release.js`](../../scripts/cut-release.js) *(Tier-4 Protected)*
 
@@ -182,7 +194,7 @@
 
 - **Intended Scope (`@scope`)**: Layer-1 behavioral contract extractor exporting `TIER_1_CONTRACTED_MODULES`, `TIER_2_CONTRACTED_MODULES`, `TIER_3_CONTRACTED_MODULES`, `TIER_4_CONTRACTED_MODULES`, `PROTECTED_CONTRACTED_MODULES`, `CONTRACT_LAYER_ORDER`, `parseJsDocContractTags`, and `extractBehavioralContractsCatalog` across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Preserve exact Tier-1..Tier-4 protected module lists (`PROTECTED_CONTRACTED_MODULES.length` = `315` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
+  - Preserve exact Tier-1..Tier-4 protected module lists (`PROTECTED_CONTRACTED_MODULES.length` = `320` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
 - **Design Rationale (`@rationale`)**:
   - Extracting JSDoc contract parsing and protection-tier registries isolates contract taxonomy rules cleanly behind the `ast-parser.js` facade.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md)
@@ -204,15 +216,15 @@
 
 #### [`scripts/lib/ast/dependency-graph.js`](../../scripts/lib/ast/dependency-graph.js) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Layer-0 Babel 8 AST source and CLI dependency graph engine exporting `getDeterministicTextOrBinaryBytes`, `getAllSourceFiles`, `resolveImportPath`, `analyzeDependencyGraph`, `detectCircularDependencies`, `getAstParseErrors`, `detectLayerViolations`, `detectOrphanedModules`, `collectScriptFiles`, `resolveScriptRequirePath`, and `analyzeScriptsDependencyGraph`.
+- **Intended Scope (`@scope`)**: Layer-0 Babel 8 AST source and CLI dependency graph engine exporting `getDeterministicTextOrBinaryBytes`, `getAllSourceFiles`, `resolveImportPath`, `parseModuleAstCached`, `clearAstParseCache`, `analyzeDependencyGraph`, `detectCircularDependencies`, `getAstParseErrors`, `detectLayerViolations`, `detectOrphanedModules`, `collectScriptFiles`, `resolveScriptRequirePath`, and `analyzeScriptsDependencyGraph`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Normalize LF byte counts for text assets, separate runtime edges from `_(type)_` edges cleanly, sort all graph nodes and cycles with OS-independent codepoint order (`compareCodepoint`), walk `scripts/` recursively (excluding `data/`, `node_modules/`, and dot-directories) while capturing relative JSON `dataRequires`, and maintain zero imports from sibling `scripts/lib/ast/*` modules or `ast-parser.js`.
+  - Normalize LF byte counts for text assets, cache read-only Babel ASTs inside a bounded `2048`-entry LRU keyed by `(absPath, cacheTag)` verifying exact `entry.source === source`, separate runtime edges from `_(type)_` edges cleanly, sort all graph nodes and cycles with OS-independent codepoint order (`compareCodepoint`), walk `scripts/` recursively (excluding `data/`, `node_modules/`, and dot-directories) while capturing relative JSON `dataRequires`, and maintain zero imports from sibling `scripts/lib/ast/*` modules or `ast-parser.js`.
 - **Design Rationale (`@rationale`)**:
   - Keeping file discovery and graph/cycle/layer/orphan analysis in a Layer-0 leaf eliminates circular requires across all AST catalog extractors.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-081](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 4 runtime, 0 type-only ([`scripts/lib/ast-parser.js`](../../scripts/lib/ast-parser.js), [`scripts/lib/ast/architecture-catalogs.js`](../../scripts/lib/ast/architecture-catalogs.js), [`scripts/lib/ast/contracts-catalog.js`](../../scripts/lib/ast/contracts-catalog.js), [`scripts/lib/ast/cross-boundary-coupling.js`](../../scripts/lib/ast/cross-boundary-coupling.js))
 - **Cross-Boundary Coupling**: Helpers: `scripts/lib/cli-common.js`
-- **Test Contract**: [`scripts/lib/ast/dependency-graph.test.ts`](../../scripts/lib/ast/dependency-graph.test.ts) (2 tests)
+- **Test Contract**: [`scripts/lib/ast/dependency-graph.test.ts`](../../scripts/lib/ast/dependency-graph.test.ts) (3 tests)
 
 #### [`scripts/lib/ast/runtime-spec-extractor.js`](../../scripts/lib/ast/runtime-spec-extractor.js) *(Tier-4 Protected)*
 
@@ -378,7 +390,7 @@
 - **Design Rationale (`@rationale`)**:
   - Centralizing S3-compatible R2 SigV4 transport primitives into a zero-third-party-dependency module prevents duplicated cryptographic signing and allows standalone maintenance workflows such as `r2-content-scan.yml` to run on Node 24 without `npm ci`.
 - **Governing Decisions (`@adr`)**: [ADR-083](../decisions/adr-080-084.md), [ADR-085](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 7 runtime, 0 type-only ([`scripts/lib/catalog/format-reconciler.js`](../../scripts/lib/catalog/format-reconciler.js), [`scripts/lib/catalog/rdf-csv-parsers.js`](../../scripts/lib/catalog/rdf-csv-parsers.js), [`scripts/lib/r2-delta-planner.js`](../../scripts/lib/r2-delta-planner.js), [`scripts/lib/r2-sync-state.js`](../../scripts/lib/r2-sync-state.js), …)
+- **AST Blast Radius**: 8 runtime, 0 type-only ([`scripts/build-dictionary-shards.js`](../../scripts/build-dictionary-shards.js), [`scripts/lib/catalog/format-reconciler.js`](../../scripts/lib/catalog/format-reconciler.js), [`scripts/lib/catalog/rdf-csv-parsers.js`](../../scripts/lib/catalog/rdf-csv-parsers.js), [`scripts/lib/r2-delta-planner.js`](../../scripts/lib/r2-delta-planner.js), …)
 - **Cross-Boundary Coupling**: Env Vars: `R2_ACCESS_KEY_ID`, `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_SECRET_ACCESS_KEY` · Helpers: `scripts/lib/cli-common.js`
 - **Test Contract**: [`scripts/lib/r2-sigv4.test.ts`](../../scripts/lib/r2-sigv4.test.ts) (5 tests)
 

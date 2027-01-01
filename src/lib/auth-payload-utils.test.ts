@@ -150,8 +150,9 @@ describe('auth-payload-utils', () => {
     });
   });
 
-  it('sanitizes profile update payloads via explicit 14-column allowlist and enforces account-scoped pending entries', () => {
-    expect(WRITABLE_PROFILE_COLUMNS.size).toBe(14);
+  it('sanitizes profile update payloads via explicit 15-column allowlist and enforces account-scoped pending entries', () => {
+    expect(WRITABLE_PROFILE_COLUMNS.size).toBe(15);
+    expect(WRITABLE_PROFILE_COLUMNS.has('show_in_directory')).toBe(true);
     expect(WRITABLE_PROFILE_COLUMNS.has('display_name')).toBe(true);
     expect(WRITABLE_PROFILE_COLUMNS.has('username')).toBe(true);
     expect(WRITABLE_PROFILE_COLUMNS.has('preferences')).toBe(true);

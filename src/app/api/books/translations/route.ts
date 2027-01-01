@@ -21,6 +21,7 @@ import {
   parsePositiveBookId,
 } from '@/lib/api-utils';
 import { supabaseCatalogProvider } from '@/lib/catalog/supabase-provider';
+import { reportServerError } from '@/lib/server-error-reporter';
 import { CatalogProviderError } from '@/types/catalog.types';
 import {
   resolveClientCountryWithSource,
@@ -96,6 +97,14 @@ export async function GET(request: NextRequest) {
   } catch (err: unknown) {
     // Gracefully degrade to empty results with no-store to prevent edge caching error states
     const status = err instanceof CatalogProviderError && err.statusCode === 504 ? 504 : 503;
+    reportServerError({
+      event: 'api.translations_error',
+      route: '/api/books/translations',
+      method: 'GET',
+      reason: status === 504 ? 'supabase_timeout' : 'supabase_query_failed',
+      status,
+      error: err,
+    });
     return createNoStoreErrorResponse(
       'Failed to fetch translations',
       status,

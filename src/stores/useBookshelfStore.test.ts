@@ -2513,6 +2513,63 @@ describe('useBookshelfStore', () => {
       expect((persistedState.deletedBookIds as Record<string, string>)[520]).toBeDefined();
       expect(Object.keys(persistedState.deletedFavoriteBookIds as Record<string, string>)).toHaveLength(500);
     });
+
+    it('covers rehydration sanitization of legacy cloud items, outbox, and clearSavedBooks delete failure queuing', async () => {
+      // 1. onRehydrateStorage strips legacy properties from cloudBookshelfItems & resets isSyncing
+      const rehydrateCb = useBookshelfStore.persist.getOptions().onRehydrateStorage?.({} as never);
+      const mockRehydrated = {
+        isSyncing: true,
+        savedBooks: [{ ...mockBooks[0], quotes: [{ text: 'Strip me' }] }],
+        favoriteBooks: [],
+        recentBooks: [],
+        readingQueue: [],
+        deletedBookIds: {},
+        deletedFavoriteBookIds: {},
+        cloudBookshelfItems: [
+          {
+            id: 'legacy-row-id',
+            bookshelf_id: 'shelf-1',
+            user_id: 'u-reh',
+            book_id: 1342,
+            book_title: 'Legacy Title',
+            added_at: '2026-01-01T00:00:00Z',
+          },
+        ],
+        outbox: [],
+      } as unknown as ReturnType<typeof useBookshelfStore.getState>;
+      rehydrateCb?.(mockRehydrated, undefined);
+      expect(mockRehydrated.isSyncing).toBe(false);
+      expect('id' in (mockRehydrated.cloudBookshelfItems[0] as unknown as Record<string, unknown>)).toBe(false);
+      expect(mockRehydrated.cloudBookshelfItems[0].created_at).toBe('2026-01-01T00:00:00Z');
+
+      // 2. clearSavedBooks queues DELETE_BOOK on remote error
+      useBookshelfStore.setState({
+        savedBooks: [mockBooks[0]],
+        favoriteBookIds: [],
+        cloudBookshelves: [{ id: 'shelf-gen', user_id: 'u-del', name: 'General', is_default: true, is_public: true, created_at: '', updated_at: '' }],
+        cloudBookshelfItems: [{ bookshelf_id: 'shelf-gen', user_id: 'u-del', book_id: mockBooks[0].id, created_at: '' }],
+        deletedBookIds: {},
+        outbox: [],
+      });
+      mockFrom.mockImplementation(() => ({
+        delete: () => ({
+          eq: () => ({
+            eq: vi.fn().mockRejectedValue(new Error('Network down')),
+          }),
+        }),
+      }));
+      await useBookshelfStore.getState().clearSavedBooks('u-del');
+      expect(useBookshelfStore.getState().outbox.some((a) => a.type === 'DELETE_BOOK')).toBe(true);
+
+      // 3. addToQueue deduplicates, removeFromQueue removes, isInQueue reflects state
+      useBookshelfStore.setState({ readingQueue: [] });
+      useBookshelfStore.getState().addToQueue(mockBooks[0]);
+      useBookshelfStore.getState().addToQueue(mockBooks[0]);
+      expect(useBookshelfStore.getState().isInQueue(mockBooks[0].id)).toBe(true);
+      expect(useBookshelfStore.getState().readingQueue).toHaveLength(1);
+      useBookshelfStore.getState().removeFromQueue(mockBooks[0].id);
+      expect(useBookshelfStore.getState().isInQueue(mockBooks[0].id)).toBe(false);
+    });
   });
 });
 

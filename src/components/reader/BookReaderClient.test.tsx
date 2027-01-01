@@ -2842,6 +2842,45 @@ describe('Dedicated Reader Page (/read/[id])', () => {
       mockParams = { id: '1342' };
     }
   });
+
+  it('activates dual-page spread at >= 1024px and falls back to single page below 1024px without mutating pageLayout', async () => {
+    const originalMatchMedia = window.matchMedia;
+    let isWide = true;
+    const listeners = new Set<() => void>();
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('1024px') ? isWide : false,
+      media: query,
+      addEventListener: (_e: string, cb: () => void) => listeners.add(cb),
+      removeEventListener: (_e: string, cb: () => void) => listeners.delete(cb),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+      onchange: null,
+    }));
+
+    try {
+      useReaderStore.setState({ readingMode: 'paginated', pageLayout: 'spread' });
+      render(<BookReaderPage />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('reader-spread-container')).toBeInTheDocument();
+      });
+
+      act(() => {
+        isWide = false;
+        listeners.forEach((cb) => cb());
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('reader-spread-container')).not.toBeInTheDocument();
+      });
+      // Saved user preference remains intact
+      expect(useReaderStore.getState().pageLayout).toBe('spread');
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      useReaderStore.setState({ pageLayout: 'single' });
+    }
+  });
 });
 
 

@@ -38,6 +38,7 @@ const PUBLIC_PROFILE_MUTATION_KEYS = [
   'bio_book_title',
   'bio_book_author',
   'is_public',
+  'show_in_directory',
   'show_streak',
   'show_challenge',
   'show_bookshelves',
@@ -51,7 +52,7 @@ function isPreferencesOnlyPayload(payload: Record<string, unknown>): boolean {
 }
 
 const OWN_PROFILE_SELECT_COLUMNS =
-  'id, username, display_name, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at, updated_at';
+  'id, username, display_name, bio, bio_book_id, bio_book_title, bio_book_author, is_public, show_in_directory, show_streak, show_challenge, show_bookshelves, show_saved_books, show_custom_shelves, created_at, updated_at';
 
 function readPreferencesUpdatedAtMs(rawPreferences: unknown, fallbackIso?: string | null): number {
   if (rawPreferences && typeof rawPreferences === 'object' && !Array.isArray(rawPreferences)) {

@@ -227,6 +227,7 @@ describe('AccountPublicProfileSection', () => {
         bio_book_title: null,
         bio_book_author: null,
         is_public: true,
+        show_in_directory: false,
         show_streak: true,
         show_challenge: true,
         show_bookshelves: true,

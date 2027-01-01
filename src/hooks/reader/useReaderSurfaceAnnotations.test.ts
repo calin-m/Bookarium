@@ -235,4 +235,50 @@ describe('useReaderSurfaceAnnotations', () => {
     expect(flippedJumpTo).toHaveBeenCalledTimes(1);
     expect(flippedJumpTo).toHaveBeenCalledWith(1, 1);
   });
+
+  it('credits spreadRightChapterPage for Spoiler Shield visibility and right-leaf pinned bookmark state', () => {
+    const rightLeafFellow = {
+      id: 'fellow-r2',
+      bookId: 1342,
+      chapterIndex: 0,
+      chapterPage: 2,
+      selectedText: 'Right page quote',
+      color: 'amber' as const,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      isFellow: true as const,
+      fellowUserId: 'f1',
+      fellowUsername: 'alice',
+      fellowDisplayName: 'Alice',
+    };
+    const { result } = renderHook(() =>
+      useReaderSurfaceAnnotations({
+        bookAnnotations: [],
+        bookFellowAnnotations: [rightLeafFellow],
+        spoilerShieldEnabled: true,
+        activeChapterIndex: 0,
+        currentChapterPage: 1,
+        spreadRightChapterPage: 2,
+        furthestReadPosition: { chapterIndex: 0, chapterPage: 2 },
+        prevPagePreview: null,
+        nextPagePreview: null,
+        pinnedBookmark: {
+          chapterIndex: 0,
+          chapterPage: 2,
+          globalPage: 2,
+          bookmarkRow: 3,
+        },
+        chaptersWithPagination: CHAPTERS,
+        resolveReflowedAnnotationPage: vi.fn((_, page) => page),
+        urlAnnotationId: null,
+        allAnnotations: [],
+        jumpTo: vi.fn(),
+        closeDrawer: vi.fn(),
+        setActiveAnnotationTargetId: vi.fn(),
+      })
+    );
+
+    expect(result.current.activeChapterFellowAnnotations).toHaveLength(1);
+    expect(result.current.isViewingPinnedBookmarkPage).toBe(true);
+  });
 });

@@ -67,6 +67,7 @@ describe('SITE_CONFIG & STORAGE_KEYS', () => {
       expect(resolveSiteHost()).toBe('bookarium.vercel.app');
 
       // Browser-context skips server-only VERCEL_PROJECT_PRODUCTION_URL
+      vi.stubGlobal('window', {});
       process.env.VERCEL_PROJECT_PRODUCTION_URL = 'server-only.example.com';
       expect(resolveSiteUrl()).toBe('https://bookarium.vercel.app');
 

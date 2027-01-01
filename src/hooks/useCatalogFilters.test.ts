@@ -792,6 +792,46 @@ describe('view-scoped URL pagination and query parameter synchronization', () =>
     expect(result.current.queryParams.ids).toBeUndefined();
     expect(result.current.queryParams.search).toBe('1984');
   });
+
+  it('covers setViewMode cloud sync trigger, multi-item chip labels, handleResetAllFilters, and non-matching removeFilterChip', () => {
+    const { result } = renderHook(() => useCatalogFilters());
+
+    act(() => {
+      result.current.setViewMode('shelf');
+      result.current.handleTopicChange('fiction,poetry');
+      result.current.handleBookshelfChange('Category: Classics,Harvard Classics');
+      result.current.handleLanguageChange('en,fr');
+      result.current.handleEraChange('victorian,modernist');
+      result.current.handleFormatChange('text/html,application/epub+zip');
+    });
+
+    expect(result.current.activeFilterChips).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'topic', label: '2 Categories' }),
+        expect.objectContaining({ id: 'bookshelf', label: '2 Reading Lists' }),
+        expect.objectContaining({ id: 'language', label: '2 Languages' }),
+        expect.objectContaining({ id: 'era', label: '2 Historical Eras' }),
+        expect.objectContaining({ id: 'format', label: '2 Formats' }),
+      ])
+    );
+
+    act(() => {
+      result.current.handleBookshelfChange('Category: Gothic Fiction');
+    });
+    expect(result.current.activeFilterChips).toContainEqual(
+      expect.objectContaining({ id: 'bookshelf', label: 'Gothic Fiction' })
+    );
+
+    act(() => {
+      result.current.removeFilterChip('bookshelf');
+      result.current.removeFilterChip('topic');
+      result.current.removeFilterChip('search');
+      result.current.handleResetAllFilters();
+    });
+    expect(result.current.activeFilterChips).toEqual([]);
+    expect(result.current.sort).toBe('descending');
+    expect(result.current.page).toBe(1);
+  });
 });
 
 

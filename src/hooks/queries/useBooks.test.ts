@@ -1455,5 +1455,77 @@ describe('useQuoteEnrichedBooks isPoolSettled hydration signal', () => {
       canonicalizeUseBooksParams({ ids: '1342, 84, 1342', sort: '' })
     ).toEqual({ ids: '84,1342' });
   });
+
+  it('covers quote pool cache malformed/empty/quota guards and copyrighted row filtering', async () => {
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const configSpy = vi.spyOn(supabaseClientModule, 'isSupabaseConfigured').mockReturnValue(true);
+    const {
+      readCachedQuoteEnrichedBooks,
+      writeCachedQuoteEnrichedBooks,
+      QUOTE_ENRICHED_BOOKS_CACHE_KEY,
+    } = await import('./useBooks');
+
+    try {
+      clearCachedQuotePool();
+      expect(readCachedQuoteEnrichedBooks(10)).toBeUndefined();
+      window.localStorage.setItem(QUOTE_ENRICHED_BOOKS_CACHE_KEY, 'not-json');
+      expect(readCachedQuoteEnrichedBooks(10)).toBeUndefined();
+      window.localStorage.setItem(QUOTE_ENRICHED_BOOKS_CACHE_KEY, JSON.stringify({ books: [] }));
+      expect(readCachedQuoteEnrichedBooks(10)).toBeUndefined();
+
+      // Empty write is a no-op; quota error swallowed cleanly
+      writeCachedQuoteEnrichedBooks([]);
+      const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+        throw new Error('QuotaExceededError');
+      });
+      expect(() =>
+        writeCachedQuoteEnrichedBooks([
+          {
+            id: 1342,
+            title: 'Pride and Prejudice',
+            authors: [],
+            translators: [],
+            subjects: [],
+            bookshelves: [],
+            languages: ['en'],
+            copyright: false,
+            media_type: 'Text',
+            formats: {},
+            download_count: 100,
+          },
+        ])
+      ).not.toThrow();
+      setSpy.mockRestore();
+
+      // Filters copyright === true rows in /api/books?pool=quotes
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                id: 999,
+                title: 'Copyrighted',
+                copyright: true,
+                quotes: [{ chapterLabel: 'Ch', openingLine: 'O', quoteExcerpt: 'Q' }],
+              },
+              {
+                id: 1342,
+                title: 'Pride and Prejudice',
+                copyright: false,
+                quotes: [{ chapterLabel: 'Ch 1', openingLine: 'Truth', quoteExcerpt: 'Enjoyment' }],
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      );
+      const pool = await fetchQuoteEnrichedBooks(12);
+      expect(pool.map((b) => b.id)).toEqual([1342]);
+      fetchSpy.mockRestore();
+    } finally {
+      clearCachedQuotePool();
+      configSpy.mockRestore();
+    }
+  });
 });
 

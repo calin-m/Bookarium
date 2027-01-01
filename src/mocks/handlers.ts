@@ -493,6 +493,66 @@ export const handlers = [
     return HttpResponse.json({ results: [] });
   }),
 
+  // First-party client crash beacon handler (returns 204 No Content in offline/test runs)
+  http.post('/api/client-errors', () => {
+    return new HttpResponse(null, {
+      status: 204,
+      headers: { 'Cache-Control': 'private, no-store, max-age=0' },
+    });
+  }),
+
+  // Double-opt-in Public Scholar Directory handler (bounded 10 pages, non-bio projection)
+  http.get('/api/profiles/directory', ({ request }) => {
+    const url = new URL(request.url, 'http://localhost:3000');
+    const rawPage = url.searchParams.get('page');
+    const page = rawPage === null ? 1 : Number(rawPage);
+    if (!Number.isInteger(page) || page < 1 || page > 10) {
+      return HttpResponse.json({ error: 'Invalid page parameter.' }, { status: 400 });
+    }
+    return HttpResponse.json(
+      {
+        scholars: [],
+        page,
+        pageSize: 24,
+        totalCount: 0,
+        totalPages: 0,
+        hasNextPage: false,
+      },
+      {
+        status: 200,
+        headers: {
+          'Cache-Control': 'public, max-age=120, s-maxage=600, stale-while-revalidate=3600',
+          'Vercel-Cache-Tag': 'scholar-directory',
+        },
+      }
+    );
+  }),
+
+  // Classic dictionary 2-letter prefix shard proxy handler
+  http.get('/api/dictionary', ({ request }) => {
+    const url = new URL(request.url, 'http://localhost:3000');
+    const prefix = url.searchParams.get('prefix')?.trim().toLowerCase() || '';
+    if (!/^[a-z]{1,2}$/.test(prefix)) {
+      return HttpResponse.json({ error: 'Invalid dictionary prefix.' }, { status: 400 });
+    }
+    return HttpResponse.json(
+      {
+        prefix,
+        entries: {
+          alack: { pos: 'interj.', defs: ['An exclamation expressive of sorrow or regret; alas.'] },
+        },
+        source: 'cache',
+      },
+      {
+        status: 200,
+        headers: {
+          'Cache-Control': 'public, max-age=86400, s-maxage=2592000, stale-while-revalidate=2592000',
+          'Vercel-Cache-Tag': 'dictionary',
+        },
+      }
+    );
+  }),
+
   // Default catch-all Supabase PostgREST, Auth, Storage, Realtime, Functions & GraphQL handlers
   // Covers both hosted *.supabase.co projects and local Supabase CLI ports (127.0.0.1:54321 / localhost:54321)
   // Returns 503 so offline-first Zustand stores immediately fall back to local test-seeded state in <1ms without DNS/socket waits

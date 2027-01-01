@@ -13,7 +13,7 @@
 | [`decisions/adr-066-079.md`](decisions/adr-066-079.md) | `ADR-066–ADR-079` | 7 | 116.5 KB | Offline PWA, Outbox Sync, 9-Rule AST SAST & 360° Architecture |
 | [`decisions/adr-080-084.md`](decisions/adr-080-084.md) | `ADR-080–ADR-084` | 5 | 339.6 KB | 3D Hero/Catalog, System Contracts & Private R2 Delivery |
 | [`decisions/adr-085-092.md`](decisions/adr-085-092.md) | `ADR-085–ADR-092` | 7 | 96.8 KB | Active Era — Pipelines, Caching, PG Quotas, Rich Formats & ISR Hubs |
-| [`decisions/adr-093-110.md`](decisions/adr-093-110.md) | `ADR-093–ADR-110` | 1 | 10.1 KB | Active Era — Literary Compendium Reference Atlas & Card Navigation |
+| [`decisions/adr-093-110.md`](decisions/adr-093-110.md) | `ADR-093–ADR-110` | 5 | 23.3 KB | Active Era — Literary Compendium Atlas, Observability, R2 Dictionary, Spread Reader & Scholar Directory |
 
 ---
 
@@ -24,17 +24,17 @@
 | **Platform Foundation, Routing & State** | `ADR-001`, `ADR-003`, `ADR-004`, `ADR-007`, `ADR-009`, `ADR-021`, `ADR-058` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-036-065.md`](decisions/adr-036-065.md) |
 | **Catalog, Search & Discovery Hubs** | `ADR-008`, `ADR-038`, `ADR-053`, `ADR-080`, `ADR-090`, `ADR-091`, `ADR-092` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-036-065.md`](decisions/adr-036-065.md), [`adr-080-084.md`](decisions/adr-080-084.md), [`adr-085-092.md`](decisions/adr-085-092.md) |
 | **Compendium Reference Atlas & Dossiers** | `ADR-093` | [`adr-093-110.md`](decisions/adr-093-110.md) |
-| **Focus Reader, Rich Archives, TTS & Highlights** | `ADR-010`, `ADR-012`, `ADR-017`, `ADR-018`, `ADR-019`, `ADR-068`, `ADR-074`, `ADR-089` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-066-079.md`](decisions/adr-066-079.md), [`adr-085-092.md`](decisions/adr-085-092.md) |
+| **Focus Reader, Rich Archives, TTS & Highlights** | `ADR-010`, `ADR-012`, `ADR-017`, `ADR-018`, `ADR-019`, `ADR-068`, `ADR-074`, `ADR-089`, `ADR-095`, `ADR-096` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-066-079.md`](decisions/adr-066-079.md), [`adr-085-092.md`](decisions/adr-085-092.md), [`adr-093-110.md`](decisions/adr-093-110.md) |
 | **Offline PWA, IndexedDB & Outbox Sync** | `ADR-005`, `ADR-013`, `ADR-014`, `ADR-020`, `ADR-035`, `ADR-069`, `ADR-070`, `ADR-072` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-066-079.md`](decisions/adr-066-079.md) |
 | **Copyright, Geo-IP, Legal & Privacy** | `ADR-036`, `ADR-042`, `ADR-044` | [`adr-036-065.md`](decisions/adr-036-065.md) |
-| **Fellowship, Symposiums, Habits & Profiles** | `ADR-027`, `ADR-030`, `ADR-033`, `ADR-055` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-036-065.md`](decisions/adr-036-065.md) |
-| **Cloudflare R2, Caching & Ingestion Pipelines** | `ADR-040`, `ADR-082`, `ADR-083`, `ADR-084`, `ADR-085`, `ADR-086`, `ADR-087` | [`adr-036-065.md`](decisions/adr-036-065.md), [`adr-080-084.md`](decisions/adr-080-084.md), [`adr-085-092.md`](decisions/adr-085-092.md) |
-| **Security, CSP, Analytics & Technical SEO** | `ADR-015`, `ADR-016`, `ADR-022`, `ADR-073` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-066-079.md`](decisions/adr-066-079.md) |
+| **Fellowship, Symposiums, Habits & Profiles** | `ADR-027`, `ADR-030`, `ADR-033`, `ADR-055`, `ADR-097` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-036-065.md`](decisions/adr-036-065.md), [`adr-093-110.md`](decisions/adr-093-110.md) |
+| **Cloudflare R2, Caching & Ingestion Pipelines** | `ADR-040`, `ADR-082`, `ADR-083`, `ADR-084`, `ADR-085`, `ADR-086`, `ADR-087`, `ADR-094` | [`adr-036-065.md`](decisions/adr-036-065.md), [`adr-080-084.md`](decisions/adr-080-084.md), [`adr-085-092.md`](decisions/adr-085-092.md), [`adr-093-110.md`](decisions/adr-093-110.md) |
+| **Security, CSP, Analytics & Technical SEO** | `ADR-015`, `ADR-016`, `ADR-022`, `ADR-073`, `ADR-094` | [`adr-001-035.md`](decisions/adr-001-035.md), [`adr-066-079.md`](decisions/adr-066-079.md), [`adr-093-110.md`](decisions/adr-093-110.md) |
 | **Living Architecture & System Contracts** | `ADR-079`, `ADR-081` | [`adr-066-079.md`](decisions/adr-066-079.md), [`adr-080-084.md`](decisions/adr-080-084.md) |
 
 ---
 
-## ✅ Active ADR Index (51 Canonical ADRs)
+## ✅ Active ADR Index (55 Canonical ADRs)
 
 | ID | Title | Status | Slice |
 | :--- | :--- | :--- | :--- |
@@ -89,6 +89,10 @@
 | `ADR-091` | Pre-Aggregated Catalog Taxonomies, Multi-Facet Discovery Authority Graph & Service Worker Shell Trim | Accepted | [`adr-085-092.md`](decisions/adr-085-092.md) |
 | `ADR-092` | Dual Route-Group Rendering Architecture (`(app)` Nonce-CSP Dynamic vs. `(public)` Static/ISR), Content-Route Proxy Isolation & Bounded Crawl-Budget SEO | Accepted (Evolved) | [`adr-085-092.md`](decisions/adr-085-092.md) |
 | `ADR-093` | Literary Compendium Reference Atlas, Interactive Author/Book Dossier & Card Title/Author Navigation | Accepted | [`adr-093-110.md`](decisions/adr-093-110.md) |
+| `ADR-094` | Zero-Tracker Full-Stack Observability, Quota-Proof First-Party Client Crash Beacon & Twice-Weekly Supabase Keep-Alive | Accepted | [`adr-093-110.md`](decisions/adr-093-110.md) |
+| `ADR-095` | Private R2 2-Letter Classic Dictionary Shards & Archaic In-Reader Lookup | Accepted | [`adr-093-110.md`](decisions/adr-093-110.md) |
+| `ADR-096` | Dual-Page Open-Book Spread Reader Mode & 20-Key Scholar Preferences | Accepted | [`adr-093-110.md`](decisions/adr-093-110.md) |
+| `ADR-097` | Zero-UGC Seasonal Reading Challenges & Double-Opt-In Public Scholar Directory | Accepted | [`adr-093-110.md`](decisions/adr-093-110.md) |
 
 ---
 

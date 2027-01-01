@@ -5,7 +5,7 @@ Thank you for your interest in contributing to **Bookarium**! We welcome bug rep
 Bookarium is built on three immutable engineering tenets:
 1. **Public Domain Integrity**: 100% legal, open public domain literature (Project Gutenberg Public Domain, filtered per country). All API queries strictly enforce `copyright=false`.
 2. **Zero Paid Keys for End Users**: Readers browse, read, and listen without third-party paid API keys, subscriptions, or mandatory account creation *(production self-hosting requires configuring Supabase + private Cloudflare R2 storage; local tests and offline UI previews run without external secrets)*.
-3. **Rigorous Quality Engine**: Zero regressions, 100% 1:1 co-located testing with tiered `95/95/92/85` test coverage (`Lines >= 95%`, `Statements >= 95%`, `Functions >= 92%`, `Branches >= 85%`), and automated AST-driven documentation synchronization.
+3. **Rigorous Quality Engine**: Zero regressions, 100% 1:1 co-located testing with tiered `96/96/93/86` test coverage (`Lines >= 96%`, `Statements >= 96%`, `Functions >= 93%`, `Branches >= 86%`), and automated AST-driven documentation synchronization.
 
 ---
 
@@ -103,7 +103,7 @@ npm run docs:sync:fast
 ```bash
 npm run verify
 ```
-Runs the full **7-Gateway Quality Engine** (Passes `0.5`–`7`: secret & AST boundary scan, 7-Pillar SAST & 9-rule `bookarium-security` request-taint analysis, TypeScript strict typecheck, Vitest MSW & UI coverage enforcing `Lines >= 95%`, `Statements >= 95%`, `Functions >= 92%`, `Branches >= 85%` [`95/95/92/85`] across `476` suites), Pass 4/5 `npm run docs:sync` + ADR/schema/19-doc governance parity, Pass 6 ESLint `--max-warnings 0` & Knip, and Pass 7 production build + live `127.0.0.1` HTTP smoke probe. See [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md) for the complete per-pass matrix and console telemetry reference.
+Runs the full **7-Gateway Quality Engine** (Passes `0.5`–`7`: secret & AST boundary scan, 7-Pillar SAST & 9-rule `bookarium-security` request-taint analysis, TypeScript strict typecheck, Vitest MSW & UI coverage enforcing `Lines >= 96%`, `Statements >= 96%`, `Functions >= 93%`, `Branches >= 86%` [`96/96/93/86`] across `494` suites), Pass 4/5 `npm run docs:sync` + ADR/schema/19-doc governance parity, Pass 6 ESLint `--max-warnings 0` & Knip, and Pass 7 production build + live `127.0.0.1` HTTP smoke probe. See [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md) for the complete per-pass matrix and console telemetry reference.
 
 ---
 

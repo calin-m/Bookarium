@@ -1169,4 +1169,63 @@ describe('useReaderSession', () => {
       mockRestore.mockRestore();
     }
   });
+
+  it('steps chapter-aligned odd/even dual-page spreads (±2), credits right leaf progress/high-water, and tracks right-leaf bookmarks', () => {
+    const spreadChapters = [
+      { ...mockChapters[0], pageCount: 3, startPageNumber: 1, pages: ['Ch1 P1', 'Ch1 P2', 'Ch1 P3'] },
+      { ...mockChapters[1], pageCount: 2, startPageNumber: 4, pages: ['Ch2 P1', 'Ch2 P2'] },
+    ];
+    const { result } = renderHook(() =>
+      useReaderSession({
+        numericId: 920,
+        hasMounted: true,
+        chaptersWithPagination: spreadChapters,
+        totalVolumePages: 5,
+        fontSize: 18,
+        readingMode: 'paginated',
+        isSpreadActive: true,
+      })
+    );
+
+    expect(result.current.spreadLeftPage).toBe(1);
+    expect(result.current.spreadRightPage).toBe(2);
+    expect(result.current.currentPageText).toBe('Ch1 P1');
+    expect(result.current.rightPageText).toBe('Ch1 P2');
+    expect(result.current.currentGlobalRightPage).toBe(2);
+    expect(result.current.maxVisibleGlobalPage).toBe(2);
+    expect(result.current.furthestReadPosition).toEqual({ chapterIndex: 0, chapterPage: 2 });
+
+    // Pin bookmark on right leaf (page 2)
+    act(() => {
+      result.current.setBookmarkRow(3, 'Ch1 P2', { targetChapterPage: 2 });
+    });
+    expect(result.current.bookmarkSide).toBe('right');
+    expect(result.current.bookmarkRow).toBe(3);
+
+    // Step forward +2 to trailing odd page 3 of chapter 1 (right leaf is null)
+    act(() => {
+      result.current.handleNextPage();
+    });
+    expect(result.current.spreadLeftPage).toBe(3);
+    expect(result.current.spreadRightPage).toBeNull();
+    expect(result.current.rightPageText).toBe('');
+    expect(result.current.bookmarkSide).toBeNull();
+
+    // Step forward crosses to chapter 2 page 1–2
+    act(() => {
+      result.current.handleNextPage();
+    });
+    expect(result.current.activeChapterIndex).toBe(1);
+    expect(result.current.spreadLeftPage).toBe(1);
+    expect(result.current.spreadRightPage).toBe(2);
+    expect(result.current.volumeProgress).toBe(100);
+
+    // Step back aligns to odd spread start of chapter 1 (page 3)
+    act(() => {
+      result.current.handlePrevPage();
+    });
+    expect(result.current.activeChapterIndex).toBe(0);
+    expect(result.current.spreadLeftPage).toBe(3);
+    expect(result.current.spreadRightPage).toBeNull();
+  });
 });

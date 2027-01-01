@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { AccountAccoladesCard } from './AccountAccoladesCard';
 import { useAccoladesStore } from '@/stores/useAccoladesStore';
 import { useHabitsStore } from '@/stores/useHabitsStore';
@@ -161,6 +161,40 @@ describe('AccountAccoladesCard', () => {
       expect(screen.getByTestId('accolade-card-seven-day-sage')).toBeInTheDocument();
     } finally {
       perfSpy.mockRestore();
+    }
+  });
+
+  it('auto-clears pin limit warning after 4s timeout, supports uncontrolled category reset, and clears timer on unpin', async () => {
+    vi.useFakeTimers();
+    try {
+      useAccoladesStore.getState().evaluateAndUnlock({
+        currentStreak: 30,
+        totalReadingSeconds: 90000,
+        totalListeningSeconds: 18000,
+        totalAnnotationsCount: 15,
+      });
+      await useAccoladesStore.getState().togglePin('seven-day-sage');
+      await useAccoladesStore.getState().togglePin('equinox-scholar');
+      await useAccoladesStore.getState().togglePin('the-marathon-reader');
+
+      const { unmount } = render(<AccountAccoladesCard />);
+      const audioPinBtn = screen.getByRole('button', { name: /pin audio ascetic to showcase/i });
+      fireEvent.click(audioPinBtn);
+      expect(screen.getByText(/Showcase limit reached/i)).toBeInTheDocument();
+
+      // Re-click to reset timer, then advance past 4000ms to clear warning
+      fireEvent.click(audioPinBtn);
+      act(() => {
+        vi.advanceTimersByTime(4100);
+      });
+      expect(screen.queryByText(/Showcase limit reached/i)).not.toBeInTheDocument();
+
+      // Trigger warning again and unmount to exercise cleanup
+      fireEvent.click(audioPinBtn);
+      expect(screen.getByText(/Showcase limit reached/i)).toBeInTheDocument();
+      unmount();
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

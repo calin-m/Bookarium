@@ -1730,6 +1730,71 @@ describe('offline-storage (IndexedDB engine)', () => {
 
       vi.stubGlobal('indexedDB', origIdb);
     });
+
+    it('patches placeholder authors via patchOfflineBookAuthors while preserving authentic authors', async () => {
+      const { patchOfflineBookAuthors, getAllOfflineBookMetasAndUsage } = await import(
+        './offline-storage'
+      );
+      const origIdb = (globalThis as { indexedDB?: unknown }).indexedDB;
+      const storeMap = new Map<number, Record<string, unknown>>([
+        [1, { bookId: 1, title: 'Book 1', text: 'abc', authors: [{ name: 'Anonymous' }] }],
+        [2, { bookId: 2, title: 'Book 2', text: 'def', authors: [{ name: 'Austen, Jane' }] }],
+      ]);
+      const putSpy = vi.fn((rec: Record<string, unknown>) => {
+        storeMap.set(Number(rec.bookId), rec);
+        const r: { onsuccess: (() => void) | null; onerror: (() => void) | null } = {
+          onsuccess: null,
+          onerror: null,
+        };
+        setTimeout(() => r.onsuccess?.(), 0);
+        return r;
+      });
+      const fakeDb = {
+        objectStoreNames: { contains: () => true },
+        transaction: () => ({
+          onerror: null,
+          objectStore: () => ({
+            get: (id: number) => {
+              const r: { result: unknown; onsuccess: (() => void) | null; onerror: (() => void) | null } = {
+                result: storeMap.get(id),
+                onsuccess: null,
+                onerror: null,
+              };
+              setTimeout(() => r.onsuccess?.(), 0);
+              return r;
+            },
+            put: putSpy,
+            getAll: () => {
+              const r: { result: unknown; onsuccess: (() => void) | null; onerror: (() => void) | null } = {
+                result: Array.from(storeMap.values()),
+                onsuccess: null,
+                onerror: null,
+              };
+              setTimeout(() => r.onsuccess?.(), 0);
+              return r;
+            },
+          }),
+        }),
+      };
+      vi.stubGlobal('indexedDB', {
+        open: () => {
+          const r: { result: unknown; onsuccess: (() => void) | null } = { result: fakeDb, onsuccess: null };
+          setTimeout(() => r.onsuccess?.(), 0);
+          return r;
+        },
+      });
+
+      await patchOfflineBookAuthors(1, [{ name: 'Dickens, Charles', birth_year: 1812, death_year: 1870 }]);
+      await patchOfflineBookAuthors(2, [{ name: 'Overwrite Attempt', birth_year: 1900, death_year: 1950 }]);
+      await patchOfflineBookAuthors(999, [{ name: 'Missing', birth_year: 1900, death_year: 1950 }]);
+      expect(putSpy).toHaveBeenCalledTimes(1);
+      expect((storeMap.get(1)?.authors as Array<{ name: string }>)[0].name).toBe('Dickens, Charles');
+      expect((storeMap.get(2)?.authors as Array<{ name: string }>)[0].name).toBe('Austen, Jane');
+
+      const metasAndUsage = await getAllOfflineBookMetasAndUsage();
+      expect(metasAndUsage.books).toHaveLength(2);
+      vi.stubGlobal('indexedDB', origIdb);
+    });
   });
 });
 

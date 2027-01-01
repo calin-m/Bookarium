@@ -6,6 +6,12 @@
  * @adr ADR-073, ADR-085, ADR-092
  */
 
+import {
+  extractSanitizedErrorMessage,
+  reportServerError,
+  stripPathQueryAndHash,
+} from '@/lib/server-error-reporter';
+
 export interface InstrumentationRequestInfo {
   path: string;
   method: string;
@@ -33,18 +39,6 @@ export interface SanitizedRequestErrorLog {
   message: string;
 }
 
-function stripQueryAndHash(rawPath: string): string {
-  const safe = String(rawPath || '').trim();
-  if (!safe) return '/';
-  const queryIdx = safe.indexOf('?');
-  const hashIdx = safe.indexOf('#');
-  let cutIdx = safe.length;
-  if (queryIdx !== -1 && queryIdx < cutIdx) cutIdx = queryIdx;
-  if (hashIdx !== -1 && hashIdx < cutIdx) cutIdx = hashIdx;
-  const cleaned = safe.slice(0, cutIdx);
-  return cleaned || '/';
-}
-
 /**
  * Formats an unhandled Next.js request error into a single sanitized structured JSON payload
  * safe for server runtime logs (strips query strings/fragments, excludes headers and cookies).
@@ -54,12 +48,6 @@ export function formatSanitizedRequestErrorLog(
   request: InstrumentationRequestInfo,
   context: InstrumentationErrorContext
 ): SanitizedRequestErrorLog {
-  const rawMessage =
-    err instanceof Error
-      ? err.message
-      : typeof err === 'string'
-        ? err
-        : 'Unknown server request error';
   const digest =
     err && typeof err === 'object' && 'digest' in err && typeof err.digest === 'string'
       ? err.digest
@@ -69,12 +57,12 @@ export function formatSanitizedRequestErrorLog(
     level: 'error',
     event: 'nextjs.request_error',
     method: String(request?.method || 'GET').toUpperCase(),
-    path: stripQueryAndHash(request?.path || '/'),
+    path: stripPathQueryAndHash(request?.path || '/'),
     routerKind: String(context?.routerKind || 'App Router'),
-    routePath: stripQueryAndHash(context?.routePath || '/'),
+    routePath: stripPathQueryAndHash(context?.routePath || '/'),
     routeType: String(context?.routeType || 'render'),
     digest,
-    message: rawMessage.slice(0, 500),
+    message: extractSanitizedErrorMessage(err, 'Unknown server request error'),
   };
 }
 
@@ -94,5 +82,15 @@ export function onRequestError(
   context: InstrumentationErrorContext
 ): void {
   const payload = formatSanitizedRequestErrorLog(err, request, context);
-  console.error(JSON.stringify(payload));
+  reportServerError({
+    event: payload.event,
+    method: payload.method,
+    path: payload.path,
+    routerKind: payload.routerKind,
+    routePath: payload.routePath,
+    routeType: payload.routeType,
+    digest: payload.digest,
+    message: payload.message,
+    reason: payload.routeType,
+  });
 }

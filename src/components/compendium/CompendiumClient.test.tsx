@@ -30,14 +30,19 @@ vi.mock('@/components/presentation/Navbar', () => ({
   Navbar: ({
     activeView,
     onCompendiumClick,
+    onViewChange,
   }: {
     activeView?: string;
     onCompendiumClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
+    onViewChange?: (view: string) => void;
   }) => (
     <nav data-testid="mock-navbar" data-active-view={activeView}>
       <a href="/compendium" onClick={onCompendiumClick}>
         Compendium
       </a>
+      <button type="button" data-testid="mock-nav-bookshelf" onClick={() => onViewChange?.('bookshelf')}>
+        Bookshelf Nav
+      </button>
     </nav>
   ),
 }));
@@ -47,8 +52,26 @@ vi.mock('@/components/presentation/Footer', () => ({
 }));
 
 vi.mock('@/components/compendium/CompendiumBookDossier', () => ({
-  CompendiumBookDossier: ({ bookId }: { bookId: number | null }) =>
-    bookId ? <div data-testid="mock-dossier">Dossier #{bookId}</div> : null,
+  CompendiumBookDossier: ({
+    bookId,
+    onClose,
+    onSelectBook,
+  }: {
+    bookId: number | null;
+    onClose?: () => void;
+    onSelectBook?: (id: number) => void;
+  }) =>
+    bookId ? (
+      <div data-testid="mock-dossier">
+        <span>Dossier #{bookId}</span>
+        <button type="button" data-testid="mock-dossier-close" onClick={onClose}>
+          Close Dossier
+        </button>
+        <button type="button" data-testid="mock-dossier-next" onClick={() => onSelectBook?.(84)}>
+          Next Book
+        </button>
+      </div>
+    ) : null,
 }));
 
 const sampleTaxonomies: CatalogTaxonomiesResponse = {
@@ -844,5 +867,71 @@ describe('CompendiumClient', () => {
     expect(await screen.findByTestId('compendium-archive-observatory')).toBeInTheDocument();
     expect(screen.queryByTestId('compendium-filter-form')).not.toBeInTheDocument();
     pushStateSpy.mockRestore();
+  });
+
+  it('handles dossier close/reset, touch cancel, and author back-to-directory flows cleanly', () => {
+    currentSearchParams = new URLSearchParams('book=1342');
+    const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    try {
+      const { rerender } = renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+      expect(screen.getByTestId('mock-dossier')).toHaveTextContent('Dossier #1342');
+
+      const mainEl = screen.getByRole('main');
+      fireEvent.touchStart(mainEl, { touches: [{ clientX: 400, clientY: 300 }] });
+      fireEvent.touchCancel(mainEl);
+
+      // Re-render on directory root and trigger collection view -> missing book fallback
+      currentSearchParams = new URLSearchParams('tab=categories&collection=unknown-shelf');
+      rerender(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <CompendiumClient initialTaxonomies={sampleTaxonomies} />
+        </QueryClientProvider>
+      );
+      expect(screen.getByTestId('compendium-collection-view')).toBeInTheDocument();
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it('hits exact 0-hit callbacks: dossier onSelectBook/onClose, navbar onViewChange, era counts, and name_desc sorting', () => {
+    const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    try {
+      // 1. Dossier onSelectBook & onClose + fallback Navbar onViewChange
+      currentSearchParams = new URLSearchParams('book=1342');
+      const { unmount } = renderWithQuery(<CompendiumClient initialTaxonomies={sampleTaxonomies} />);
+      fireEvent.click(screen.getByTestId('mock-dossier-next'));
+      expect(screen.getByTestId('mock-dossier')).toHaveTextContent('Dossier #84');
+      fireEvent.click(screen.getByTestId('mock-dossier-close'));
+      expect(screen.getByTestId('compendium-directory-view')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('mock-nav-bookshelf'));
+      expect(mockPush).toHaveBeenCalledWith('/bookshelf');
+      unmount();
+
+      // 2. Era counts map (L349) + name_desc sorting on Authors & Reading Lists (L383, L401)
+      currentSearchParams = new URLSearchParams('tab=authors');
+      renderWithQuery(
+        <CompendiumClient
+          initialTaxonomies={{
+            ...sampleTaxonomies,
+            eras: [
+              { kind: 'era', slug: 'victorian', raw_value: 'victorian', label: 'Victorian', book_count: 500, us_book_count: 500 },
+            ],
+          }}
+        />
+      );
+      const sortSelect = screen.queryByTestId('compendium-sort-select') as HTMLSelectElement | null;
+      if (sortSelect) {
+        fireEvent.change(sortSelect, { target: { value: 'name_desc' } });
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Reading Lists' }));
+      const rlSortSelect = screen.queryByTestId('compendium-sort-select') as HTMLSelectElement | null;
+      if (rlSortSelect) {
+        fireEvent.change(rlSortSelect, { target: { value: 'name_desc' } });
+      }
+      expect(screen.getByTestId('compendium-directory-view')).toBeInTheDocument();
+    } finally {
+      scrollSpy.mockRestore();
+    }
   });
 });

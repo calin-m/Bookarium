@@ -150,6 +150,18 @@ export const ACCOLADES_CATALOG: AccoladeDefinition[] = [
     evaluate: (ctx) => (ctx.historicalErasExplored ? ctx.historicalErasExplored.length : 0),
   },
   {
+    id: 'seasonal-anthologist',
+    title: 'Seasonal Anthologist',
+    latinMotto: 'Per Annum Litterarum',
+    description: 'Complete a curated seasonal reading anthology challenge of 3 public domain volumes.',
+    tier: 'gold',
+    category: 'exploration',
+    iconName: 'Sparkles',
+    target: 1,
+    unit: 'anthology',
+    evaluate: (ctx) => ctx.completedSeasonalChallengesCount || 0,
+  },
+  {
     id: 'commonplace-scholar',
     title: 'Commonplace Scholar',
     latinMotto: 'Florilegium',

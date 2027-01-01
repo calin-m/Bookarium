@@ -50,5 +50,15 @@ describe('GlobalError Component', () => {
     expect(screen.getByText(/digest: global-digest-99/i)).toBeInTheDocument();
     expect(consoleErrorSpy).toHaveBeenCalledWith('[AppRouter:RootLayoutFault]', testError);
   });
+
+  it('includes inline fallback styles and handles ChunkLoadError copy', () => {
+    const chunkError = Object.assign(new Error('Loading chunk 77 failed'), {
+      name: 'ChunkLoadError',
+    });
+    const { container } = render(<GlobalError error={chunkError} reset={vi.fn()} />);
+
+    expect(screen.getByRole('heading', { name: /updated edition available/i })).toBeInTheDocument();
+    expect(container.querySelector('[style]')).not.toBeNull();
+  });
 });
 

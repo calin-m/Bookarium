@@ -8,6 +8,7 @@ import {
   ANNOTATION_OUTBOX_DISPATCHERS,
   resolveFellowIdentityMap,
   generateValidAnnotationUuid,
+  getAnnotationLastSyncedAt,
   markAnnotationSyncDirtyIfInFlight,
   appendAnnotationOutboxItem,
   withUserOutboxDirty,
@@ -598,6 +599,8 @@ describe('annotation-cloud-sync', () => {
       expect(sliceState.annotations[0].selectedText).toBe('Remote newer text');
       expect(sliceState.annotations[0].bookTitle).toBe('Pride and Prejudice');
       expect(upsertSpy).not.toHaveBeenCalled();
+      expect(typeof getAnnotationLastSyncedAt('u-ann-lww')).toBe('number');
+      expect(getAnnotationLastSyncedAt('u-never-synced')).toBeUndefined();
     } finally {
       clientSpy.mockRestore();
       invalidateAnnotationSyncCooldown();

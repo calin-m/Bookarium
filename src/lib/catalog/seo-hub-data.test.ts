@@ -541,4 +541,55 @@ describe('seo-hub-data SSR discovery gateways', () => {
     const runtimeFallback = await fetchCatalogTaxonomiesByKind('author');
     expect(runtimeFallback.length).toBeGreaterThan(0);
   });
+
+  it('handles non-PGRST202 RPC errors and empty/degraded Supabase page > 1 responses gracefully', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://valid-project.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'valid-anon-key-12345');
+
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const rpcMock = vi.fn().mockReturnValue({
+      abortSignal: vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: '57014', message: 'statement timeout' },
+      }),
+    });
+    const emptyAbort = vi.fn().mockResolvedValue({ data: [], error: null });
+    const tableMock = vi.fn().mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          neq: vi.fn().mockReturnValue({
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockReturnValue({ abortSignal: emptyAbort }),
+              limit: vi.fn().mockReturnValue({ abortSignal: emptyAbort }),
+            }),
+            lte: vi.fn().mockReturnValue({
+              gte: vi.fn().mockReturnValue({
+                order: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockReturnValue({ abortSignal: emptyAbort }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    });
+    vi.spyOn(supabaseClientModule, 'createClient').mockImplementation(
+      () =>
+        ({ rpc: rpcMock, from: tableMock }) as unknown as ReturnType<
+          typeof supabaseClientModule.createClient
+        >
+    );
+
+    // Non-PGRST202 error on collection/language hubs falls back to curated books (empty for non-curated 'fr' / page 2)
+    expect(await fetchCollectionHubBooks('Nonexistent Collection', 'US', 2)).toEqual([]);
+    expect(await fetchLanguageHubBooks('fr', 'US')).toEqual([]);
+    expect(rpcMock).toHaveBeenCalled();
+
+    // Empty Supabase rows for popular page 2 return [] cleanly
+    expect(await fetchPopularBooks('US', 2)).toEqual([]);
+
+    // Empty era query falls back to curated matches using birth/death/missing lifespan heuristics
+    const eraResult = await fetchEraHubBooks(ERA_HUBS[0].slug, 'US');
+    expect(Array.isArray(eraResult)).toBe(true);
+  });
 });

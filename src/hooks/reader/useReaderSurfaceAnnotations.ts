@@ -2,7 +2,8 @@
 
 /**
  * @module src/hooks/reader/useReaderSurfaceAnnotations
- * @scope Monotonic Spoiler Shield filtering (`resolveSpoilerShieldBoundary` + `isFellowAnnotationVisibleUnderShield`) across active and adjacent curl sheets, one-shot `appliedUrlAnnotationIdRef` + `jumpToRef` URL annotation deep-linking dismissed cleanly on page turns (`dismissAnnotationTarget`), pinned bookmark reflow resolution, and unified jump handling for `BookReaderClient.tsx`.
+ * @scope Monotonic Spoiler Shield filtering (`resolveSpoilerShieldBoundary` + `isFellowAnnotationVisibleUnderShield`) across active single/dual-page spreads and adjacent curl sheets, one-shot `appliedUrlAnnotationIdRef` + `jumpToRef` URL annotation deep-linking dismissed cleanly on page turns (`dismissAnnotationTarget`), pinned bookmark reflow resolution across left or right spread leaves, and unified jump handling for `BookReaderClient.tsx`.
+ * @adr ADR-019, ADR-068, ADR-080, ADR-096
  */
 
 import { useMemo, useCallback, useEffect, useRef } from 'react';
@@ -23,6 +24,7 @@ export interface UseReaderSurfaceAnnotationsParams {
   spoilerShieldEnabled: boolean;
   activeChapterIndex: number;
   currentChapterPage: number;
+  spreadRightChapterPage?: number | null;
   furthestReadPosition: ReadingCoordinate;
   prevPagePreview: ReaderAdjacentPagePreview | null;
   nextPagePreview: ReaderAdjacentPagePreview | null;
@@ -51,6 +53,7 @@ export function useReaderSurfaceAnnotations({
   spoilerShieldEnabled,
   activeChapterIndex,
   currentChapterPage,
+  spreadRightChapterPage = null,
   furthestReadPosition,
   prevPagePreview,
   nextPagePreview,
@@ -119,10 +122,15 @@ export function useReaderSurfaceAnnotations({
     return bookAnnotations.filter((a) => a.chapterIndex === activeChapterIndex);
   }, [bookAnnotations, activeChapterIndex]);
 
+  const effectiveSpoilerPage =
+    spreadRightChapterPage != null
+      ? Math.max(currentChapterPage, spreadRightChapterPage)
+      : currentChapterPage;
+
   const activeChapterFellowAnnotations = useMemo(() => {
     const boundary = resolveSpoilerShieldBoundary({
       activeChapterIndex,
-      activeChapterPage: currentChapterPage,
+      activeChapterPage: effectiveSpoilerPage,
       furthestChapterIndex: furthestReadPosition.chapterIndex,
       furthestChapterPage: furthestReadPosition.chapterPage,
     });
@@ -134,7 +142,7 @@ export function useReaderSurfaceAnnotations({
   }, [
     bookFellowAnnotations,
     activeChapterIndex,
-    currentChapterPage,
+    effectiveSpoilerPage,
     furthestReadPosition.chapterIndex,
     furthestReadPosition.chapterPage,
     spoilerShieldEnabled,
@@ -211,7 +219,9 @@ export function useReaderSurfaceAnnotations({
   const isViewingPinnedBookmarkPage = Boolean(
     resolvedPinnedBookmark &&
       activeChapterIndex === resolvedPinnedBookmark.chapterIndex &&
-      currentChapterPage === resolvedPinnedBookmark.chapterPage
+      (currentChapterPage === resolvedPinnedBookmark.chapterPage ||
+        (spreadRightChapterPage != null &&
+          spreadRightChapterPage === resolvedPinnedBookmark.chapterPage))
   );
 
   const handleJumpToAnnotation = useCallback(

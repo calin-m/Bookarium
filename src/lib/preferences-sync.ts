@@ -1,14 +1,15 @@
 /**
  * @module src/lib/preferences-sync
- * @scope Cross-store scholar preferences coordinator bundling active display/narration/library-browsing settings (19-key cloud snapshot; keeping `speechVoiceURI` and `offlineStorageLimitMb` strictly device-local), `customDefaults` presets, write-only pre-sign-out flushing (`flushPendingPreferencesCloudSync`), and LWW `public.profiles.preferences` cloud sync.
- * @invariant Sanitize every untrusted local or cloud field through `sanitizePreferencesSnapshot` with clamped numeric bounds and strict enum allowlists (safely ignoring legacy `speechVoiceURI` keys in older cloud payloads so OS Web Speech URIs never overwrite across devices), and resolve adaptive baseline font sizing (`resolveDefaultReaderFontSize`) and hardware-tier page transitions (`resolveDefaultPageTransition`) via `getFactoryPreferences`.
+ * @scope Cross-store scholar preferences coordinator bundling active display/narration/library-browsing settings (20-key cloud snapshot; keeping `speechVoiceURI` and `offlineStorageLimitMb` strictly device-local), `customDefaults` presets, write-only pre-sign-out flushing (`flushPendingPreferencesCloudSync`), and LWW `public.profiles.preferences` cloud sync.
+ * @invariant Sanitize every untrusted local or cloud field through `sanitizePreferencesSnapshot` with clamped numeric bounds and strict enum allowlists (including `pageLayout` defaulting to `'single'` for legacy 19-key cloud payloads, and safely ignoring legacy `speechVoiceURI` keys so OS Web Speech URIs never overwrite across devices), and resolve adaptive baseline font sizing (`resolveDefaultReaderFontSize`) and hardware-tier page transitions (`resolveDefaultPageTransition`) via `getFactoryPreferences`.
  * @invariant Perform Last-Write-Wins reconciliation independently on `updatedAt` (active snapshot) and `customDefaultsUpdatedAt` (saved `"My Default"` preset) in `public.profiles.preferences` JSONB (writing only `preferences`, with non-writing fallback read compatibility for pre-migration legacy payloads), heal unsynced local `useThemeStore` vs. `useReaderStore` theme drift without aborting cloud `customDefaults` / LWW reconciliation, flush any queued debounce edits cleanly via `flushPendingPreferencesCloudSync()` on sign-out without emitting requests when clean or offline, and preserve unauthenticated local customization on sign-out unless explicitly wiped.
  * @rationale Centralizing cross-store capture/application breaks circular dependencies between `useThemeStore`, `useReaderStore`, `usePreferencesStore`, and `useAnnotationStore`, while consolidating settings into `profiles.preferences` removes split-brain legacy column dual-writes.
- * @adr ADR-073, ADR-079, ADR-080, ADR-086, ADR-087
+ * @adr ADR-073, ADR-079, ADR-080, ADR-086, ADR-087, ADR-096
  */
 
 import {
   READER_FONT_CONFIG,
+  READER_PAGE_LAYOUT_CONFIG,
   READER_PAGE_TRANSITION_CONFIG,
   resolveDefaultReaderFontSize,
   resolveDefaultPageTransition,
@@ -19,6 +20,7 @@ import {
   type ReaderFontFamily,
   type ReaderReadingMode,
   type ReaderColumnWidth,
+  type ReaderPageLayout,
   type ReaderPageTransition,
 } from '@/stores/useReaderStore';
 import {
@@ -50,6 +52,7 @@ export type ReaderAppearanceSnapshot = Pick<
   | 'brightness'
   | 'readingMode'
   | 'columnWidth'
+  | 'pageLayout'
   | 'pageTransition'
 >;
 
@@ -69,6 +72,7 @@ export const FACTORY_PREFERENCES: Readonly<ScholarPreferencesSnapshot> = Object.
   brightness: READER_FONT_CONFIG.DEFAULT_BRIGHTNESS,
   readingMode: 'paginated',
   columnWidth: 'wide',
+  pageLayout: READER_PAGE_LAYOUT_CONFIG.DEFAULT_LAYOUT,
   pageTransition: READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
   spoilerShieldEnabled: true,
   speechRate: 1.0,
@@ -111,6 +115,10 @@ function isValidReadingMode(val: unknown): val is ReaderReadingMode {
 
 function isValidColumnWidth(val: unknown): val is ReaderColumnWidth {
   return val === 'narrow' || val === 'normal' || val === 'wide';
+}
+
+function isValidPageLayout(val: unknown): val is ReaderPageLayout {
+  return val === 'single' || val === 'spread';
 }
 
 function isValidPageTransition(val: unknown): val is ReaderPageTransition {
@@ -181,6 +189,9 @@ export function sanitizePreferencesSnapshot(
     ),
     readingMode: isValidReadingMode(rec.readingMode) ? rec.readingMode : fallback.readingMode,
     columnWidth: isValidColumnWidth(rec.columnWidth) ? rec.columnWidth : fallback.columnWidth,
+    pageLayout: isValidPageLayout(rec.pageLayout)
+      ? rec.pageLayout
+      : fallback.pageLayout ?? READER_PAGE_LAYOUT_CONFIG.DEFAULT_LAYOUT,
     pageTransition: isValidPageTransition(rec.pageTransition)
       ? rec.pageTransition
       : fallback.pageTransition ?? READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
@@ -236,6 +247,8 @@ export function arePreferencesEqual(
     a.brightness === b.brightness &&
     a.readingMode === b.readingMode &&
     a.columnWidth === b.columnWidth &&
+    (a.pageLayout ?? READER_PAGE_LAYOUT_CONFIG.DEFAULT_LAYOUT) ===
+      (b.pageLayout ?? READER_PAGE_LAYOUT_CONFIG.DEFAULT_LAYOUT) &&
     (a.pageTransition ?? READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION) ===
       (b.pageTransition ?? READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION) &&
     a.spoilerShieldEnabled === b.spoilerShieldEnabled &&
@@ -272,6 +285,8 @@ export function areReaderAppearancePreferencesEqual(
     a.brightness === b.brightness &&
     a.readingMode === b.readingMode &&
     a.columnWidth === b.columnWidth &&
+    (a.pageLayout ?? READER_PAGE_LAYOUT_CONFIG.DEFAULT_LAYOUT) ===
+      (b.pageLayout ?? READER_PAGE_LAYOUT_CONFIG.DEFAULT_LAYOUT) &&
     (a.pageTransition ?? READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION) ===
       (b.pageTransition ?? READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION)
   );
@@ -299,6 +314,7 @@ export function getActivePreferencesSnapshot(
     brightness: readerState.brightness,
     readingMode: readerState.readingMode,
     columnWidth: readerState.columnWidth,
+    pageLayout: readerState.pageLayout,
     pageTransition:
       !readerState.isPageTransitionCustomized &&
       readerState.pageTransition === READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION
@@ -417,6 +433,9 @@ export function applyPreferencesSnapshot(
   useReaderStore.getState().setBrightness(next.brightness);
   useReaderStore.getState().setReadingMode(next.readingMode);
   useReaderStore.getState().setColumnWidth(next.columnWidth);
+  if ('pageLayout' in partialSnapshot && next.pageLayout) {
+    useReaderStore.getState().setPageLayout(next.pageLayout);
+  }
   if ('pageTransition' in partialSnapshot && next.pageTransition) {
     useReaderStore.getState().setPageTransition(next.pageTransition);
   }
@@ -543,6 +562,7 @@ export function resetReaderAppearanceToDefaults(
       brightness: targetSource.brightness,
       readingMode: targetSource.readingMode,
       columnWidth: targetSource.columnWidth,
+      pageLayout: targetSource.pageLayout,
       pageTransition: targetSource.pageTransition,
     },
     {

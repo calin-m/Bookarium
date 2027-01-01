@@ -250,4 +250,68 @@ describe('consumed recovery marker helpers', () => {
     expect(() => markRecoveryConsumed('u1', '2026-11-14T12:00:00Z')).not.toThrow();
     setSpy.mockRestore();
   });
+
+  it('migrates legacy string storage entries, prunes malformed entries, and handles clear/storage fallback errors', () => {
+    // Legacy string entry + malformed object entry get normalized/pruned and rewritten
+    window.localStorage.setItem(
+      CONSUMED_RECOVERY_STORAGE_KEY,
+      JSON.stringify({
+        legacyUser: '2026-11-14T12:00:00Z',
+        badUser: { sentAt: 123, expiresAt: 'nope' },
+      })
+    );
+    expect(readConsumedRecoverySentAt('legacyUser')).toBe('2026-11-14T12:00:00Z');
+    expect(readConsumedRecoverySentAt('badUser')).toBeNull();
+
+    // Clearing a single user when another exists rewrites localStorage with remaining entries
+    markRecoveryConsumed('keepUser', '2026-11-14T13:00:00Z');
+    clearConsumedRecoveryMarker('legacyUser');
+    expect(readConsumedRecoverySentAt('keepUser')).toBe('2026-11-14T13:00:00Z');
+
+    // Clearing when localStorage holds corrupt non-object JSON removes key cleanly
+    window.localStorage.setItem(CONSUMED_RECOVERY_STORAGE_KEY, '["not-obj"]');
+    expect(() => clearConsumedRecoveryMarker('keepUser')).not.toThrow();
+    expect(window.localStorage.getItem(CONSUMED_RECOVERY_STORAGE_KEY)).toBeNull();
+
+    // Future recovery timestamp rejected & malformed AMR entry skipped
+    const nowMs = Date.UTC(2026, 10, 14, 15, 0, 0);
+    const nowSec = Math.floor(nowMs / 1000);
+    const recentSentAt = new Date((nowSec - 120) * 1000).toISOString();
+    expect(
+      isRecoverySessionAmrVerified({
+        authMethods: [
+          'unknown_method',
+          { method: 'recovery', timestamp: nowSec + 600 },
+          { method: 'otp', timestamp: 'bad' as unknown as number },
+        ],
+        recoverySentAt: recentSentAt,
+        nowMs,
+      })
+    ).toBe(false);
+
+    // Storage getter throwing falls back cleanly to sessionStorage then null
+    const origLocalDesc = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    const origSessionDesc = Object.getOwnPropertyDescriptor(window, 'sessionStorage');
+    try {
+      Object.defineProperty(window, 'localStorage', {
+        configurable: true,
+        get: () => {
+          throw new Error('Blocked');
+        },
+      });
+      markRecoveryConsumed('sessUser', '2026-11-14T14:00:00Z');
+      expect(readConsumedRecoverySentAt('sessUser')).toBe('2026-11-14T14:00:00Z');
+
+      Object.defineProperty(window, 'sessionStorage', {
+        configurable: true,
+        get: () => {
+          throw new Error('Blocked');
+        },
+      });
+      expect(readConsumedRecoverySentAt('noStoreUser')).toBeNull();
+    } finally {
+      if (origLocalDesc) Object.defineProperty(window, 'localStorage', origLocalDesc);
+      if (origSessionDesc) Object.defineProperty(window, 'sessionStorage', origSessionDesc);
+    }
+  });
 });

@@ -1,8 +1,11 @@
 'use client';
 
 import React from 'react';
-import { BookOpen, UserPlus, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { BookOpen, Check, Copy, ExternalLink, UserPlus, Trash2 } from 'lucide-react';
 import { formatFellowScholarLabel } from '@/stores/useFellowshipStore';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
+import { ROUTES } from '@/config/routes';
 import { ScholarIdentityLink } from '@/components/profile/ScholarIdentityLink';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -17,6 +20,8 @@ export interface AcceptedFellowItem {
 
 export interface ReaderCircleSubTabProps {
   acceptedFellows: AcceptedFellowItem[];
+  ownerUsername?: string | null;
+  ownerIsPublic?: boolean;
   isOffline: boolean;
   inviteHandle: string;
   onInviteHandleChange: (val: string) => void;
@@ -37,10 +42,13 @@ export interface ReaderCircleSubTabProps {
 
 /**
  * Reader Circle panel of `AccountSymposiumSection`: renders the `@username`
- * Fellow Scholar invitation form and connected Reader Circle companions grid.
+ * Fellow Scholar invitation form, optional Share Your Sanctuary Link callout,
+ * and connected Reader Circle companions grid.
  */
 export const ReaderCircleSubTab: React.FC<ReaderCircleSubTabProps> = ({
   acceptedFellows,
+  ownerUsername,
+  ownerIsPublic = false,
   isOffline,
   inviteHandle,
   onInviteHandleChange,
@@ -51,8 +59,76 @@ export const ReaderCircleSubTab: React.FC<ReaderCircleSubTabProps> = ({
   onOpenSymposiumWithFellow,
   onRequestRemoveFellow,
 }) => {
+  const { copiedKey, copyWithFeedback } = useCopyFeedback<'sanctuary-link'>(2500);
+  const copiedSanctuary = copiedKey === 'sanctuary-link';
+  const cleanOwnerHandle = (ownerUsername || '').trim().toLowerCase();
+  const hasPublicSanctuary = Boolean(ownerIsPublic && cleanOwnerHandle);
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const sanctuaryPath = hasPublicSanctuary ? ROUTES.PUBLIC_PROFILE(cleanOwnerHandle) : '';
+  const sanctuaryUrl = sanctuaryPath ? `${origin}${sanctuaryPath}` : '';
+
   return (
     <div className="space-y-5 animate-in fade-in duration-150">
+      {/* Share Your Sanctuary Link Invite Callout */}
+      {hasPublicSanctuary ? (
+        <div
+          data-testid="share-sanctuary-callout"
+          className="p-4 rounded-xl border border-border bg-primary/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
+              Share Your Sanctuary Link
+            </p>
+            <p className="text-xs text-muted-foreground font-sans">
+              Invite friends directly to your public showcase{' '}
+              <Link
+                href={sanctuaryPath}
+                prefetch={false}
+                className="font-mono text-primary hover:underline underline-offset-2"
+              >
+                {sanctuaryPath}
+              </Link>
+              .
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => copyWithFeedback('sanctuary-link', sanctuaryUrl)}
+              className="font-mono text-xs"
+            >
+              {copiedSanctuary ? (
+                <>
+                  <Check className="w-3.5 h-3.5 mr-1 text-success" aria-hidden="true" />
+                  <span>Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+                  <span>Copy /u/@{cleanOwnerHandle}</span>
+                </>
+              )}
+            </Button>
+            <Link
+              href={sanctuaryPath}
+              prefetch={false}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open your public sanctuary in a new tab"
+              className="inline-flex items-center justify-center p-2 rounded-lg border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <p className="text-[11px] font-sans text-muted-foreground">
+          Tip: Enable your Public Scholar Profile above with a <code className="font-mono">@username</code> to share a direct <code className="font-mono">/u/[username]</code> sanctuary invite link.
+        </p>
+      )}
+
       <form
         onSubmit={onInviteSubmit}
         className="p-4 rounded-xl border border-border bg-muted/20 space-y-3"
@@ -95,8 +171,9 @@ export const ReaderCircleSubTab: React.FC<ReaderCircleSubTabProps> = ({
           </p>
         )}
         <p className="text-[11px] text-muted-foreground font-sans">
-          Works even if your or your companion&apos;s sanctuary is set to
-          Private Sanctuary.
+          Your sanctuary can remain Private to send invitations, but your
+          companion&apos;s sanctuary must be set to Public Scholar Profile to be
+          found by @username.
         </p>
         {inviteError && (
           <p className="text-xs font-mono text-destructive" role="alert">

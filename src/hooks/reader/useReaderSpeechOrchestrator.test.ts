@@ -200,4 +200,24 @@ describe('useReaderSpeechOrchestrator', () => {
     );
     expect(result.current.remoteBookmarkPage).toBeUndefined();
   });
+
+  it('treats pinned bookmarks on visibleRightChapterPage as local in dual-page spread mode', () => {
+    const { result } = renderHook(() =>
+      useReaderSpeechOrchestrator(
+        makeOptions({
+          readingMode: 'paginated',
+          activeChapterIndex: 0,
+          currentChapterPage: 1,
+          visibleRightChapterPage: 2,
+          resolvedPinnedBookmark: {
+            chapterIndex: 0,
+            chapterPage: 2,
+            bookmarkRow: 2,
+            bookmarkText: 'Second sentence.',
+          },
+        })
+      )
+    );
+    expect(result.current.remoteBookmarkPage).toBeUndefined();
+  });
 });

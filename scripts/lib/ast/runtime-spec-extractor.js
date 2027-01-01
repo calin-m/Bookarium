@@ -219,7 +219,7 @@ function extractVercelConfigSpecs(rootDirPath) {
 }
 
 function extractVitestThresholdsSpec(rootDirPath) {
-  const defaults = { lines: 95, statements: 95, functions: 92, branches: 85 };
+  const defaults = { lines: 96, statements: 96, functions: 93, branches: 86 };
   const ast = parseModuleAstQuiet(path.join(rootDirPath, 'vitest.config.mts'));
   if (!ast) return defaults;
 
@@ -632,9 +632,12 @@ function extractRuntimeSpecConstants(rootDirPath) {
       'bookContentUnverifiedRateLimiter',
       'bookCardRateLimiter',
       'bookCoverRateLimiter',
+      'dictionaryRateLimiter',
       'profileCardRateLimiter',
+      'profileDirectoryRateLimiter',
       'profileRevalidateRateLimiter',
       'authCallbackRateLimiter',
+      'clientErrorsRateLimiter',
     ]
   );
   const queryParserDecl = collectDeclaredAstValues(
@@ -908,9 +911,13 @@ function extractRuntimeSpecConstants(rootDirPath) {
       bookCard: rateLimitDecl.rateLimiterRequests.get('bookCardRateLimiter') ?? 20,
       bookCover: rateLimitDecl.rateLimiterRequests.get('bookCoverRateLimiter') ?? 90,
       profileCard: rateLimitDecl.rateLimiterRequests.get('profileCardRateLimiter') ?? 20,
+      profileDirectory:
+        rateLimitDecl.rateLimiterRequests.get('profileDirectoryRateLimiter') ?? 60,
       profileRevalidate:
         rateLimitDecl.rateLimiterRequests.get('profileRevalidateRateLimiter') ?? 20,
       authCallback: rateLimitDecl.rateLimiterRequests.get('authCallbackRateLimiter') ?? 15,
+      clientErrors: rateLimitDecl.rateLimiterRequests.get('clientErrorsRateLimiter') ?? 10,
+      dictionary: rateLimitDecl.rateLimiterRequests.get('dictionaryRateLimiter') ?? 60,
     },
     queryLimits: {
       defaultQuotePoolLimit: queryParserDecl.scalars.get('DEFAULT_QUOTE_POOL_LIMIT') ?? 48,

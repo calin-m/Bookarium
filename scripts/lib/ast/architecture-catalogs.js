@@ -8,7 +8,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const parser = require('@babel/parser');
 const traverseModule = require('@babel/traverse');
 const traverse = traverseModule.default || traverseModule;
 const { compareCodepoint } = require('../cli-common');
@@ -17,6 +16,7 @@ const {
   getAllSourceFiles,
   resolveImportPath,
   collectScriptFiles,
+  parseModuleAstCached,
 } = require('./dependency-graph');
 
 /**
@@ -89,7 +89,7 @@ function extractStoreCatalog(srcDir) {
     let storageKey = 'In-Memory (Ephemeral)';
     let extractedViaAst = false;
     try {
-      const ast = parser.parse(content, {
+      const ast = parseModuleAstCached(filePath, content, {
         sourceType: 'module',
         plugins: ['typescript', 'jsx'],
       });
@@ -298,7 +298,7 @@ function extractDomainUtilitiesCatalog(srcDir) {
     const exportedItems = [];
 
     try {
-      const ast = parser.parse(content, {
+      const ast = parseModuleAstCached(full, content, {
         sourceType: 'module',
         plugins: ['typescript', 'jsx'],
       });
@@ -433,7 +433,7 @@ function extractConfigurationCatalog(srcDir) {
     const exportedTypes = [];
 
     try {
-      const ast = parser.parse(content, {
+      const ast = parseModuleAstCached(full, content, {
         sourceType: 'module',
         plugins: ['typescript', 'jsx'],
       });
@@ -510,7 +510,7 @@ function extractTypeCatalog(srcDir) {
     const typeAliases = [];
 
     try {
-      const ast = parser.parse(content, {
+      const ast = parseModuleAstCached(full, content, {
         sourceType: 'module',
         plugins: ['typescript'],
       });
@@ -607,13 +607,13 @@ function extractWorkerCatalog(srcDir, workerRoleMap = {}) {
  * Extracts Vitest / RTL test case titles from a test file via Babel AST
  * (preserving embedded quotes cleanly without regex quote clipping).
  */
-function extractTestsFromSourceAst(content) {
+function extractTestsFromSourceAst(content, filePath = '<inline-test>') {
   const titles = [];
   const testCallNames = new Set(['it', 'test']);
   const testModifiers = new Set(['only', 'skip']);
 
   try {
-    const ast = parser.parse(content, {
+    const ast = parseModuleAstCached(filePath, content, {
       sourceType: 'module',
       plugins: ['typescript', 'jsx'],
     });
@@ -737,19 +737,23 @@ function extractTestHarnessCatalog(srcDir, rootDir, options = {}) {
     (rel.startsWith('src/app/covers/') && rel.endsWith('.test.ts')) ||
     (rel.startsWith('src/app/og/') && rel.endsWith('.test.ts')) ||
     /^src\/app\/(?:manifest|robots|sitemap)\.test\.ts$/.test(rel) ||
+    rel === 'src/app/(app)/auth/verify/layout.test.tsx' ||
     rel === 'src/app/(app)/read/[id]/reader-layout-utils.test.ts' ||
     rel === 'src/app/(app)/u/[username]/profile-layout-utils.test.ts' ||
     rel === 'src/components/accolades/accolade-icons.test.ts' ||
     rel === 'src/components/motion/motion-config.test.ts' ||
     pureNodeConfigs.has(rel) ||
+    rel === 'src/instrumentation.test.ts' ||
     (rel.startsWith('src/lib/adapters/') && rel.endsWith('.test.ts')) ||
     pureNodeCatalogs.has(rel) ||
     rel === 'src/lib/epub/epub-pagination.test.ts' ||
     (rel.startsWith('src/lib/gutenberg/') && rel.endsWith('.test.ts')) ||
     (rel.startsWith('src/lib/supabase/') && rel.endsWith('.test.ts')) ||
     pureNodeLibs.has(rel) ||
+    rel === 'src/mocks/handlers.test.ts' ||
     rel === 'src/proxy.test.ts' ||
-    rel === 'src/test/service-worker.test.ts';
+    rel === 'src/test/service-worker.test.ts' ||
+    rel === 'src/workers/gutenberg.worker.test.ts';
   const nodeSuites = testSuites.filter(isNodeSuite).length;
   const jsdomSuites = testSuites.length - nodeSuites;
 
@@ -787,8 +791,8 @@ function extractTestHarnessCatalog(srcDir, rootDir, options = {}) {
     {
       name: 'vitest.config.mts',
       file: 'vitest.config.mts',
-      layer: 'Vitest Runner & Tiered V8 Coverage Gate (95/95/92/85)',
-      role: `Dual-project Vitest 5 runner (\`node\` \`${nodeSuites}\` suites via \`src/test/setup-node.ts\` using explicit \`PURE_NODE_CONFIG_SUITES\`/\`PURE_NODE_CATALOG_SUITES\`/\`PURE_NODE_LIB_SUITES\` + \`jsdom\` 31 \`${jsdomSuites}\` suites via \`src/test/setup.ts\` over one shared Vite server, environment-aware \`maxWorkers: 4\` in CI / \`<= 8\` locally, \`@\` path alias) enforcing the hard tiered V8 coverage floor (\`lines: 95%\`, \`statements: 95%\`, \`functions: 92%\`, \`branches: 85%\`) while excluding non-executable type contracts and barrels.`,
+      layer: 'Vitest Runner & Tiered V8 Coverage Gate (96/96/93/86)',
+      role: `Dual-project Vitest 5 runner (\`node\` \`${nodeSuites}\` suites via \`src/test/setup-node.ts\` using explicit \`PURE_NODE_CONFIG_SUITES\`/\`PURE_NODE_CATALOG_SUITES\`/\`PURE_NODE_LIB_SUITES\` + \`jsdom\` 31 \`${jsdomSuites}\` suites via \`src/test/setup.ts\` over one shared Vite server, environment-aware \`maxWorkers: 4\` in CI / \`<= 8\` locally, \`@\` path alias) enforcing the hard tiered V8 coverage floor (\`lines: 96%\`, \`statements: 96%\`, \`functions: 93%\`, \`branches: 86%\`) while excluding non-executable type contracts and barrels.`,
     },
   ];
 
@@ -960,7 +964,7 @@ function extractTestHarnessAstDependencies(rootDir, graph) {
     const internalImports = [];
 
     try {
-      const ast = parser.parse(content, {
+      const ast = parseModuleAstCached(absPath, content, {
         sourceType: 'module',
         plugins: ['typescript', 'jsx'],
       });
@@ -1209,7 +1213,7 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir, varMetaMap = {}) {
         continue;
       }
       try {
-        const ast = parser.parse(content, {
+        const ast = parseModuleAstCached(target.abs, content, {
           sourceType: 'unambiguous',
           allowReturnOutsideFunction: true,
           plugins: ['typescript', 'jsx'],

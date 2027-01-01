@@ -23,6 +23,7 @@ import {
   enforceBookAssetJurisdictionGate,
   renderBookCardAssetResponse,
 } from '@/app/api/books/content/asset-renders';
+import { reportServerError } from '@/lib/server-error-reporter';
 
 const ALLOWED_OG_CARD_QUERY_KEYS = new Set(['s']);
 const DEV_ONLY_OG_CARD_QUERY_KEYS = new Set(['country']);
@@ -77,7 +78,15 @@ export async function GET(
       metadata: gate.metadata,
       shareToken: searchParams.get('s'),
     });
-  } catch {
+  } catch (err) {
+    reportServerError({
+      event: 'api.og_book_card_error',
+      route: '/og/books/[file]',
+      method: 'GET',
+      reason: 'unhandled',
+      status: 503,
+      error: err,
+    });
     return createNoStoreErrorResponse('Failed to render book OpenGraph card.', 503);
   }
 }

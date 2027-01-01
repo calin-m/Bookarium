@@ -424,5 +424,78 @@ describe('reader-cloud-sync', () => {
       sessionSpy.mockRestore();
     }
   });
+
+  it('covers executeFlushPendingPositions, executeClearCloudReadingPosition, and executeClearAllCloudVolumes offline/error/empty guards', async () => {
+    const {
+      executeFlushPendingPositions,
+      executeClearCloudReadingPosition,
+      executeClearAllCloudVolumes,
+    } = await import('./reader-cloud-sync');
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const authModule = await import('@/stores/useAuthStore');
+
+    // 1. Empty userId or offline short-circuits
+    await executeFlushPendingPositions('', () => ({} as never), vi.fn());
+    expect(await executeClearAllCloudVolumes('')).toBe(false);
+
+    let sliceState = {
+      readingPositions: {
+        11: { chapterIndex: 1, chapterPage: 2, globalPage: 3, lastReadAt: '2026-10-01T00:00:00Z' },
+        99: undefined as unknown,
+      },
+      readingProgress: { 11: 25 },
+      dirtyPositionBookIds: [11, 99],
+      deletedPositionBookIds: [] as number[],
+    };
+    const setSlice = (updater: unknown) => {
+      const patch = typeof updater === 'function' ? (updater as (s: typeof sliceState) => Partial<typeof sliceState>)(sliceState) : updater;
+      sliceState = { ...sliceState, ...(patch as Partial<typeof sliceState>) };
+    };
+
+    // 2. Offline flush & clears record tombstones without calling Supabase
+    const origOnLine = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    await executeClearCloudReadingPosition(11, 'u-off', setSlice as never);
+    expect(sliceState.deletedPositionBookIds).toContain(11);
+    expect(
+      await executeClearAllCloudVolumes('u-off', { clearedBookIds: [22, -1], set: setSlice as never })
+    ).toBe(false);
+    expect(sliceState.deletedPositionBookIds).toContain(22);
+
+    // 3. Online flush uploads dirty position & clears stale missing id, and handles delete errors
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    const sessionSpy = vi.spyOn(authModule, 'hasVerifiedCloudSyncSession').mockResolvedValue(true);
+    const deleteEq2 = vi.fn().mockResolvedValue({ error: new Error('Delete err') });
+    const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: () => ({
+        upsert: vi.fn().mockResolvedValue({ error: null }),
+        delete: () => ({ eq: () => ({ eq: deleteEq2 }) }),
+      }),
+    } as never);
+
+    try {
+      await executeFlushPendingPositions('u-flush', () => sliceState as never, setSlice as never);
+      expect(sliceState.dirtyPositionBookIds).toEqual([]);
+
+      await executeClearCloudReadingPosition(33, 'u-flush', setSlice as never);
+      expect(sliceState.deletedPositionBookIds).toContain(33);
+
+      // executeClearAllCloudVolumes success & error paths
+      clientSpy.mockReturnValueOnce({
+        from: () => ({ delete: () => ({ eq: vi.fn().mockResolvedValue({ error: null }) }) }),
+      } as never);
+      expect(await executeClearAllCloudVolumes('u-flush')).toBe(true);
+
+      clientSpy.mockReturnValueOnce({
+        from: () => ({ delete: () => ({ eq: vi.fn().mockResolvedValue({ error: new Error('boom') }) }) }),
+      } as never);
+      expect(await executeClearAllCloudVolumes('u-flush', { clearedBookIds: [44], set: setSlice as never })).toBe(false);
+      expect(sliceState.deletedPositionBookIds).toContain(44);
+    } finally {
+      if (origOnLine) Object.defineProperty(navigator, 'onLine', origOnLine);
+      sessionSpy.mockRestore();
+      clientSpy.mockRestore();
+    }
+  });
 });
 

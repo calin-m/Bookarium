@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MessageSquare, Copy, Trash2, Check, X, Feather, Pencil, Crop, Share2 } from 'lucide-react';
+import { MessageSquare, Copy, Trash2, Check, X, Feather, Pencil, Crop, Share2, BookA, Loader2 } from 'lucide-react';
 import type { HighlightColor, FellowAnnotation } from '@/stores/useAnnotationStore';
 import { isPlaceholderUsername } from '@/stores/useFellowshipStore';
 import type { ReaderTheme } from '@/stores/useReaderStore';
@@ -11,6 +11,8 @@ import { getReaderTheme } from '@/config/reader-themes';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useHasMounted } from '@/hooks/useHasMounted';
 import { useVisualViewportKeyboard } from '@/hooks/useVisualViewportKeyboard';
+import { useDictionaryLookup } from '@/hooks/queries/useDictionaryLookup';
+import { extractSingleLookupWord } from '@/lib/dictionary-lookup';
 import { Textarea } from '@/components/ui/Textarea';
 import { motionTokens } from '@/components/motion/motion-config';
 import { ScholarIdentityLink } from '@/components/profile/ScholarIdentityLink';
@@ -25,6 +27,7 @@ export interface TextHighlightPopoverProps {
   fellowAnnotation?: FellowAnnotation | null;
   isFellowOnly?: boolean;
   isSpeechOpen?: boolean;
+  bookLanguage?: string;
   onSelectColor: (color: HighlightColor) => void;
   onSaveNote?: (note: string) => void;
   onDelete?: () => void;
@@ -59,6 +62,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
   fellowAnnotation = null,
   isFellowOnly = false,
   isSpeechOpen = false,
+  bookLanguage,
   onSelectColor,
   onSaveNote,
   onDelete,
@@ -71,6 +75,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
   const hasMounted = useHasMounted();
   const { keyboardHeight, isKeyboardOpen } = useVisualViewportKeyboard();
   const [isNoteExpanded, setIsNoteExpanded] = useState(Boolean(existingNote));
+  const [isDefineExpanded, setIsDefineExpanded] = useState(false);
   const [isEditingNote, setIsEditingNote] = useState(!existingNote);
   const [noteText, setNoteText] = useState(existingNote);
   const { copiedKey, triggerCopied } = useCopyFeedback<'quote'>(1500);
@@ -79,15 +84,24 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
   const [measuredSize, setMeasuredSize] = useState<{ width: number; height: number } | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
-  const [prevProps, setPrevProps] = useState({ existingNote, isOpen, isFellowOnly });
+  const lookupWord = !isFellowOnly ? extractSingleLookupWord(selectedText) : null;
+  const dictionary = useDictionaryLookup({
+    word: lookupWord,
+    bookLanguage,
+    enabled: isOpen && isDefineExpanded && Boolean(lookupWord),
+  });
+
+  const [prevProps, setPrevProps] = useState({ existingNote, isOpen, isFellowOnly, selectedText });
   if (
     prevProps.existingNote !== existingNote ||
     prevProps.isOpen !== isOpen ||
-    prevProps.isFellowOnly !== isFellowOnly
+    prevProps.isFellowOnly !== isFellowOnly ||
+    prevProps.selectedText !== selectedText
   ) {
-    setPrevProps({ existingNote, isOpen, isFellowOnly });
+    setPrevProps({ existingNote, isOpen, isFellowOnly, selectedText });
     setNoteText(existingNote);
     setIsNoteExpanded(Boolean(existingNote));
+    setIsDefineExpanded(false);
     setIsEditingNote(!existingNote);
     setActiveSourceTab(isFellowOnly ? 'fellow' : 'mine');
     setMeasuredSize(null);
@@ -112,7 +126,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [isOpen, isNoteExpanded, isEditingNote, activeSourceTab]);
+  }, [isOpen, isNoteExpanded, isDefineExpanded, isEditingNote, activeSourceTab]);
 
   // Click outside to close
   useEffect(() => {
@@ -467,6 +481,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                     } else if (isNoteExpanded && existingNote) {
                       setIsEditingNote(!isEditingNote);
                     } else {
+                      setIsDefineExpanded(false);
                       setIsNoteExpanded(true);
                       setIsEditingNote(!existingNote);
                     }
@@ -477,6 +492,31 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                 >
                   <MessageSquare className="w-4 h-4" />
                 </button>
+
+                {lookupWord && (
+                  <button
+                    type="button"
+                    data-testid="highlight-define-btn"
+                    aria-label={`Define ${lookupWord}`}
+                    aria-pressed={isDefineExpanded}
+                    title={`Define "${lookupWord}"`}
+                    onClick={() => {
+                      const nextOpen = !isDefineExpanded;
+                      setIsDefineExpanded(nextOpen);
+                      if (nextOpen) {
+                        setIsNoteExpanded(false);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[11px] font-mono transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
+                      isDefineExpanded
+                        ? 'text-primary-600 dark:text-primary-400 sepia:text-[#92400e] font-bold bg-primary/10'
+                        : mutedActionClass
+                    }`}
+                  >
+                    <BookA className="w-4 h-4" />
+                    <span className="hidden sm:inline">Define</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -539,6 +579,56 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Inline Classic Dictionary Panel */}
+            {isDefineExpanded && lookupWord && (
+              <div
+                data-testid="highlight-dictionary-panel"
+                className={`pt-2 border-t ${dividerBorderClass} flex flex-col gap-1.5 w-64 sm:w-72 text-xs`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-serif font-semibold text-sm">{lookupWord}</span>
+                    {dictionary.result && dictionary.result.matchedLemma !== lookupWord && (
+                      <span className="ml-1.5 font-mono text-[10px] opacity-70">
+                        ({dictionary.result.matchedLemma})
+                      </span>
+                    )}
+                    {dictionary.result?.pos && (
+                      <span className="ml-1.5 font-serif italic text-[11px] opacity-75">
+                        {dictionary.result.pos}
+                      </span>
+                    )}
+                  </div>
+                  {dictionary.result && (
+                    <span className="font-mono text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded border border-border/60 opacity-75 shrink-0">
+                      {dictionary.result.source === 'websters-1913' ? "Webster's 1913" : 'Classic Glossary'}
+                    </span>
+                  )}
+                </div>
+
+                {dictionary.isNonEnglish ? (
+                  <p className="font-serif italic text-[11px] opacity-80">
+                    English dictionary only.
+                  </p>
+                ) : dictionary.isLoading ? (
+                  <div className="flex items-center gap-1.5 text-[11px] opacity-75 py-1">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Looking up definition…</span>
+                  </div>
+                ) : dictionary.result ? (
+                  <ol className="list-decimal list-inside space-y-1 font-serif leading-relaxed text-[12px] select-text">
+                    {dictionary.result.defs.map((def, idx) => (
+                      <li key={idx}>{def}</li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="font-serif italic text-[11px] opacity-80">
+                    No definition found for &ldquo;{lookupWord}&rdquo;.
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Expandable Micro-Note Container */}
             {isNoteExpanded && (

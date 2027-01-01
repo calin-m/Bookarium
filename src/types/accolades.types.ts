@@ -14,6 +14,7 @@ export type AccoladeId =
   | 'audio-ascetic'
   | 'ancient-antiquarian'
   | 'century-voyager'
+  | 'seasonal-anthologist'
   | 'commonplace-scholar'
   | 'palette-virtuoso'
   | 'symposium-companion'
@@ -39,6 +40,7 @@ export interface AccoladeEvaluationContext {
   totalAnnotationsCount?: number;
   highlightColorsUsed?: string[];
   completedSymposiumsCount?: number;
+  completedSeasonalChallengesCount?: number;
   existingUnlockedIds?: string[];
 }
 

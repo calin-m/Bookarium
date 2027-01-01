@@ -129,4 +129,32 @@ describe('compendium-collection-stats', () => {
     expect(snapshot.topAuthorBars[0].rawAuthorValue).toBe('Austen, Jane');
     expect(snapshot.eraBars.map((e) => e.label)).toEqual(['Antiquity', '19th Century']);
   });
+
+  it('classifies medieval, c16, c17, c18, c20, birth-year-only, and unknown-lifespan books safely', () => {
+    const books: CatalogBook[] = [
+      { id: 10, title: 'Medieval', authors: [{ name: 'Dante', birth_year: 1265, death_year: 1321 }], translators: [], subjects: ['Poetry', 'poetry', '  '], bookshelves: [], languages: ['it'], copyright: false, media_type: 'Text', formats: {}, download_count: 10 },
+      { id: 11, title: 'C16', authors: [{ name: 'Writer A', birth_year: 1500, death_year: 1560 }], translators: [], subjects: [], bookshelves: [], languages: ['en'], copyright: false, media_type: 'Text', formats: {}, download_count: 10 },
+      { id: 12, title: 'C17', authors: [{ name: 'Writer B', birth_year: 1600, death_year: 1650 }], translators: [], subjects: [], bookshelves: [], languages: ['en'], copyright: false, media_type: 'Text', formats: {}, download_count: 10 },
+      { id: 13, title: 'C18 Birth Only', authors: [{ name: 'Writer C', birth_year: 1700, death_year: null }], translators: [], subjects: [], bookshelves: [], languages: ['en'], copyright: false, media_type: 'Text', formats: {}, download_count: 10 },
+      { id: 14, title: 'C20', authors: [{ name: 'Writer D', birth_year: 1870, death_year: 1930 }], translators: [], subjects: [], bookshelves: [], languages: ['en'], copyright: false, media_type: 'Text', formats: {}, download_count: 10 },
+      { id: 15, title: 'No Dates', authors: [{ name: 'Anonymous', birth_year: null, death_year: null }], translators: [], subjects: [], bookshelves: [], languages: ['en'], copyright: false, media_type: 'Text', formats: {}, download_count: 10 },
+      { id: 16, title: 'Dup Author', authors: [{ name: 'Dante', birth_year: 1265, death_year: 1321 }], translators: [], subjects: [], bookshelves: [], languages: ['it'], copyright: false, media_type: 'Text', formats: {}, download_count: 25 },
+    ];
+    const snapshot = buildCollectionStatsSnapshot({
+      books,
+      collectionTaxonomy: null,
+      siblingCollections: [],
+      allAuthors: [],
+      fullStats: null,
+      currentYear: 2026,
+    });
+    expect(snapshot.eraBars.map((e) => e.label)).toEqual([
+      'Medieval',
+      '16th Century',
+      '17th Century',
+      '18th Century',
+      '20th Century+',
+    ]);
+    expect(snapshot.totalReads).toBe(85);
+  });
 });

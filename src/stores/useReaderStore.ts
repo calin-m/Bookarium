@@ -1,11 +1,11 @@
 /**
  * @module src/stores/useReaderStore
- * @scope Focus Reader persisted typography/theme/page-turn state (`pageTransition`, `isPageTransitionCustomized`), reflow-safe reading positions, silk row-bookmark persistence, and delegated `reading_progress` cloud reconciliation (`reader-cloud-sync.ts`) with pre-sign-out write flushing (`flushPendingPositions`).
- * @invariant Suppress and scrub synthetic `0%` Page-1 ghost coordinates (`isGhostReadingPosition`) from local dirty tracking and cloud writes while preserving explicit user `'finished'` statuses, resolve hardware-tier baseline transitions cleanly inside `useHydratedReader()` / `useHydratedReaderAppearance()` (`resolveDefaultPageTransition` when uncustomized), exclude transient `isOpen` / `isMobileTrayOpen` flags and multi-KB `currentBook.quotes` while capping `deletedPositionBookIds` at `MAX_PERSISTED_POSITION_TOMBSTONES` (`500`) in `partialize` / `onRehydrateStorage`, and normalize persisted `readingPositions[*].coverUrl` away from legacy Gutenberg URLs (`resolveBookCoverUrl`) during save, enrichment, and rehydration.
+ * @scope Focus Reader persisted typography/theme/page-turn/layout state (`pageTransition`, `isPageTransitionCustomized`, `pageLayout`), reflow-safe reading positions, silk row-bookmark persistence, and delegated `reading_progress` cloud reconciliation (`reader-cloud-sync.ts`) with pre-sign-out write flushing (`flushPendingPositions`).
+ * @invariant Suppress and scrub synthetic `0%` Page-1 ghost coordinates (`isGhostReadingPosition`) from local dirty tracking and cloud writes while preserving explicit user `'finished'` statuses, resolve hardware-tier baseline transitions cleanly inside `useHydratedReader()` / `useHydratedReaderAppearance()` (`resolveDefaultPageTransition` when uncustomized), validate `pageLayout` strictly to `'single' | 'spread'` (defaulting to `'single'`), exclude transient `isOpen` / `isMobileTrayOpen` flags and multi-KB `currentBook.quotes` while capping `deletedPositionBookIds` at `MAX_PERSISTED_POSITION_TOMBSTONES` (`500`) in `partialize` / `onRehydrateStorage`, and normalize persisted `readingPositions[*].coverUrl` away from legacy Gutenberg URLs (`resolveBookCoverUrl`) during save, enrichment, and rehydration.
  * @invariant Track dirty edits via `dirtyPositionBookIds`, forward cloud sync (`executeReaderCloudSync`), debounced position uploads (`scheduleDebouncedPositionSync`), write-only pre-sign-out flushes (`flushPendingPositions` -> `executeFlushPendingPositions`), cloud clearing (`executeClearCloudReadingPosition`, `executeClearAllCloudVolumes`), and cold-device `fetchCatalogBooksByIds` hydration cleanly to `src/lib/reader-cloud-sync.ts`, and never erase authentic contributor lifespans (`hasEmbeddedLifespans` / `isPlaceholderAuthor`) or replace authentic titles with placeholders.
  * @invariant Cancel pending debounce timers (`clearPositionDebounceTimer`, `clearAllPositionDebounceTimers`) whenever newer cloud bookmarks are adopted or stores reset so stale tabs cannot overwrite or resurrect cleared positions.
  * @rationale Delegating multi-volume batching and conflict resolution to `reader-cloud-sync.ts` keeps `useReaderStore` concise while eliminating mount-reflow bookmark overwrites, runtime Gutenberg cover hotlinks, and sign-out position loss.
- * @adr ADR-003, ADR-014, ADR-068, ADR-080, ADR-086, ADR-087
+ * @adr ADR-003, ADR-014, ADR-068, ADR-080, ADR-086, ADR-087, ADR-096
  */
 
 import { create } from 'zustand';
@@ -17,9 +17,11 @@ import { useAuthStore } from './useAuthStore';
 import { STORAGE_KEYS } from '@/config/site-config';
 import {
   READER_FONT_CONFIG,
+  READER_PAGE_LAYOUT_CONFIG,
   READER_PAGE_TRANSITION_CONFIG,
   resolveDefaultReaderFontSize,
   resolveDefaultPageTransition,
+  type ReaderPageLayout,
   type ReaderPageTransition,
 } from '@/config/reader-config';
 import { safeLocalStorage } from '@/lib/safe-storage';
@@ -56,6 +58,7 @@ export {
   type ReaderTheme,
   type ReaderFontFamily,
   type BookReadingPosition,
+  type ReaderPageLayout,
   type ReaderPageTransition,
 };
 
@@ -88,6 +91,7 @@ export interface ReaderState {
   columnWidth: ReaderColumnWidth;
   pageTransition: ReaderPageTransition;
   isPageTransitionCustomized: boolean;
+  pageLayout: ReaderPageLayout;
   readingProgress: Record<number, number>;
   readingPositions: Record<number, BookReadingPosition>;
   deletedPositionBookIds: number[];
@@ -112,6 +116,7 @@ export interface ReaderState {
   setReadingMode: (mode: ReaderReadingMode) => void;
   setColumnWidth: (width: ReaderColumnWidth) => void;
   setPageTransition: (transition: ReaderPageTransition) => void;
+  setPageLayout: (layout: ReaderPageLayout) => void;
   setMobileTrayOpen: (open: boolean) => void;
   toggleMobileTray: () => void;
   setProgress: (bookId: number, progress: number) => void;
@@ -148,6 +153,7 @@ export const useReaderStore = create<ReaderState>()(
       columnWidth: 'wide',
       pageTransition: READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
       isPageTransitionCustomized: false,
+      pageLayout: READER_PAGE_LAYOUT_CONFIG.DEFAULT_LAYOUT,
       readingProgress: {},
       readingPositions: {},
       deletedPositionBookIds: [],
@@ -253,6 +259,10 @@ export const useReaderStore = create<ReaderState>()(
         const validTransition: ReaderPageTransition =
           pageTransition === 'fade' || pageTransition === 'off' ? pageTransition : '3d';
         set({ pageTransition: validTransition, isPageTransitionCustomized: true });
+      },
+
+      setPageLayout: (pageLayout) => {
+        set({ pageLayout: pageLayout === 'spread' ? 'spread' : 'single' });
       },
 
       setProgress: (bookId, progress) => {
@@ -540,6 +550,7 @@ export const useReaderStore = create<ReaderState>()(
         columnWidth: state.columnWidth,
         pageTransition: state.pageTransition,
         isPageTransitionCustomized: state.isPageTransitionCustomized,
+        pageLayout: state.pageLayout,
         readingProgress: state.readingProgress,
         readingPositions: state.readingPositions,
         deletedPositionBookIds: state.deletedPositionBookIds.slice(
@@ -623,6 +634,7 @@ export function useHydratedReader() {
   const columnWidth = useReaderStore((s) => s.columnWidth);
   const pageTransition = useReaderStore((s) => s.pageTransition);
   const isPageTransitionCustomized = useReaderStore((s) => s.isPageTransitionCustomized);
+  const pageLayout = useReaderStore((s) => s.pageLayout);
   const readingProgress = useReaderStore((s) => s.readingProgress);
   const readingPositions = useReaderStore((s) => s.readingPositions);
   const isMobileTrayOpen = useReaderStore((s) => s.isMobileTrayOpen);
@@ -637,6 +649,7 @@ export function useHydratedReader() {
   const setReadingMode = useReaderStore((s) => s.setReadingMode);
   const setColumnWidth = useReaderStore((s) => s.setColumnWidth);
   const setPageTransition = useReaderStore((s) => s.setPageTransition);
+  const setPageLayout = useReaderStore((s) => s.setPageLayout);
   const setMobileTrayOpen = useReaderStore((s) => s.setMobileTrayOpen);
   const toggleMobileTray = useReaderStore((s) => s.toggleMobileTray);
   const setProgress = useReaderStore((s) => s.setProgress);
@@ -669,6 +682,7 @@ export function useHydratedReader() {
         columnWidth,
         pageTransition: effectivePageTransition,
         isPageTransitionCustomized,
+        pageLayout,
         readingProgress,
         readingPositions,
         isMobileTrayOpen,
@@ -686,6 +700,7 @@ export function useHydratedReader() {
         columnWidth: 'wide' as ReaderColumnWidth,
         pageTransition: READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
         isPageTransitionCustomized: false,
+        pageLayout: READER_PAGE_LAYOUT_CONFIG.DEFAULT_LAYOUT,
         readingProgress: {} as Record<number, number>,
         readingPositions: {} as Record<number, BookReadingPosition>,
         isMobileTrayOpen: false,
@@ -706,6 +721,7 @@ export function useHydratedReader() {
     setReadingMode,
     setColumnWidth,
     setPageTransition,
+    setPageLayout,
     setMobileTrayOpen,
     toggleMobileTray,
     setProgress,
@@ -739,6 +755,7 @@ export function useHydratedReaderAppearance() {
       columnWidth: s.columnWidth,
       pageTransition: s.pageTransition,
       isPageTransitionCustomized: s.isPageTransitionCustomized,
+      pageLayout: s.pageLayout,
       setFontSize: s.setFontSize,
       setLineHeight: s.setLineHeight,
       setFontFamily: s.setFontFamily,
@@ -747,6 +764,7 @@ export function useHydratedReaderAppearance() {
       setReadingMode: s.setReadingMode,
       setColumnWidth: s.setColumnWidth,
       setPageTransition: s.setPageTransition,
+      setPageLayout: s.setPageLayout,
     }))
   );
 
@@ -772,6 +790,7 @@ export function useHydratedReaderAppearance() {
     pageTransition: hasMounted
       ? effectivePageTransition
       : READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
+    pageLayout: hasMounted ? state.pageLayout : READER_PAGE_LAYOUT_CONFIG.DEFAULT_LAYOUT,
     setFontSize: state.setFontSize,
     setLineHeight: state.setLineHeight,
     setFontFamily: state.setFontFamily,
@@ -780,6 +799,7 @@ export function useHydratedReaderAppearance() {
     setReadingMode: state.setReadingMode,
     setColumnWidth: state.setColumnWidth,
     setPageTransition: state.setPageTransition,
+    setPageLayout: state.setPageLayout,
   };
 }
 

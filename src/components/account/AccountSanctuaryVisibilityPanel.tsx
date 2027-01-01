@@ -1,17 +1,19 @@
 'use client';
 
 import React from 'react';
-import { Eye, EyeOff, Flame, Layers, Library, Lock, Sparkles, Target } from 'lucide-react';
+import { Compass, Eye, EyeOff, Flame, Layers, Library, Lock, Sparkles, Target } from 'lucide-react';
 import { Switch } from '@/components/ui/Switch';
 
 export interface AccountSanctuaryVisibilityPanelProps {
   isEditing: boolean;
   isPublic: boolean;
+  showInDirectory: boolean;
   showStreak: boolean;
   showChallenge: boolean;
   showSavedBooks: boolean;
   showCustomShelves: boolean;
   onToggleIsPublic: (checked: boolean) => void;
+  onToggleShowInDirectory: (checked: boolean) => void;
   onToggleShowStreak: (checked: boolean) => void;
   onToggleShowChallenge: (checked: boolean) => void;
   onToggleShowSavedBooks: (checked: boolean) => void;
@@ -23,11 +25,13 @@ export const AccountSanctuaryVisibilityPanel: React.FC<
 > = ({
   isEditing,
   isPublic,
+  showInDirectory,
   showStreak,
   showChallenge,
   showSavedBooks,
   showCustomShelves,
   onToggleIsPublic,
+  onToggleShowInDirectory,
   onToggleShowStreak,
   onToggleShowChallenge,
   onToggleShowSavedBooks,
@@ -138,6 +142,75 @@ export const AccountSanctuaryVisibilityPanel: React.FC<
                 <span>Private Shield</span>
               </>
             )}
+          </span>
+        </div>
+      )}
+
+      {/* Double-Opt-In Public Scholar Directory Toggle / Indicator */}
+      {isEditing ? (
+        <div
+          className={`p-4 sm:p-5 rounded-2xl border border-border bg-muted/20 flex items-center justify-between gap-4 ${
+            !isPublic ? 'opacity-65' : ''
+          }`}
+        >
+          <div className="space-y-0.5 min-w-0">
+            <label
+              htmlFor="scholar-directory-toggle"
+              className="text-sm font-serif font-bold text-foreground flex items-center gap-2 cursor-pointer"
+            >
+              <Compass
+                className={`w-4 h-4 shrink-0 ${
+                  isPublic && showInDirectory ? 'text-primary' : 'text-muted-foreground'
+                }`}
+                aria-hidden="true"
+              />
+              <span>List in Public Scholar Directory</span>
+            </label>
+            <p className="text-xs text-muted-foreground font-sans">
+              {isPublic
+                ? 'Separate opt-in listing showing your display name, @username, favorite book attribution, pinned bookplates, and public shelf count. Free-text bio is omitted from directory cards.'
+                : 'Enable Public Scholar Profile above first to opt into the Public Scholar Directory.'}
+            </p>
+          </div>
+
+          <Switch
+            id="scholar-directory-toggle"
+            mode="checkbox"
+            disabled={!isPublic}
+            checked={isPublic && showInDirectory}
+            onCheckedChange={onToggleShowInDirectory}
+          />
+        </div>
+      ) : (
+        <div
+          data-testid="scholar-directory-status-indicator"
+          className="p-4 sm:p-5 rounded-2xl border border-border bg-muted/20 flex items-center justify-between gap-4"
+        >
+          <div className="space-y-0.5 min-w-0">
+            <div className="text-sm font-serif font-bold text-foreground flex items-center gap-2">
+              <Compass
+                className={`w-4 h-4 shrink-0 ${
+                  isPublic && showInDirectory ? 'text-primary' : 'text-muted-foreground'
+                }`}
+                aria-hidden="true"
+              />
+              <span>Public Scholar Directory</span>
+            </div>
+            <p className="text-xs text-muted-foreground font-sans">
+              {isPublic && showInDirectory
+                ? 'Listed in the opt-in Scholar Directory (free-text bio is omitted from grid cards).'
+                : 'Not listed in the Scholar Directory. Opt in anytime after enabling your Public Scholar Profile.'}
+            </p>
+          </div>
+
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold border shrink-0 whitespace-nowrap ${
+              isPublic && showInDirectory
+                ? 'bg-success/10 text-success border-border'
+                : 'bg-muted text-muted-foreground border-border'
+            }`}
+          >
+            {isPublic && showInDirectory ? 'Listed' : 'Unlisted'}
           </span>
         </div>
       )}

@@ -799,6 +799,71 @@ describe('api-utils', () => {
       ).toBe(true);
       vi.unstubAllEnvs();
     });
+
+    it('covers malformed referer/origin/site-url headers, same-origin null origin rules, and empty-dest fetch context', () => {
+      vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'not-a-valid-url');
+      expect(
+        hasVerifiedSameOriginRequestContext({
+          url: 'https://bookarium.vercel.app/api/books/content?id=1342',
+          headers: new Headers({
+            'sec-fetch-dest': 'empty',
+            'sec-fetch-mode': 'cors',
+            'sec-fetch-site': 'none',
+          }),
+        })
+      ).toBe(true);
+      expect(
+        hasVerifiedSameOriginRequestContext({
+          url: 'https://bookarium.vercel.app/api/books/content?id=1342',
+          headers: new Headers({ origin: 'http://[bad', referer: 'http://[bad' }),
+        })
+      ).toBe(false);
+      expect(
+        hasVerifiedSameOriginRequestContext({
+          url: 'https://bookarium.vercel.app/api/books/content?id=1342',
+          headers: new Headers({ referer: 'https://bookarium.vercel.app/read/1342' }),
+        })
+      ).toBe(true);
+      vi.unstubAllEnvs();
+
+      // Same-origin helper null origin & additionalAllowedOrigins
+      expect(
+        isSameOriginBrowserRequest({
+          url: 'https://bookarium.vercel.app/api/profiles/revalidate',
+          headers: new Headers({ origin: 'null', 'sec-fetch-site': 'same-origin' }),
+        })
+      ).toBe(false);
+      expect(
+        isSameOriginBrowserRequest(
+          {
+            url: 'https://bookarium.vercel.app/api/profiles/revalidate',
+            headers: new Headers({ origin: 'null', 'sec-fetch-site': 'same-origin' }),
+          },
+          { allowNullOriginWithSameOriginFetch: true }
+        )
+      ).toBe(true);
+      expect(
+        isSameOriginBrowserRequest(
+          {
+            url: 'https://bookarium.vercel.app/api/profiles/revalidate',
+            headers: new Headers({ origin: 'https://preview.bookarium.app' }),
+          },
+          { additionalAllowedOrigins: ['https://preview.bookarium.app'] }
+        )
+      ).toBe(true);
+      expect(
+        isSameOriginBrowserRequest({
+          url: 'https://bookarium.vercel.app/api/profiles/revalidate',
+          headers: new Headers({ origin: 'http://[invalid' }),
+        })
+      ).toBe(false);
+      expect(
+        isSameOriginBrowserRequest({
+          url: 'https://bookarium.vercel.app/api/profiles/revalidate',
+          headers: new Headers({ 'sec-fetch-site': 'same-site' }),
+        })
+      ).toBe(false);
+    });
   });
 });
 

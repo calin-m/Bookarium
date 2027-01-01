@@ -194,4 +194,73 @@ describe('useReaderAnnotationActions', () => {
     );
     expect(result.current.adjustingAnnotation).toBeNull();
   });
+
+  it('persists right-leaf chapterPage on selection and keeps adjustingAnnotation active across spread leaves', async () => {
+    const addAnnotation = vi.fn().mockImplementation((payload) =>
+      Promise.resolve({
+        id: 'ann-r2',
+        ...payload,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      })
+    );
+    const rightAnn = {
+      id: 'ann-r2',
+      bookId: 1342,
+      bookTitle: 'Pride and Prejudice',
+      bookAuthor: 'Jane Austen',
+      chapterIndex: 0,
+      chapterPage: 2,
+      selectedText: 'Right page quote text',
+      color: 'yellow' as const,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    };
+    const { result } = renderHook(() =>
+      useReaderAnnotationActions({
+        numericId: 1342,
+        bookTitle: 'Pride and Prejudice',
+        bookAuthor: 'Jane Austen',
+        userId: 'user-1',
+        activeChapterIndex: 0,
+        currentChapterPage: 1,
+        visibleRightChapterPage: 2,
+        activeChapterAnnotations: [rightAnn],
+        activeChapterFellowAnnotations: [],
+        addAnnotation,
+        updateAnnotationColor: vi.fn().mockResolvedValue(true),
+        updateAnnotationNote: vi.fn().mockResolvedValue(true),
+        updateAnnotationSelection: vi.fn().mockResolvedValue(true),
+      })
+    );
+
+    act(() => {
+      result.current.handleTextSelected({
+        text: 'Brand new right-leaf phrase',
+        position: { top: 100, left: 600 },
+        chapterPage: 2,
+      });
+    });
+
+    await act(async () => {
+      await result.current.handleSelectColor('mint');
+    });
+    expect(addAnnotation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chapterIndex: 0,
+        chapterPage: 2,
+        selectedText: 'Brand new right-leaf phrase',
+        color: 'mint',
+      }),
+      'user-1'
+    );
+
+    act(() => {
+      result.current.handleSelectAnnotation(rightAnn, { top: 120, left: 620 });
+    });
+    act(() => {
+      result.current.startAdjustingSelection(rightAnn);
+    });
+    expect(result.current.adjustingAnnotation?.id).toBe('ann-r2');
+  });
 });

@@ -1,0 +1,72 @@
+name: Supabase Keep-Alive & Health Probe
+run-name: Supabase Keep-Alive (${{ github.event_name }} on ${{ github.ref_name }})
+
+on:
+  schedule:
+    # Twice weekly (Mondays & Thursdays 04:13 UTC) — comfortably inside Supabase Free's 7-day inactivity pause window
+    - cron: '13 4 * * 1,4'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    name: Read-Only Keep-Alive & Health Probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe Supabase REST (read-only anon keep-alive)
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
+            echo "::notice::Supabase secrets not configured on this repository/fork; skipping keep-alive probe."
+            exit 0
+          fi
+          CLEAN_URL="${SUPABASE_URL%/}"
+          RESPONSE_BODY="$(curl --fail --silent --show-error --max-time 15 \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            -H "User-Agent: Bookarium-HealthProbe/1.0" \
+            "${CLEAN_URL}/rest/v1/catalog_taxonomies?select=slug&limit=1")"
+          if [ -z "${RESPONSE_BODY}" ] || [ "${RESPONSE_BODY}" = "null" ]; then
+            echo "::error::Supabase keep-alive returned an empty payload."
+            exit 1
+          fi
+          echo "Supabase keep-alive OK."
+
+      - name: Probe Live App Catalog API
+        env:
+          CONFIGURED_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+        run: |
+          set -euo pipefail
+          BASE_URL="${CONFIGURED_SITE_URL:-https://bookarium.vercel.app}"
+          BASE_URL="${BASE_URL%/}"
+          BODY_FILE="$(mktemp)"
+          trap 'rm -f "${BODY_FILE}"' EXIT
+          HTTP_CODE="$(curl --silent --show-error --max-time 15 \
+            -o "${BODY_FILE}" \
+            -w '%{http_code}' \
+            -H "Accept: application/json" \
+            -H "User-Agent: Bookarium-HealthProbe/1.0" \
+            "${BASE_URL}/api/books?limit=1")"
+          if [ "${HTTP_CODE}" != "200" ]; then
+            echo "::error::Live app health probe returned HTTP ${HTTP_CODE} for ${BASE_URL}/api/books?limit=1"
+            exit 1
+          fi
+          node -e '
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            if (!data || !Array.isArray(data.results)) {
+              console.error("Invalid /api/books response envelope");
+              process.exit(1);
+            }
+          ' "${BODY_FILE}"
+          echo "Live app health probe OK (${BASE_URL}/api/books?limit=1 -> HTTP ${HTTP_CODE})."

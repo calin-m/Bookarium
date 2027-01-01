@@ -1,9 +1,9 @@
 /**
  * @module src/hooks/reader/useSpeechSafeBandAutoscroll
  * @scope Focus Reader Read Aloud viewport-metrics registration (`useLayoutEffect` commit bridge for `resolveFirstVisibleSourceOffset` and `maxBookmarkRows`) and safe-band `[top + 88, bottom - 180]` auto-scroll coordinator keeping `[data-testid="speech-highlight"]` comfortably visible above `ReaderSpeechBar`.
- * @invariant Register and tear down `onRegisterViewportMetricsGetter` synchronously at commit phase (`useLayoutEffect`), skip auto-scrolling when `isFlipping3d`, `isDraggingBookmark`, `targetAnnotationId`, `adjustingAnnotation`, or zero-height rects apply, and honor `prefersReducedMotion` via `'instant'` scroll behavior.
+ * @invariant Register and tear down `onRegisterViewportMetricsGetter` synchronously at commit phase (`useLayoutEffect`), query `[data-testid="speech-highlight"]` across `mainEl` so both left and right dual-page spread leaves stay visible inside the safe band, skip auto-scrolling when `isFlipping3d`, `isDraggingBookmark`, `targetAnnotationId`, `adjustingAnnotation`, or zero-height rects apply, and honor `prefersReducedMotion` via `'instant'` scroll behavior.
  * @rationale Extracting Read Aloud viewport tracking and safe-band scroll math from `ReaderSurface` keeps scroll-geometry side effects isolated and directly unit-testable without mounting the full reading surface.
- * @adr ADR-068, ADR-089
+ * @adr ADR-068, ADR-089, ADR-096
  */
 
 import { useEffect, useLayoutEffect, type RefObject } from 'react';
@@ -77,10 +77,9 @@ export function useSpeechSafeBandAutoscroll({
     }
 
     const mainEl = mainRef.current;
-    const contentEl = contentBodyRef.current;
-    if (!mainEl || !contentEl || typeof mainEl.scrollTo !== 'function') return;
+    if (!mainEl || typeof mainEl.scrollTo !== 'function') return;
 
-    const speechMark = contentEl.querySelector<HTMLElement>('[data-testid="speech-highlight"]');
+    const speechMark = mainEl.querySelector<HTMLElement>('[data-testid="speech-highlight"]');
     if (!speechMark) return;
 
     const mainRect = mainEl.getBoundingClientRect();

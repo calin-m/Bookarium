@@ -536,4 +536,98 @@ describe('fellow-marginalia-sync', () => {
       expect.objectContaining({ isFellowMarginaliaTruncated: true })
     );
   });
+
+  it('handles unauthenticated/empty scope cleanup, fetch errors, stale profile is_public updates, and scoped in() filters', async () => {
+    // 1. No userId returns [] without calling Supabase
+    mockFrom.mockClear();
+    expect(
+      await executeFetchAllFellowAnnotations(undefined, undefined, undefined, get, set)
+    ).toEqual([]);
+    expect(
+      await executeFetchFellowAnnotationsForBook(1342, undefined, undefined, undefined, get, set)
+    ).toEqual([]);
+
+    // 2. Empty scope clears existing fellowAnnotations & truncation flag
+    state.fellowAnnotations = [
+      {
+        id: 'old-1',
+        userId: 'u2',
+        bookId: 1342,
+        chapterIndex: 0,
+        chapterPage: 1,
+        selectedText: 'Old',
+        color: 'amber',
+        createdAt: '',
+        updatedAt: '',
+        isFellow: true,
+        fellowUsername: 'austen',
+      },
+    ];
+    state.isFellowMarginaliaTruncated = true;
+    await executeFetchAllFellowAnnotations(
+      'u1',
+      undefined,
+      { scope: { bookIds: [], partnerIds: [] } },
+      get,
+      set
+    );
+    expect(state.fellowAnnotations).toEqual([]);
+    expect(state.isFellowMarginaliaTruncated).toBe(false);
+
+    // 3. Stale profile resolution updates is_public when username is already authentic
+    state.fellowAnnotations = [
+      {
+        id: 'fa-pub',
+        userId: 'u9',
+        bookId: 1260,
+        chapterIndex: 0,
+        chapterPage: 1,
+        selectedText: 'Check',
+        color: 'amber',
+        createdAt: '',
+        updatedAt: '',
+        isFellow: true,
+        fellowUsername: 'fellow_scholar',
+        fellowIsPublic: false,
+      },
+    ];
+    mockRpc.mockResolvedValueOnce({
+      data: [{ id: 'u9', username: 'bronte', display_name: 'Charlotte', is_public: true }],
+      error: null,
+    });
+    await executeResolveStaleFellowProfiles(get, set);
+    expect(state.fellowAnnotations[0].fellowIsPublic).toBe(true);
+
+    // 4. Scoped fetch calls .in('book_id', ...) and .in('user_id', ...), and errors return cached fellowAnnotations
+    clearFellowMarginaliaCooldowns();
+    const inSpy = vi.fn().mockReturnThis();
+    const errOrderSpy = vi.fn().mockResolvedValue({ data: null, error: new Error('Query failed') });
+    mockFrom.mockReturnValue({
+      select: () => ({
+        neq: () => ({ in: inSpy, order: errOrderSpy }),
+        eq: () => ({ neq: () => ({ in: inSpy, order: errOrderSpy }) }),
+      }),
+    });
+    const fallbackAll = await executeFetchAllFellowAnnotations(
+      'u1',
+      undefined,
+      { scope: { bookIds: [1260], partnerIds: ['u9'] } },
+      get,
+      set
+    );
+    expect(inSpy).toHaveBeenCalledWith('book_id', [1260]);
+    expect(inSpy).toHaveBeenCalledWith('user_id', ['u9']);
+    expect(fallbackAll).toHaveLength(1);
+
+    clearFellowMarginaliaCooldowns();
+    const fallbackBook = await executeFetchFellowAnnotationsForBook(
+      1260,
+      'u1',
+      undefined,
+      { scope: { partnerIds: ['u9'] } },
+      get,
+      set
+    );
+    expect(fallbackBook).toHaveLength(1);
+  });
 });

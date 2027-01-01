@@ -2406,6 +2406,26 @@ describe('NotebookView component', () => {
       );
       expect(screen.getByTestId('fellow-marginalia-truncation-notice')).toBeInTheDocument();
     });
+
+    it('opens the Commonplace Notebook export modal beside Clear All Highlights', async () => {
+      await useAnnotationStore.getState().addAnnotation({
+        bookId: 1342,
+        bookTitle: 'Pride and Prejudice',
+        bookAuthor: 'Jane Austen',
+        chapterIndex: 0,
+        chapterPage: 1,
+        selectedText: 'It is a truth universally acknowledged.',
+        color: 'yellow',
+        note: 'Opening irony',
+      });
+
+      render(<NotebookView />);
+      const exportBtn = screen.getByTestId('notebook-export-open-btn');
+      expect(exportBtn).toBeInTheDocument();
+      fireEvent.click(exportBtn);
+      expect(screen.getByTestId('notebook-export-modal')).toBeInTheDocument();
+      expect(screen.getByTestId('notebook-export-summary')).toHaveTextContent('1 highlight · 1 volume');
+    });
   });
 });
 

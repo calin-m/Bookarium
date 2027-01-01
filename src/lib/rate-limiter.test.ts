@@ -7,9 +7,11 @@ import {
   bookContentUnverifiedRateLimiter,
   bookCardRateLimiter,
   bookCoverRateLimiter,
+  dictionaryRateLimiter,
   profileCardRateLimiter,
   profileRevalidateRateLimiter,
   authCallbackRateLimiter,
+  clientErrorsRateLimiter,
 } from './rate-limiter';
 
 describe('InMemoryRateLimiter', () => {
@@ -194,6 +196,7 @@ describe('InMemoryRateLimiter', () => {
     profileCardRateLimiter.reset();
     profileRevalidateRateLimiter.reset();
     authCallbackRateLimiter.reset();
+    clientErrorsRateLimiter.reset();
 
     expect(booksApiRateLimiter.check('ip-1').limit).toBe(60);
     expect(catalogTaxonomiesRateLimiter.check('ip-1').limit).toBe(60);
@@ -204,6 +207,7 @@ describe('InMemoryRateLimiter', () => {
     expect(profileCardRateLimiter.check('ip-1').limit).toBe(20);
     expect(profileRevalidateRateLimiter.check('ip-1').limit).toBe(20);
     expect(authCallbackRateLimiter.check('ip-1').limit).toBe(15);
+    expect(clientErrorsRateLimiter.check('ip-1').limit).toBe(10);
 
     // Exhausting catalogTaxonomiesRateLimiter (60/min) does not starve booksApiRateLimiter
     for (let i = 1; i < 60; i++) {
@@ -218,9 +222,11 @@ describe('InMemoryRateLimiter', () => {
     }
     expect(bookCardRateLimiter.check('ip-1').success).toBe(false);
     expect(bookCoverRateLimiter.check('ip-1').success).toBe(true);
+    expect(dictionaryRateLimiter.check('ip-1').success).toBe(true);
     expect(profileCardRateLimiter.check('ip-1').success).toBe(true);
     expect(profileRevalidateRateLimiter.check('ip-1').success).toBe(true);
     expect(authCallbackRateLimiter.check('ip-1').success).toBe(true);
+    expect(clientErrorsRateLimiter.check('ip-1').success).toBe(true);
     expect(bookContentRateLimiter.check('ip-1').success).toBe(true);
   });
 });

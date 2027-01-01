@@ -20,6 +20,7 @@ import {
 import { resolveCanonicalAuthOrigin } from '@/lib/redirect-sanitizer';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createClient } from '@/lib/supabase/server';
+import { reportServerError } from '@/lib/server-error-reporter';
 import {
   isValidScholarHandle,
   normalizeScholarHandle,
@@ -210,8 +211,16 @@ export async function POST(request: NextRequest) {
         if (!prevErr && !hasLivePublicOwner) {
           handles.add(previousUsername);
         }
-      } catch {
+      } catch (err) {
         // Fail closed when ownership verification RPC fails
+        reportServerError({
+          event: 'api.profile_revalidate_error',
+          route: '/api/profiles/revalidate',
+          method: 'POST',
+          reason: 'ownership_rpc_failed',
+          error: err,
+          notifyWebhook: false,
+        });
       }
     }
 
@@ -226,6 +235,7 @@ export async function POST(request: NextRequest) {
       revalidateTag(`scholar-card:${handle}`, { expire: 0 });
       revalidatePath(`/u/${encodeURIComponent(handle)}`, 'layout');
     }
+    revalidateTag('scholar-directory', { expire: 0 });
 
     return NextResponse.json(
       { revalidated },
@@ -237,7 +247,15 @@ export async function POST(request: NextRequest) {
         },
       }
     );
-  } catch {
+  } catch (err) {
+    reportServerError({
+      event: 'api.profile_revalidate_error',
+      route: '/api/profiles/revalidate',
+      method: 'POST',
+      reason: 'unhandled',
+      status: 503,
+      error: err,
+    });
     return createNoStoreErrorResponse('Failed to revalidate scholar profile cache.', 503);
   }
 }

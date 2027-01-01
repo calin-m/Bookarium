@@ -27,6 +27,7 @@ import { initializeTheme, type AppTheme } from '@/stores/useThemeStore';
 import { syncAllStoresWithCloud, PASSIVE_SYNC_COOLDOWN_MS } from '@/lib/sync-utils';
 import { subscribeCrossTabPreferencesSync } from '@/lib/preferences-cross-tab';
 import { STORAGE_QUOTA_EXCEEDED_EVENT } from '@/lib/safe-storage';
+import { installGlobalClientErrorHandlers } from '@/lib/client-error-reporter';
 import { ServiceWorkerRegister } from '@/components/pwa/ServiceWorkerRegister';
 import { GlobalTitleTooltip } from '@/components/ui/CursorTooltip';
 
@@ -185,6 +186,11 @@ export function Providers({
   useEffect(() => {
     if (isLightweightAuthInterstitial) return;
     return subscribeCrossTabPreferencesSync();
+  }, [isLightweightAuthInterstitial]);
+
+  useEffect(() => {
+    if (isLightweightAuthInterstitial) return;
+    return installGlobalClientErrorHandlers();
   }, [isLightweightAuthInterstitial]);
 
   useEffect(() => {

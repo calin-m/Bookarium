@@ -48,6 +48,7 @@ export interface AccountPublicProfileSectionProps {
     bio_book_title?: string | null;
     bio_book_author?: string | null;
     is_public?: boolean;
+    show_in_directory?: boolean;
     show_streak?: boolean;
     show_challenge?: boolean;
     show_bookshelves?: boolean;
@@ -64,6 +65,7 @@ interface ProfileFormState {
   bioBookTitle: string | null;
   bioBookAuthor: string | null;
   isPublic: boolean;
+  showInDirectory: boolean;
   showStreak: boolean;
   showChallenge: boolean;
   showSavedBooks: boolean;
@@ -90,6 +92,7 @@ function resolveBaselineProfileState(user: User, profile: Profile | null): Profi
     bioBookTitle: validBookId ? profile?.bio_book_title || null : null,
     bioBookAuthor: validBookId ? profile?.bio_book_author || null : null,
     isPublic: profile?.is_public ?? false,
+    showInDirectory: Boolean(profile?.is_public && profile?.show_in_directory),
     showStreak: profile?.show_streak ?? true,
     showChallenge: profile?.show_challenge ?? true,
     showSavedBooks: profile?.show_saved_books ?? profile?.show_bookshelves ?? true,
@@ -243,6 +246,7 @@ export const AccountPublicProfileSection: React.FC<AccountPublicProfileSectionPr
         bio_book_title: hasValidAttribution ? draft.bioBookTitle : null,
         bio_book_author: hasValidAttribution ? draft.bioBookAuthor : null,
         is_public: draft.isPublic,
+        show_in_directory: draft.isPublic ? draft.showInDirectory : false,
         show_streak: draft.showStreak,
         show_challenge: draft.showChallenge,
         show_bookshelves: draft.showSavedBooks || draft.showCustomShelves,
@@ -578,12 +582,23 @@ export const AccountPublicProfileSection: React.FC<AccountPublicProfileSectionPr
         <AccountSanctuaryVisibilityPanel
           isEditing={isEditing}
           isPublic={draft.isPublic}
+          showInDirectory={draft.showInDirectory}
           showStreak={draft.showStreak}
           showChallenge={draft.showChallenge}
           showSavedBooks={draft.showSavedBooks}
           showCustomShelves={draft.showCustomShelves}
           onToggleIsPublic={(checked) =>
-            setDraft((prev) => ({ ...prev, isPublic: checked }))
+            setDraft((prev) => ({
+              ...prev,
+              isPublic: checked,
+              ...(checked ? {} : { showInDirectory: false }),
+            }))
+          }
+          onToggleShowInDirectory={(checked) =>
+            setDraft((prev) => ({
+              ...prev,
+              showInDirectory: prev.isPublic ? checked : false,
+            }))
           }
           onToggleShowStreak={(checked) =>
             setDraft((prev) => ({ ...prev, showStreak: checked }))

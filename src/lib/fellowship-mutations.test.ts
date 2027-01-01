@@ -369,4 +369,101 @@ describe('fellowship-mutations', () => {
     );
     expect(state.symposiums).toHaveLength(0);
   });
+
+  it('covers legacy profile fallback error, optimistic offline circle/symposium creation, and invite/accept/leave rollback paths', async () => {
+    // 1. Invite RPC throws -> falls back to direct profiles lookup -> lookup error returns friendly message
+    mockCreateClient.mockReturnValueOnce({
+      rpc: vi.fn().mockRejectedValue(new Error('RPC missing')),
+      from: () => ({
+        select: () => ({
+          ilike: () => ({
+            maybeSingle: () => Promise.resolve({ data: null, error: { message: 'DB error' } }),
+          }),
+        }),
+      }),
+    });
+    const lookupErrRes = await state.inviteFellowByUsername('nobody_here');
+    expect(lookupErrRes.error?.message).toMatch(/Unable to verify that scholar handle/i);
+
+    // 2. inviteFellowByProfile catches thrown insert error cleanly
+    mockCreateClient.mockReturnValueOnce({
+      from: () => ({
+        insert: () => ({
+          select: () => ({
+            single: () => Promise.reject(new Error('Insert exploded')),
+          }),
+        }),
+      }),
+    });
+    const inviteThrowRes = await state.inviteFellowByProfile({
+      id: '33333333-3333-4333-8333-333333333333',
+      username: 'new_scholar',
+      displayName: 'New Scholar',
+    });
+    expect(inviteThrowRes.error?.message).toBe('Insert exploded');
+
+    // 3. inviteFellowByProfile returns optimistic circle when Supabase client is null
+    mockCreateClient.mockReturnValueOnce(null);
+    const offlineCircleRes = await state.inviteFellowByProfile({
+      id: '44444444-4444-4444-8444-444444444444',
+      username: 'offline_peer',
+      displayName: 'Offline Peer',
+    });
+    expect(offlineCircleRes.error).toBeNull();
+    expect(state.circles.some((c) => c.recipient_username === 'offline_peer')).toBe(true);
+
+    // 4. respondToCircleInvite decline routes to removeFellow; accept write error rolls back
+    mockCreateClient.mockReturnValueOnce(null);
+    const declineRes = await state.respondToCircleInvite(offlineCircleRes.circle!.id, 'decline');
+    expect(declineRes.error).toBeNull();
+
+    // 5. createSymposiumInvite catches thrown insert error; leaveSymposium rolls back on error
+    mockCreateClient.mockReturnValueOnce({
+      from: () => ({
+        insert: () => ({
+          select: () => ({
+            single: () => Promise.reject(new Error('Sym insert exploded')),
+          }),
+        }),
+      }),
+    });
+    const symThrowRes = await state.createSymposiumInvite({
+      bookId: 84,
+      bookTitle: 'Frankenstein',
+      fellowId: '55555555-5555-4555-8555-555555555555',
+      fellowUsername: 'mary',
+      fellowDisplayName: 'Mary Shelley',
+    });
+    expect(symThrowRes.error?.message).toBe('Sym insert exploded');
+
+    // Optimistic symposium creation when Supabase is null, then leaveSymposium rollback on error
+    mockCreateClient.mockReturnValueOnce(null);
+    const optSymRes = await state.createSymposiumInvite({
+      bookId: 84,
+      bookTitle: 'Frankenstein',
+      fellowId: '55555555-5555-4555-8555-555555555555',
+      fellowUsername: 'mary',
+      fellowDisplayName: 'Mary Shelley',
+    });
+    expect(optSymRes.error).toBeNull();
+    const symId = optSymRes.session!.id;
+
+    mockCreateClient.mockReturnValueOnce({
+      from: () => ({
+        update: () => ({ eq: () => Promise.reject(new Error('Accept sym threw')) }),
+      }),
+    });
+    const acceptSymThrow = await state.respondToSymposiumInvite(symId, 'accept');
+    expect(acceptSymThrow.error?.message).toBe('Accept sym threw');
+    expect(state.symposiums.find((s) => s.id === symId)?.status).toBe('pending');
+
+    mockCreateClient.mockReturnValueOnce({
+      from: () => ({
+        delete: () => ({ eq: () => Promise.reject(new Error('Leave sym threw')) }),
+      }),
+    });
+    const leaveThrow = await state.leaveSymposium(symId);
+    expect(leaveThrow.error?.message).toBe('Leave sym threw');
+    expect(state.symposiums.some((s) => s.id === symId)).toBe(true);
+  });
 });

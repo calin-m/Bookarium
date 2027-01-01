@@ -2,13 +2,32 @@
  * Centralized Configuration Constants for Reader Typography, Gestures & Layout
  *
  * @module src/config/reader-config
- * @scope Immutable Focus Reader typography/brightness limits (`READER_FONT_CONFIG`), tactile swipe/pinch/curl/tap thresholds (`READER_GESTURE_CONFIG`), page-turn animation timings/options (`READER_PAGE_TRANSITION_CONFIG`), adaptive baseline resolvers (`resolveDefaultReaderFontSize`, `resolveDefaultPageTransition`), and interactive curl math (`resolveInteractiveCurlSpanPx`, `shouldCommitInteractiveCurl`, `resolveCurlSettleDurationSec`).
- * @invariant Keep `READER_FONT_CONFIG`, `READER_GESTURE_CONFIG`, and `READER_PAGE_TRANSITION_CONFIG` authoritative across stores, gestures, and surfaces, evaluate tactile curl commit/snap-back thresholds consistently through shared pure helpers, and fall back safely to `DEFAULT_SIZE` and `DEFAULT_TRANSITION` during SSR or unrecognized hardware tiers.
- * @rationale Concentrating typography bounds, gesture ergonomics, page-turn defaults, and tactile scrub math in one pure config prevents store presets, gesture hooks, and reader surfaces from diverging.
- * @adr ADR-001, ADR-009, ADR-018, ADR-080
+ * @scope Immutable Focus Reader typography/brightness limits (`READER_FONT_CONFIG`), tactile swipe/pinch/curl/tap thresholds (`READER_GESTURE_CONFIG`), page-turn animation timings/options (`READER_PAGE_TRANSITION_CONFIG`), dual-page spread eligibility config (`READER_PAGE_LAYOUT_CONFIG`, `isSpreadLayoutEligible`), adaptive baseline resolvers (`resolveDefaultReaderFontSize`, `resolveDefaultPageTransition`), and interactive curl math (`resolveInteractiveCurlSpanPx`, `shouldCommitInteractiveCurl`, `resolveCurlSettleDurationSec`).
+ * @invariant Keep `READER_FONT_CONFIG`, `READER_GESTURE_CONFIG`, `READER_PAGE_TRANSITION_CONFIG`, and `READER_PAGE_LAYOUT_CONFIG` authoritative across stores, gestures, and surfaces, evaluate tactile curl commit/snap-back thresholds consistently through shared pure helpers, fail closed to `false` in `isSpreadLayoutEligible` during SSR when `viewportWidth` is omitted, and fall back safely to `DEFAULT_SIZE`, `DEFAULT_TRANSITION`, and `DEFAULT_LAYOUT` during SSR or unrecognized hardware tiers.
+ * @rationale Concentrating typography bounds, gesture ergonomics, page-turn defaults, spread breakpoint eligibility, and tactile scrub math in one pure config prevents store presets, gesture hooks, and reader surfaces from diverging.
+ * @adr ADR-001, ADR-009, ADR-018, ADR-080, ADR-096
  */
 
 export type ReaderPageTransition = '3d' | 'fade' | 'off';
+export type ReaderPageLayout = 'single' | 'spread';
+
+export const READER_PAGE_LAYOUT_CONFIG = {
+  DEFAULT_LAYOUT: 'single' as ReaderPageLayout,
+  SPREAD_MIN_VIEWPORT_WIDTH: 1024,
+  OPTIONS: ['single', 'spread'] as const,
+} as const;
+
+/**
+ * Returns true when `viewportWidth` meets the minimum desktop/landscape threshold (`>= 1024px`)
+ * required to render a dual-page open-book spread. Fails closed to `false` during SSR when omitted.
+ */
+export function isSpreadLayoutEligible(viewportWidth?: number): boolean {
+  return (
+    typeof viewportWidth === 'number' &&
+    !Number.isNaN(viewportWidth) &&
+    viewportWidth >= READER_PAGE_LAYOUT_CONFIG.SPREAD_MIN_VIEWPORT_WIDTH
+  );
+}
 
 export const READER_PAGE_TRANSITION_CONFIG = {
   DEFAULT_TRANSITION: '3d' as ReaderPageTransition,

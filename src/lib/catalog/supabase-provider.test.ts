@@ -1913,6 +1913,7 @@ describe('SupabaseCatalogProvider', () => {
 
   describe('fetchCatalogBooksByIdsEdgeFirst', () => {
     it('resolves localMap hits, queries sorted 100-ID chunks via /api/books Edge CDN, caches for 10m, and falls back to direct Supabase on Edge failure', async () => {
+      vi.stubGlobal('window', {});
       const { fetchCatalogBooksByIdsEdgeFirst, clearClientCatalogHydrationCache } = await import(
         './supabase-provider'
       );

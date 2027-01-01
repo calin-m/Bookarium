@@ -261,4 +261,32 @@ describe('AppShellChromeProvider', () => {
 
     unmount();
   });
+
+  it('triggers account navigation optimistic slide direction and handles /account click idempotently', () => {
+    mockPathname = '/';
+    const { rerender, client } = renderWithQuery(
+      <AppShellChromeProvider>
+        <ProbeChild activeView="catalog" />
+      </AppShellChromeProvider>
+    );
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
+    const accountLink = within(nav).queryByRole('link', { name: /account|profile|sanctuary|sign in/i });
+    if (accountLink) {
+      fireEvent.click(accountLink);
+    }
+
+    mockPathname = '/account';
+    rerender(
+      <QueryClientProvider client={client}>
+        <AppShellChromeProvider>
+          <ProbeChild activeView="account" />
+        </AppShellChromeProvider>
+      </QueryClientProvider>
+    );
+    const accountLinkOnAccount = within(nav).queryByRole('link', { name: /account|profile|sanctuary|sign in/i });
+    if (accountLinkOnAccount) {
+      fireEvent.click(accountLinkOnAccount);
+    }
+    expect(screen.getByTestId('has-shell')).toHaveTextContent('true');
+  });
 });

@@ -370,6 +370,7 @@ function validateSqlSchemaSecurity(
         const publicAnonReadOnlyRpcs = new Set([
           'get_public_reading_habits',
           'get_public_profile_by_username',
+          'get_public_scholar_directory',
         ]);
         const requiredRevokeRoles = publicAnonReadOnlyRpcs.has(fnName)
           ? ['public']

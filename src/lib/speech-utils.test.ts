@@ -287,6 +287,38 @@ describe('speech-utils', () => {
         'local-david'
       );
     });
+
+    it('covers edge guards for voice lang, sorting, preferred voice URI, and hard-cut mega-token splitting', () => {
+      // Null / missing lang / non-array inputs
+      expect(isVoiceLanguageCompatible(null, 'en')).toBe(false);
+      expect(isVoiceLanguageCompatible({ name: 'NoLang', lang: '' } as SpeechSynthesisVoice, 'en')).toBe(false);
+      expect(isVoiceLanguageCompatible({ name: 'Any', lang: 'en-US' } as SpeechSynthesisVoice, '')).toBe(true);
+      expect(isNaturalVoice(null)).toBe(false);
+      expect(cleanVoiceName('')).toBe('');
+      expect(getVoiceQualityScore(null)).toBe(0);
+      expect(sortVoicesByQuality(null as unknown as SpeechSynthesisVoice[])).toEqual([]);
+      expect(resolveBestVoice([])).toBeNull();
+      expect(selectBestLocalFallbackVoice([])).toBeNull();
+
+      // Offline pool containing only cloud voices still falls back to preferred voiceURI
+      const cloudA = { name: 'Cloud A', lang: 'fr-FR', localService: false, voiceURI: 'c-a' } as SpeechSynthesisVoice;
+      const cloudB = { name: 'Cloud B', lang: 'fr-FR', localService: false, voiceURI: 'c-b' } as SpeechSynthesisVoice;
+      expect(resolveBestVoice([cloudA, cloudB], 'c-b', 'fr', { isOffline: true })?.voiceURI).toBe('c-b');
+      expect(selectBestLocalFallbackVoice([cloudA, cloudB], 'fr')).toBeNull();
+
+      // Unbroken mega-token without punctuation or spaces triggers hard-cut branch cleanly
+      const megaToken = 'x'.repeat(MAX_SPEECH_UTTERANCE_CHARS + 50);
+      const splitMega = segmentTextIntoSentenceSpans(megaToken);
+      expect(splitMega.length).toBeGreaterThanOrEqual(2);
+      expect(splitMega[0].text.length).toBe(MAX_SPEECH_UTTERANCE_CHARS);
+
+      // Word-boundary split when no punctuation exists
+      const wordSpaced = Array.from({ length: 60 }, () => 'alpha').join(' ');
+      const splitWords = segmentTextIntoSentenceSpans(wordSpaced);
+      expect(splitWords.length).toBeGreaterThanOrEqual(2);
+      expect(segmentTextIntoSentenceSpans('')).toEqual([]);
+      expect(segmentTextIntoSentenceSpans('---***===')).toEqual([]);
+    });
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * @module src/lib/auth-payload-utils
  * @scope Pure auth payload sanitization, username validation, Supabase error classification, and persisted session-slice projection helpers for `useAuthStore`.
- * @invariant Strip sensitive identity/provider metadata (`identities`, `phone`, `factors`, `recovery_sent_at`, raw OAuth metadata) via `sanitizePersistedAuthUser` and strip server-only `deletion_requested_at` / unknown columns via `sanitizePersistedAuthProfile` before writing to `localStorage`, enforce the explicit 14-column `WRITABLE_PROFILE_COLUMNS` allowlist (`sanitizeProfileUpdatePayload`, rejecting arrays/non-objects and dropping immutable, retired, or unknown columns), and enforce user-scoped `pendingProfileUpdates` entries (`{ userId, patch }`) via `extractPendingProfileEntry`.
+ * @invariant Strip sensitive identity/provider metadata (`identities`, `phone`, `factors`, `recovery_sent_at`, raw OAuth metadata) via `sanitizePersistedAuthUser` and strip server-only `deletion_requested_at` / unknown columns via `sanitizePersistedAuthProfile` before writing to `localStorage`, enforce the explicit 15-column `WRITABLE_PROFILE_COLUMNS` allowlist (`sanitizeProfileUpdatePayload`, rejecting arrays/non-objects and dropping immutable, retired, or unknown columns), and enforce user-scoped `pendingProfileUpdates` entries (`{ userId, patch }`) via `extractPendingProfileEntry`.
  * @invariant Classify Supabase Auth HTTP `400`/`401`/`403` and `DEFINITIVE_AUTH_ERROR_CODES` strictly via `isDefinitiveAuthInvalidError` so transient offline aborts never trigger false client sign-outs.
  * @rationale Keeping pure serialization and error-classification helpers free of Supabase SDK side effects allows exhaustive unit testing and clean module composition inside `useAuthStore`, `auth-profile-sync`, and `auth-credentials-actions`.
  * @adr ADR-005, ADR-072, ADR-080, ADR-086, ADR-087
@@ -57,6 +57,7 @@ export function sanitizePersistedAuthProfile(profile: Profile | null): Profile |
     bio_book_title: profile.bio_book_title ?? null,
     bio_book_author: profile.bio_book_author ?? null,
     is_public: Boolean(profile.is_public),
+    show_in_directory: Boolean(profile.show_in_directory),
     show_streak: Boolean(profile.show_streak),
     show_challenge: Boolean(profile.show_challenge),
     show_bookshelves: Boolean(profile.show_bookshelves),
@@ -177,6 +178,7 @@ export const WRITABLE_PROFILE_COLUMNS = new Set([
   'bio_book_title',
   'bio_book_author',
   'is_public',
+  'show_in_directory',
   'show_streak',
   'show_challenge',
   'show_bookshelves',

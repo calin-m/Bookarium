@@ -2711,4 +2711,162 @@ describe('ReaderSurface', () => {
     );
     expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
   });
+
+  it('renders dual-page open-book spread with sibling leaf containers, spine gutter, 3d->fade coercion, and end-of-section ornament', () => {
+    const { rerender } = render(
+      <ReaderSurface
+        {...defaultProps}
+        readingMode="paginated"
+        pageTransition="3d"
+        isSpreadActive={true}
+        chapterPage={1}
+        rightChapterPage={2}
+        leftGlobalPage={1}
+        rightGlobalPage={2}
+        currentPageText="Left leaf prose."
+        rightPageText="Right leaf prose."
+      />
+    );
+
+    const article = screen.getByRole('article');
+    expect(article).toHaveAttribute('data-page-transition', 'fade');
+    expect(screen.getByTestId('reader-spread-container')).toBeInTheDocument();
+    expect(screen.getByTestId('reader-spread-gutter')).toBeInTheDocument();
+    expect(screen.getByTestId('reader-spread-left-page')).toHaveAttribute('data-chapter-page', '1');
+    expect(screen.getByTestId('reader-spread-right-page')).toHaveAttribute('data-chapter-page', '2');
+    expect(screen.getByTestId('reader-content-body')).toHaveTextContent('Left leaf prose.');
+    expect(screen.getByTestId('reader-content-body-right')).toHaveTextContent('Right leaf prose.');
+    expect(screen.getByText('p. 1')).toBeInTheDocument();
+    expect(screen.getByText('p. 2')).toBeInTheDocument();
+    expect(screen.queryByTestId('reader-3d-flip-leaf')).not.toBeInTheDocument();
+
+    // Odd trailing chapter page displays blank verso ornament
+    rerender(
+      <ReaderSurface
+        {...defaultProps}
+        readingMode="paginated"
+        pageTransition="3d"
+        isSpreadActive={true}
+        activeChapterIndex={4}
+        totalChapters={5}
+        chapterPage={3}
+        rightChapterPage={null}
+        leftGlobalPage={11}
+        rightGlobalPage={null}
+        currentPageText="Final page prose."
+        rightPageText=""
+      />
+    );
+    expect(screen.getByTestId('reader-spread-end-ornament')).toHaveTextContent('End of Volume');
+  });
+
+  it('handles searchScrollTarget fallback scrolling and EPUB #fragment anchor jumps in scroll and spread modes', async () => {
+    vi.useFakeTimers();
+    try {
+      const scrollToSpy = vi.fn();
+      const scrollIntoViewSpy = vi.fn();
+      const origScrollIntoView = HTMLElement.prototype.scrollIntoView;
+      HTMLElement.prototype.scrollIntoView = scrollIntoViewSpy;
+
+      try {
+        const { rerender } = render(
+          <ReaderSurface
+            {...defaultProps}
+            readingMode="scroll"
+            activeChapterIndex={0}
+            currentPageText="Alpha beta gamma delta epsilon."
+            chapter={{
+              id: 0,
+              title: 'Ch 1',
+              displayTitle: 'Ch 1',
+              content: 'Alpha beta gamma delta epsilon.',
+              pages: ['Alpha beta gamma delta epsilon.'],
+              startPageNumber: 1,
+              pageCount: 2,
+            }}
+            searchScrollTarget={{ chapterIndex: 0, page: 2, query: 'missingword', nonce: 1 }}
+          />
+        );
+        const mainEl = screen.getByRole('main');
+        Object.defineProperty(mainEl, 'scrollHeight', { value: 1200, configurable: true });
+        Object.defineProperty(mainEl, 'clientHeight', { value: 600, configurable: true });
+        mainEl.scrollTo = scrollToSpy;
+
+        act(() => {
+          vi.advanceTimersByTime(100);
+        });
+        expect(scrollToSpy).toHaveBeenCalled();
+
+        // Rich EPUB fragment anchor jump inside spread mode
+        rerender(
+          <ReaderSurface
+            {...defaultProps}
+            readingMode="paginated"
+            isSpreadActive={true}
+            contentFormat="epub"
+            chapterPage={1}
+            rightChapterPage={2}
+            leftGlobalPage={1}
+            rightGlobalPage={2}
+            currentPageText=""
+            rightPageText=""
+            richPageNodes={[]}
+            rightRichPageNodes={[]}
+            pendingFragmentTarget={{ chapterIndex: 0, page: 2, targetId: 'sec-2', nonce: 2 }}
+          />
+        );
+        const rightBody = screen.getByTestId('reader-content-body-right');
+        const anchor = document.createElement('h2');
+        anchor.id = 'epub-sec-2';
+        rightBody.appendChild(anchor);
+
+        act(() => {
+          vi.advanceTimersByTime(100);
+        });
+        expect(scrollIntoViewSpy).toHaveBeenCalled();
+      } finally {
+        HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('pulses and clears targetAnnotationId highlight ring cleanly on timer completion and unmount', () => {
+    vi.useFakeTimers();
+    const origScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const scrollIntoViewSpy = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrollIntoViewSpy;
+
+    try {
+      const targetAnn = {
+        id: 'ann-pulse-1',
+        bookId: 1,
+        chapterIndex: 0,
+        chapterPage: 1,
+        selectedText: 'Call me Ishmael.',
+        color: 'yellow' as const,
+        createdAt: '2026-10-15T10:00:00Z',
+        updatedAt: '2026-10-15T10:00:00Z',
+      };
+      const { unmount } = render(
+        <ReaderSurface
+          {...defaultProps}
+          annotations={[targetAnn]}
+          targetAnnotationId="ann-pulse-1"
+        />
+      );
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(scrollIntoViewSpy).toHaveBeenCalled();
+      act(() => {
+        vi.advanceTimersByTime(2600);
+      });
+      unmount();
+    } finally {
+      HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+      vi.useRealTimers();
+    }
+  });
 });

@@ -13,6 +13,7 @@ import dynamic from 'next/dynamic';
 import type {
   ReaderTheme,
   ReaderFontFamily,
+  ReaderPageLayout,
   ReaderPageTransition,
 } from '@/stores/useReaderStore';
 import type { Annotation, FellowAnnotation, HighlightColor } from '@/stores/useAnnotationStore';
@@ -99,6 +100,9 @@ export interface ReaderOverlaysHostProps {
   readingMode: 'paginated' | 'scroll';
   columnWidth: 'narrow' | 'normal' | 'wide';
   pageTransition: ReaderPageTransition;
+  pageLayout?: ReaderPageLayout;
+  isSpreadViewport?: boolean;
+  isSpreadActive?: boolean;
   isRichMode?: boolean;
   onFontSizeChange: (value: number) => void;
   onLineHeightChange: (value: number) => void;
@@ -108,6 +112,7 @@ export interface ReaderOverlaysHostProps {
   onReadingModeChange: (value: 'paginated' | 'scroll') => void;
   onColumnWidthChange: (value: 'narrow' | 'normal' | 'wide') => void;
   onPageTransitionChange: (value: ReaderPageTransition) => void;
+  onPageLayoutChange?: (value: ReaderPageLayout) => void;
   hasCustomDefaults: boolean;
   isAtReaderCustomDefaults: boolean;
   isAtReaderFactoryDefaults: boolean;
@@ -123,6 +128,7 @@ export interface ReaderOverlaysHostProps {
   bookTitle: string;
   bookId?: string | number;
   bookAuthor?: string;
+  bookLanguage?: string;
   onSelectChapter: (index: number) => void;
   onSelectSearchMatch: (chapterIndex: number, page: number) => void;
   onSelectSearchMatchDetail?: (match: BookSearchMatch, query: string) => void;
@@ -217,6 +223,9 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
   readingMode,
   columnWidth,
   pageTransition,
+  pageLayout,
+  isSpreadViewport,
+  isSpreadActive,
   isRichMode = false,
   onFontSizeChange,
   onLineHeightChange,
@@ -226,6 +235,7 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
   onReadingModeChange,
   onColumnWidthChange,
   onPageTransitionChange,
+  onPageLayoutChange,
   hasCustomDefaults,
   isAtReaderCustomDefaults,
   isAtReaderFactoryDefaults,
@@ -238,6 +248,7 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
   bookTitle,
   bookId = 0,
   bookAuthor = '',
+  bookLanguage,
   onSelectChapter,
   onSelectSearchMatch,
   onSelectSearchMatchDetail,
@@ -362,6 +373,10 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
           onColumnWidthChange={onColumnWidthChange}
           pageTransition={pageTransition}
           onPageTransitionChange={onPageTransitionChange}
+          pageLayout={pageLayout}
+          onPageLayoutChange={onPageLayoutChange}
+          isSpreadViewport={isSpreadViewport}
+          isSpreadActive={isSpreadActive}
           isRichMode={isRichMode}
           hasCustomDefaults={hasCustomDefaults}
           isAtCustomDefaults={isAtReaderCustomDefaults}
@@ -443,6 +458,7 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
           fellowAnnotation={selectionPopover.fellowAnnotation}
           isFellowOnly={selectionPopover.isFellowOnly}
           isSpeechOpen={isSpeechOpen}
+          bookLanguage={bookLanguage}
           onSelectColor={onSelectColor}
           onSaveNote={onSaveNote}
           onDelete={onDeletePopoverAnnotation}

@@ -14,6 +14,7 @@ import { useOfflineBooks } from '@/hooks/useOfflineBooks';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import { SymposiumPactsSubTab } from './symposium/SymposiumPactsSubTab';
 import { ReaderCircleSubTab } from './symposium/ReaderCircleSubTab';
+import { ScholarDirectorySubTab } from './symposium/ScholarDirectorySubTab';
 import { FellowshipInvitationsSubTab } from './symposium/FellowshipInvitationsSubTab';
 
 const SymposiumInviteModal = dynamic(
@@ -23,6 +24,8 @@ const SymposiumInviteModal = dynamic(
 
 export interface AccountSymposiumSectionProps {
   userId: string;
+  ownerUsername?: string | null;
+  ownerIsPublic?: boolean;
 }
 
 type PendingFellowshipConfirmAction =
@@ -60,7 +63,11 @@ type PendingFellowshipConfirmAction =
       fellowLabel: string;
     };
 
-export const AccountSymposiumSection: React.FC<AccountSymposiumSectionProps> = ({ userId }) => {
+export const AccountSymposiumSection: React.FC<AccountSymposiumSectionProps> = ({
+  userId,
+  ownerUsername,
+  ownerIsPublic = false,
+}) => {
   const {
     circles,
     symposiums,
@@ -191,6 +198,30 @@ export const AccountSymposiumSection: React.FC<AccountSymposiumSectionProps> = (
     }
   };
 
+  const handleInviteFromDirectory = async (username: string) => {
+    setInviteError(null);
+    setInviteSuccess(null);
+    const { error, circle } = await inviteFellowByUsername(username);
+    if (error) {
+      setInviteError(error.message);
+    } else if (circle) {
+      setInviteSuccess(`Fellowship invitation sent to @${circle.recipient_username}.`);
+    }
+  };
+
+  const connectedUsernames = React.useMemo(
+    () => acceptedFellows.map((f) => f.username),
+    [acceptedFellows]
+  );
+
+  const pendingUsernames = React.useMemo(
+    () =>
+      pendingCircles.flatMap((c) =>
+        [c.requester_username, c.recipient_username].filter((u): u is string => Boolean(u))
+      ),
+    [pendingCircles]
+  );
+
   return (
     <div
       id="account-symposium-section"
@@ -320,6 +351,8 @@ export const AccountSymposiumSection: React.FC<AccountSymposiumSectionProps> = (
           <div className="pt-8 border-t border-border">
             <ReaderCircleSubTab
               acceptedFellows={acceptedFellows}
+              ownerUsername={ownerUsername}
+              ownerIsPublic={ownerIsPublic}
               inviteHandle={inviteHandle}
               onInviteHandleChange={setInviteHandle}
               onInviteSubmit={handleInviteSubmit}
@@ -339,6 +372,15 @@ export const AccountSymposiumSection: React.FC<AccountSymposiumSectionProps> = (
               }
             />
           </div>
+
+          {/* Double-Opt-In Public Scholar Directory (lazy, collapsed by default) */}
+          <ScholarDirectorySubTab
+            currentUsername={ownerUsername}
+            connectedUsernames={connectedUsernames}
+            pendingUsernames={pendingUsernames}
+            isOffline={isOffline}
+            onInviteScholar={handleInviteFromDirectory}
+          />
         </div>
       </section>
 

@@ -68,5 +68,22 @@ describe('ConnectedAccountPreferencesSection', () => {
     );
     fireEvent.click(screen.getByTestId('offline-limit-preset-1024'));
     expect(usePreferencesStore.getState().offlineStorageLimitMb).toBe(1024);
+
+    // Exercise default library presentation callbacks (catalog/bookshelf/compendium/layout)
+    fireEvent.click(screen.getByRole('button', { name: '2-Page Spread' }));
+    expect(useReaderStore.getState().pageLayout).toBe('spread');
+    fireEvent.click(screen.getByTestId('pref-catalog-view-shelf'));
+    expect(usePreferencesStore.getState().catalogViewMode).toBe('shelf');
+    fireEvent.click(screen.getByTestId('pref-catalog-size-12'));
+    expect(usePreferencesStore.getState().catalogPageSize).toBe(12);
+    fireEvent.click(screen.getByTestId('pref-bookshelf-view-grid'));
+    expect(usePreferencesStore.getState().bookshelfViewMode).toBe('grid');
+    fireEvent.click(screen.getByTestId('pref-compendium-mode-load_more'));
+    expect(usePreferencesStore.getState().compendiumBrowseMode).toBe('load_more');
+    fireEvent.click(screen.getByTestId('pref-compendium-size-48'));
+    expect(usePreferencesStore.getState().compendiumPageSize).toBe(48);
+    fireEvent.click(screen.getByTestId('exit-bookmark-prompt-disabled-btn'));
+    expect(usePreferencesStore.getState().exitBookmarkReminderEnabled).toBe(false);
+    expect(syncSpy).toHaveBeenCalled();
   });
 });

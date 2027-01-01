@@ -134,15 +134,428 @@ async function probeCompiledNextServer(rootDirPath) {
     const homeResponseSecond = await sendLoopbackHttpProbe(port, '/', 5000, {
       Accept: 'text/html',
     });
-    const homeMarkdownResponse = await sendLoopbackHttpProbe(port, '/', 5000, {
-      Accept: 'text/markdown',
-    });
-    const notFoundMarkdownResponse = await sendLoopbackHttpProbe(
-      port,
-      '/__bookarium-404-markdown-probe',
-      5000,
-      { Accept: 'text/markdown' }
-    );
+
+    // Independent read-only probes executed in bounded parallel batches after sequential nonce rotation checks
+    const probeDescriptors = [
+      {
+        spec: {
+          path: '/api/books?unknown_param=1',
+          expectedStatus: 400,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/api/books?unknown_param=1'),
+      },
+      {
+        spec: {
+          path: '/api/profiles/card?unknown_param=1',
+          expectedStatus: 400,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/api/profiles/card?unknown_param=1'),
+      },
+      {
+        spec: {
+          path: '/api/books/content?id=1342&type=cover (Sec-Fetch-Dest: document)',
+          expectedStatus: 403,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        request: () =>
+          sendLoopbackHttpProbe(port, '/api/books/content?id=1342&type=cover', 5000, {
+            'Sec-Fetch-Dest': 'document',
+            'Sec-Fetch-Mode': 'navigate',
+            'Sec-Fetch-Site': 'none',
+          }),
+      },
+      {
+        spec: {
+          path: '/api/books/content?id=1342&type=cover (Sec-Fetch-Site: cross-site)',
+          expectedStatus: 403,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        request: () =>
+          sendLoopbackHttpProbe(port, '/api/books/content?id=1342&type=cover', 5000, {
+            'Sec-Fetch-Dest': 'image',
+            'Sec-Fetch-Mode': 'no-cors',
+            'Sec-Fetch-Site': 'cross-site',
+          }),
+      },
+      {
+        spec: {
+          path: '/api/books/content?id=1342 (Programmatic curl UA raw-text reject)',
+          expectedStatus: 403,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        request: () =>
+          sendLoopbackHttpProbe(port, '/api/books/content?id=1342', 5000, {
+            'User-Agent': 'curl/8.0.0',
+          }),
+      },
+      {
+        spec: {
+          path: '/api/books/content?id=1342&type=invalid (Unsupported asset type)',
+          expectedStatus: 400,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/api/books/content?id=1342&type=invalid'),
+      },
+      {
+        spec: {
+          path: '/api/books/content?id=1342&type=card (Retired legacy card alias)',
+          expectedStatus: 400,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/api/books/content?id=1342&type=card'),
+      },
+      {
+        spec: {
+          path: '/api/books/content?id=1342&type=epub (R2 EPUB archive stream/fail-closed check)',
+          expectedStatuses: [200, 404, 503],
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/api/books/content?id=1342&type=epub'),
+      },
+      {
+        spec: {
+          path: '/covers/1342.jpg (Googlebot-Image crawler parity)',
+          expectedStatuses: [200, 404],
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        request: () =>
+          sendLoopbackHttpProbe(port, '/covers/1342.jpg', 5000, {
+            'User-Agent': 'Googlebot-Image/1.0 (+http://www.google.com/bot.html)',
+          }),
+      },
+      {
+        spec: {
+          path: '/covers/1342.jpg (Edge Sec-Fetch-Site: cross-site hotlink reject)',
+          expectedStatus: 403,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        request: () =>
+          sendLoopbackHttpProbe(port, '/covers/1342.jpg', 5000, {
+            'Sec-Fetch-Dest': 'image',
+            'Sec-Fetch-Mode': 'no-cors',
+            'Sec-Fetch-Site': 'cross-site',
+          }),
+      },
+      {
+        spec: {
+          path: '/og/books/1342.png (Spoofed x-bookarium-country scrub)',
+          expectedStatus: 200,
+          expectCrossOriginResourcePolicy: 'cross-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        request: () =>
+          sendLoopbackHttpProbe(port, '/og/books/1342.png', 5000, {
+            'x-bookarium-country': 'ZZ',
+          }),
+      },
+      {
+        spec: {
+          path: '/api/books/content?url=https://evil.example/secret.txt',
+          expectedStatus: 400,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        request: () =>
+          sendLoopbackHttpProbe(
+            port,
+            '/api/books/content?url=https%3A%2F%2Fevil.example%2Fsecret.txt'
+          ),
+      },
+      {
+        spec: {
+          path: '/auth/callback?next=https://evil.example/phish',
+          allowedRedirectOrigins: [loopbackOrigin, localhostOrigin],
+          forbiddenRedirectHosts: ['evil.example'],
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+        },
+        request: () =>
+          sendLoopbackHttpProbe(
+            port,
+            '/auth/callback?next=https%3A%2F%2Fevil.example%2Fphish'
+          ),
+      },
+      {
+        spec: {
+          path: '/auth/callback?next=/%09/evil.example',
+          allowedRedirectOrigins: [loopbackOrigin, localhostOrigin],
+          forbiddenRedirectHosts: ['evil.example'],
+        },
+        request: () =>
+          sendLoopbackHttpProbe(port, '/auth/callback?next=%2F%09%2Fevil.example'),
+      },
+      {
+        spec: {
+          path: '/wp-admin/install.php (Edge Scanner Fast-404)',
+          expectedStatus: 404,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/wp-admin/install.php'),
+      },
+      {
+        spec: {
+          path: '/covers/1342.jpg (Sec-Fetch-Dest: document)',
+          expectedStatus: 403,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        request: () =>
+          sendLoopbackHttpProbe(port, '/covers/1342.jpg', 5000, {
+            'Sec-Fetch-Dest': 'document',
+            'Sec-Fetch-Mode': 'navigate',
+            'Sec-Fetch-Site': 'none',
+          }),
+      },
+      {
+        spec: {
+          path: '/og/site.png',
+          expectedStatus: 200,
+          expectCrossOriginResourcePolicy: 'cross-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/og/site.png'),
+      },
+      {
+        spec: {
+          path: '/privacy',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/privacy'),
+      },
+      {
+        spec: {
+          path: '/terms',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/terms'),
+      },
+      {
+        spec: {
+          path: '/copyright',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/copyright'),
+      },
+      {
+        spec: {
+          path: '/genres',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/genres'),
+      },
+      {
+        spec: {
+          path: '/genres/gothic',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/genres/gothic'),
+      },
+      {
+        spec: {
+          path: '/api/books/taxonomies',
+          expectedStatuses: [200, 503],
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/api/books/taxonomies'),
+      },
+      {
+        spec: {
+          path: '/api/books/taxonomies?kind=invalid',
+          expectedStatus: 400,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/api/books/taxonomies?kind=invalid'),
+      },
+      {
+        spec: {
+          path: '/collections',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/collections'),
+      },
+      {
+        spec: {
+          path: '/authors',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/authors'),
+      },
+      {
+        spec: {
+          path: '/eras',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/eras'),
+      },
+      {
+        spec: {
+          path: '/popular',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          forbidCspNonce: true,
+          allowPublicIsrScriptInline: true,
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/popular'),
+      },
+      {
+        spec: {
+          path: '/og/books/not-a-book.png',
+          expectedStatus: 400,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/og/books/not-a-book.png'),
+      },
+      {
+        spec: {
+          path: '/og/books/1342.png?s=invalid-token',
+          expectedStatus: 307,
+          allowedRedirectOrigins: [loopbackOrigin, localhostOrigin],
+          forbidStackTraces: true,
+        },
+        request: () => sendLoopbackHttpProbe(port, '/og/books/1342.png?s=invalid-token'),
+      },
+      {
+        spec: {
+          path: '/auth/callback?token_hash=sample_token&type=magiclink',
+          expectedStatus: 307,
+          expectNoStoreCache: true,
+          allowedRedirectOrigins: [loopbackOrigin, localhostOrigin],
+          forbidStackTraces: true,
+        },
+        request: () =>
+          sendLoopbackHttpProbe(
+            port,
+            '/auth/callback?token_hash=sample_token&type=magiclink'
+          ),
+      },
+      {
+        spec: {
+          path: '/auth/verify?token_hash=sample_token&type=magiclink',
+          expectedStatus: 200,
+          expectSecurityHeaders: true,
+          expectNoStoreCache: true,
+          expectedReferrerPolicy: 'origin',
+          expectCspNonce: true,
+          forbidStackTraces: true,
+        },
+        request: () =>
+          sendLoopbackHttpProbe(
+            port,
+            '/auth/verify?token_hash=sample_token&type=magiclink'
+          ),
+      },
+      {
+        spec: {
+          path: '/ (Accept: text/markdown)',
+          expectedStatus: 200,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        request: () =>
+          sendLoopbackHttpProbe(port, '/', 5000, { Accept: 'text/markdown' }),
+      },
+      {
+        spec: {
+          path: '/__bookarium-404-markdown-probe (Accept: text/markdown)',
+          expectedStatus: 404,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        request: () =>
+          sendLoopbackHttpProbe(port, '/__bookarium-404-markdown-probe', 5000, {
+            Accept: 'text/markdown',
+          }),
+      },
+    ];
+
+    const PROBE_BATCH_SIZE = 6;
+    const batchedProbeResults = [];
+    for (let i = 0; i < probeDescriptors.length; i += PROBE_BATCH_SIZE) {
+      const slice = probeDescriptors.slice(i, i + PROBE_BATCH_SIZE);
+      const responses = await Promise.all(slice.map((entry) => entry.request()));
+      for (let j = 0; j < slice.length; j += 1) {
+        batchedProbeResults.push({ spec: slice[j].spec, response: responses[j] });
+      }
+    }
+
+    const homeMarkdownResponse = batchedProbeResults.find(
+      (entry) => entry.spec.path === '/ (Accept: text/markdown)'
+    )?.response;
+    const notFoundMarkdownResponse = batchedProbeResults.find(
+      (entry) => entry.spec.path === '/__bookarium-404-markdown-probe (Accept: text/markdown)'
+    )?.response;
 
     const probeCases = [
       {
@@ -165,404 +578,7 @@ async function probeCompiledNextServer(rootDirPath) {
         },
         response: homeResponseSecond,
       },
-      {
-        spec: {
-          path: '/api/books?unknown_param=1',
-          expectedStatus: 400,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidCspNonce: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/api/books?unknown_param=1'),
-      },
-      {
-        spec: {
-          path: '/api/profiles/card?unknown_param=1',
-          expectedStatus: 400,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/api/profiles/card?unknown_param=1'),
-      },
-      {
-        spec: {
-          path: '/api/books/content?id=1342&type=cover (Sec-Fetch-Dest: document)',
-          expectedStatus: 403,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidCspNonce: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(
-          port,
-          '/api/books/content?id=1342&type=cover',
-          5000,
-          {
-            'Sec-Fetch-Dest': 'document',
-            'Sec-Fetch-Mode': 'navigate',
-            'Sec-Fetch-Site': 'none',
-          }
-        ),
-      },
-      {
-        spec: {
-          path: '/api/books/content?id=1342&type=cover (Sec-Fetch-Site: cross-site)',
-          expectedStatus: 403,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(
-          port,
-          '/api/books/content?id=1342&type=cover',
-          5000,
-          {
-            'Sec-Fetch-Dest': 'image',
-            'Sec-Fetch-Mode': 'no-cors',
-            'Sec-Fetch-Site': 'cross-site',
-          }
-        ),
-      },
-      {
-        spec: {
-          path: '/api/books/content?id=1342 (Programmatic curl UA raw-text reject)',
-          expectedStatus: 403,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/api/books/content?id=1342', 5000, {
-          'User-Agent': 'curl/8.0.0',
-        }),
-      },
-      {
-        spec: {
-          path: '/api/books/content?id=1342&type=invalid (Unsupported asset type)',
-          expectedStatus: 400,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidCspNonce: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/api/books/content?id=1342&type=invalid'),
-      },
-      {
-        spec: {
-          path: '/api/books/content?id=1342&type=card (Retired legacy card alias)',
-          expectedStatus: 400,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidCspNonce: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/api/books/content?id=1342&type=card'),
-      },
-      {
-        spec: {
-          path: '/api/books/content?id=1342&type=epub (R2 EPUB archive stream/fail-closed check)',
-          expectedStatuses: [200, 404, 503],
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/api/books/content?id=1342&type=epub'),
-      },
-      {
-        spec: {
-          path: '/covers/1342.jpg (Googlebot-Image crawler parity)',
-          expectedStatuses: [200, 404],
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/covers/1342.jpg', 5000, {
-          'User-Agent': 'Googlebot-Image/1.0 (+http://www.google.com/bot.html)',
-        }),
-      },
-      {
-        spec: {
-          path: '/covers/1342.jpg (Edge Sec-Fetch-Site: cross-site hotlink reject)',
-          expectedStatus: 403,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/covers/1342.jpg', 5000, {
-          'Sec-Fetch-Dest': 'image',
-          'Sec-Fetch-Mode': 'no-cors',
-          'Sec-Fetch-Site': 'cross-site',
-        }),
-      },
-      {
-        spec: {
-          path: '/og/books/1342.png (Spoofed x-bookarium-country scrub)',
-          expectedStatus: 200,
-          expectCrossOriginResourcePolicy: 'cross-origin',
-          forbidCspNonce: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/og/books/1342.png', 5000, {
-          'x-bookarium-country': 'ZZ',
-        }),
-      },
-      {
-        spec: {
-          path: '/api/books/content?url=https://evil.example/secret.txt',
-          expectedStatus: 400,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(
-          port,
-          '/api/books/content?url=https%3A%2F%2Fevil.example%2Fsecret.txt'
-        ),
-      },
-      {
-        spec: {
-          path: '/auth/callback?next=https://evil.example/phish',
-          allowedRedirectOrigins: [loopbackOrigin, localhostOrigin],
-          forbiddenRedirectHosts: ['evil.example'],
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-        },
-        response: await sendLoopbackHttpProbe(
-          port,
-          '/auth/callback?next=https%3A%2F%2Fevil.example%2Fphish'
-        ),
-      },
-      {
-        spec: {
-          path: '/auth/callback?next=/%09/evil.example',
-          allowedRedirectOrigins: [loopbackOrigin, localhostOrigin],
-          forbiddenRedirectHosts: ['evil.example'],
-        },
-        response: await sendLoopbackHttpProbe(
-          port,
-          '/auth/callback?next=%2F%09%2Fevil.example'
-        ),
-      },
-      {
-        spec: {
-          path: '/wp-admin/install.php (Edge Scanner Fast-404)',
-          expectedStatus: 404,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/wp-admin/install.php'),
-      },
-      {
-        spec: {
-          path: '/covers/1342.jpg (Sec-Fetch-Dest: document)',
-          expectedStatus: 403,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/covers/1342.jpg', 5000, {
-          'Sec-Fetch-Dest': 'document',
-          'Sec-Fetch-Mode': 'navigate',
-          'Sec-Fetch-Site': 'none',
-        }),
-      },
-      {
-        spec: {
-          path: '/og/site.png',
-          expectedStatus: 200,
-          expectCrossOriginResourcePolicy: 'cross-origin',
-          forbidCspNonce: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/og/site.png'),
-      },
-      {
-        spec: {
-          path: '/privacy',
-          expectedStatus: 200,
-          expectSecurityHeaders: true,
-          forbidCspNonce: true,
-          allowPublicIsrScriptInline: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/privacy'),
-      },
-      {
-        spec: {
-          path: '/terms',
-          expectedStatus: 200,
-          expectSecurityHeaders: true,
-          forbidCspNonce: true,
-          allowPublicIsrScriptInline: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/terms'),
-      },
-      {
-        spec: {
-          path: '/copyright',
-          expectedStatus: 200,
-          expectSecurityHeaders: true,
-          forbidCspNonce: true,
-          allowPublicIsrScriptInline: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/copyright'),
-      },
-      {
-        spec: {
-          path: '/genres',
-          expectedStatus: 200,
-          expectSecurityHeaders: true,
-          forbidCspNonce: true,
-          allowPublicIsrScriptInline: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/genres'),
-      },
-      {
-        spec: {
-          path: '/genres/gothic',
-          expectedStatus: 200,
-          expectSecurityHeaders: true,
-          forbidCspNonce: true,
-          allowPublicIsrScriptInline: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/genres/gothic'),
-      },
-      {
-        spec: {
-          path: '/api/books/taxonomies',
-          expectedStatuses: [200, 503],
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidCspNonce: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/api/books/taxonomies'),
-      },
-      {
-        spec: {
-          path: '/api/books/taxonomies?kind=invalid',
-          expectedStatus: 400,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidCspNonce: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/api/books/taxonomies?kind=invalid'),
-      },
-      {
-        spec: {
-          path: '/collections',
-          expectedStatus: 200,
-          expectSecurityHeaders: true,
-          forbidCspNonce: true,
-          allowPublicIsrScriptInline: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/collections'),
-      },
-      {
-        spec: {
-          path: '/authors',
-          expectedStatus: 200,
-          expectSecurityHeaders: true,
-          forbidCspNonce: true,
-          allowPublicIsrScriptInline: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/authors'),
-      },
-      {
-        spec: {
-          path: '/eras',
-          expectedStatus: 200,
-          expectSecurityHeaders: true,
-          forbidCspNonce: true,
-          allowPublicIsrScriptInline: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/eras'),
-      },
-      {
-        spec: {
-          path: '/popular',
-          expectedStatus: 200,
-          expectSecurityHeaders: true,
-          forbidCspNonce: true,
-          allowPublicIsrScriptInline: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/popular'),
-      },
-      {
-        spec: {
-          path: '/og/books/not-a-book.png',
-          expectedStatus: 400,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/og/books/not-a-book.png'),
-      },
-      {
-        spec: {
-          path: '/og/books/1342.png?s=invalid-token',
-          expectedStatus: 307,
-          allowedRedirectOrigins: [loopbackOrigin, localhostOrigin],
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(port, '/og/books/1342.png?s=invalid-token'),
-      },
-      {
-        spec: {
-          path: '/auth/callback?token_hash=sample_token&type=magiclink',
-          expectedStatus: 307,
-          expectNoStoreCache: true,
-          allowedRedirectOrigins: [loopbackOrigin, localhostOrigin],
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(
-          port,
-          '/auth/callback?token_hash=sample_token&type=magiclink'
-        ),
-      },
-      {
-        spec: {
-          path: '/auth/verify?token_hash=sample_token&type=magiclink',
-          expectedStatus: 200,
-          expectSecurityHeaders: true,
-          expectNoStoreCache: true,
-          expectedReferrerPolicy: 'origin',
-          expectCspNonce: true,
-          forbidStackTraces: true,
-        },
-        response: await sendLoopbackHttpProbe(
-          port,
-          '/auth/verify?token_hash=sample_token&type=magiclink'
-        ),
-      },
-      {
-        spec: {
-          path: '/ (Accept: text/markdown)',
-          expectedStatus: 200,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidCspNonce: true,
-          forbidStackTraces: true,
-        },
-        response: homeMarkdownResponse,
-      },
-      {
-        spec: {
-          path: '/__bookarium-404-markdown-probe (Accept: text/markdown)',
-          expectedStatus: 404,
-          expectNoStoreCache: true,
-          expectCrossOriginResourcePolicy: 'same-origin',
-          forbidCspNonce: true,
-          forbidStackTraces: true,
-        },
-        response: notFoundMarkdownResponse,
-      },
+      ...batchedProbeResults,
     ];
 
     const violations = [];

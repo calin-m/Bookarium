@@ -14,6 +14,7 @@ import {
   bookContentUnverifiedRateLimiter,
   bookCoverRateLimiter,
 } from '@/lib/rate-limiter';
+import { reportServerError } from '@/lib/server-error-reporter';
 import {
   MAX_BOOK_ID,
   getRateLimitClientKey,
@@ -88,8 +89,16 @@ async function acquireCoalescedR2TextStream(
         return { status: 'ok' as const };
       }
       return { status: result.status };
-    }).catch(() => {
+    }).catch((err) => {
       newEntry.settled = true;
+      reportServerError({
+        event: 'api.books_content_error',
+        route: '/api/books/content',
+        method: 'GET',
+        reason: 'coalesced_r2_stream_failed',
+        key: `books/${bookId}.txt.gz`,
+        error: err,
+      });
       return { status: 'error' as const };
     });
     entry = newEntry;
@@ -362,7 +371,15 @@ export async function GET(request: NextRequest) {
         ...buildApiSecurityHeaders('same-origin'),
       },
     });
-  } catch {
+  } catch (err) {
+    reportServerError({
+      event: 'api.books_content_error',
+      route: '/api/books/content',
+      method: 'GET',
+      reason: 'unhandled',
+      status: 503,
+      error: err,
+    });
     return createNoStoreErrorResponse('Failed to serve book content.', 503);
   }
 }

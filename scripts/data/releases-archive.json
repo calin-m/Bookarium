@@ -1,5 +1,294 @@
 [
   {
+    "version": "2.9.181",
+    "date": "2026-12-25",
+    "title": "Developer Governance Ergonomics — Codebase Map, Domain ADR Index, RPC Parity & Fast Sync",
+    "sections": {
+      "Added": [
+        "Auto-generate a compact 1-page subsystem routing index at `docs/CODEBASE_MAP.md` (`scripts/generate-architecture-matrix.js`, gated in Pass 5, `.github/workflows/ci.yml`, and `.husky/pre-commit`), add a `## 🧭 Active ADRs by Domain` grouping across all `51` active ADRs in `docs/DECISIONS.md`, add additive `npm run docs:sync:fast` (`generate-quality-report.js --fast`) and `npm run test:changed` (`vitest related --run`) scripts (`package.json`, zero gates removed), and extend Pass 5 (`scripts/lib/schema-workflow-parser.js`, `scripts/verify-build.js`) with 1:1 SQL↔TS `Database['public']['Functions']` RPC parameter & `RETURNS TABLE` column parity (`ADR-079`, `ADR-081`)."
+      ],
+      "Changed": [
+        "Condense root `AGENTS.md` from `22.2 KB` down to a crisp `< 4 KB` Quick-Reference & Hard-Stop Guardrails card pointing to canonical `.agents/AGENTS.md` (preserving all Pass 5 hooks, `generate-quality-report.js` tokens, and Next.js auto-managed blocks verbatim), cutting duplicate per-turn context bloat roughly in half (`ADR-079`, `ADR-081`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.180",
+    "date": "2026-12-25",
+    "title": "Adaptive B-Tree / GIN-First Facet RPC Eliminating Large-Category 57014 Timeouts",
+    "sections": {
+      "Fixed": [
+        "Add an adaptive B-Tree vs. GIN-first planner inside `public.query_books_by_facet(...)` (`supabase/schema.sql`, `[SAFE BEFORE OR AFTER PUSH]`, identical signature and `STABLE SECURITY INVOKER` privileges) backed by pre-aggregated `public.catalog_taxonomies.book_count`: high-cardinality categories/lists (`>= 3,000` rows, `p_offset < 500`, without narrow non-English/era/format filters) route onto native `idx_books_readable_download_count` / `idx_books_readable_id` `ORDER BY` returning pre-aggregated `book_count` when `p_include_total = true` (cutting `Category: Novels` `6,615 ms` / `7,292` buffers / temp disk spill to `0.4–5 ms` and `Category: British Literature` `407 ms` to `0.39 ms`), while retaining the `+ 0` GIN-first branch (`2–15 ms`) for rare languages and small bookshelves (`ADR-080`, `ADR-087`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.179",
+    "date": "2026-12-25",
+    "title": "Compendium & Copyright UI/UX Polish — Centered Share Modal & Layout Consistency",
+    "sections": {
+      "Changed": [
+        "Add optional `layout?: 'drawer' | 'modal'` (default `'drawer'` keeping `/read/[id]` unchanged) to `ReaderShareModal.tsx` reusing shared `<Modal maxWidth=\"xl\" />` with app-shell tokens when `layout=\"modal\"`, and apply it on `CompendiumBookDossier.tsx` alongside top-left `Back` navigation, a single full-width `<h1>` above the 2-column grid, a 2-tier left-rail action stack (`Read Online`, equal `Formats`/`Share`, 3-column icon row with optional `className` forwarding on `OfflineToggleIconButton.tsx`), non-overlapping flex citation `Copy` header, Sepia status contrast, and country counts + bounded scroll inside `#dossier-passport-regions-panel` (`ADR-079`, `ADR-080`, `ADR-089`, `ADR-093`).",
+        "Align Compendium author and copyright layouts across phones and desktops: move `Back to Directory` top-left and relocate `CollectionSortDropdown` (`bibSort`) inside the `Bibliography` section header (`CompendiumClient.tsx`) so it hides on `Statistics`; refine `CompendiumAuthorStats.tsx` with tighter mobile padding, `tabular-nums`, ranked `#N` Popularity bars with `ChevronRight` (removing the pinned readout box), swatch-paired `Solo`/`Co-authored` Authorship Split with secondary translator/related lines, and color-coded statutory markers + 3-tick x-axis on the Lifespan Gantt; shorten Section 2 extended-life headings on `src/app/(app)/copyright/page.tsx` while keeping all country codes verbatim in body copy (`ADR-080`, `ADR-089`, `ADR-093`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.178",
+    "date": "2026-12-25",
+    "title": "Full-Page Compendium Book Dossier & Reusable Progress-Free Share Modal",
+    "sections": {
+      "Changed": [
+        "Convert `/compendium?book=<ID>` (`CompendiumBookDossier.tsx`, `CompendiumClient.tsx`) from a `max-w-2xl` slide-over modal into a full-page inline 2-column dossier view inside `<main>` (`max-w-7xl` sticky left rail + wider right bibliographic column with up to `6` featured passages, `xl:grid-cols-3` translations, native phone/tablet document scroll, zero new SSR route, zero SEO cannibalization with `/read/[id]`, and `Escape` guarded while Share/Formats are open), and reuse lazy-loaded `<ReaderShareModal />` (`allowProgressToggle={false}`, `showSymposiumSection={false}`, `titleLabel=\"Share Book Card\"`, `cardKindLabel=\"book card\"`) for full `1200×630` Canvas + 8-platform sharing without progress indicators (`ADR-080`, `ADR-089`, `ADR-093`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.177",
+    "date": "2026-12-25",
+    "title": "Full-Corpus Pre-Aggregated Author Stats & Cleared/Restricted/Total Coverage Bars",
+    "sections": {
+      "Added": [
+        "Add nullable `stats JSONB` column on `public.catalog_taxonomies` (`supabase/schema.sql`, `src/types/database.types.ts`, `[RUN BEFORE PUSH]`, `16` RLS tables & `24` explicit indexes unchanged) populated weekly in RAM across all readable volumes by `buildCatalogTaxonomyRows` (`scripts/sync-gutenberg-catalog.js`, zero R2 file downloads), and expose an allowlisted `O(log N)` PK lookup at `GET /api/books/taxonomies?author_slug=<slug>` (`s-maxage=86400`, dedicated `64`-entry L4 LRU, keeping standard directory projections slim without `stats`) consumed lazily by `useAuthorStats` only when the `Statistics` tab opens (`ADR-036`, `ADR-080`, `ADR-091`, `ADR-093`)."
+      ],
+      "Changed": [
+        "Upgrade `buildAuthorStatsSnapshot` (`src/lib/compendium-utils.ts`) and `<CompendiumAuthorStats />` (`src/components/compendium/CompendiumAuthorStats.tsx`) to consume full-corpus weekly `fullStats` (seamless fallback to the `limit: 48` sample when `stats` is `null`), render 3-color **Cleared** (`bg-emerald-500`) / **Restricted** (`bg-amber-500`) / **Total** (`bg-muted`) stacked copyright coverage bars with an explicit legend, and support cold `onSelectBookId` dossier click-through for top works outside the initial 48-row batch (`ADR-036`, `ADR-093`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.176",
+    "date": "2026-12-25",
+    "title": "Compendium Author Statistics Switcher & Regional Public Domain Passport",
+    "sections": {
+      "Added": [
+        "Add lazy-loaded `Bibliography` (default) | `Statistics` sub-tabs on `/compendium?author=<Name>` (`CompendiumClient.tsx`, `CompendiumAuthorStats.tsx`, `buildAuthorStatsSnapshot` in `src/lib/compendium-utils.ts`) powered by zero-dependency semantic SVG/HTML and theme-native CSS variables (Light/Dark/Sepia), surfacing a 4-KPI summary strip, explicit `limit: 48` sample disclosure, and 4 switcher views (`Popularity` clickable bars with tap-to-select readout, `Subjects & Themes`, `Formats & Languages` donuts + authorship split + clearance snapshot, and responsive `Lifespan & Eras` contemporaries Gantt with statutory release markers) at `0` extra Supabase queries (`ADR-036`, `ADR-080`, `ADR-093`)."
+      ],
+      "Fixed": [
+        "Preserve regional conglomerate labels on the 4-card Public Domain Passport inside `CompendiumBookDossier.tsx` (`getCountryMembershipContext` and `getPassportRegionGroups` in `src/lib/copyright-engine.ts`, updated `buildPublicDomainPassport` in `src/lib/compendium-utils.ts`) so visitors see both the tier label (e.g. `EU-27, UK, Canada & Default (Life + 70)`) and a dedicated `Your Region` pill (e.g. `Romania (EU-27)`, `Spain (EU-27 • Life + 80 exception)`, `Puerto Rico (US Territory)`), sync post-`v2.9.175` `Life + 75/80` and `Life + 95/100` labels, surface contributor death-year anchors, and add a closed-by-default collapsible `Covered Countries & Exceptions` chip breakdown linking to `/copyright` (`ADR-036`, `ADR-089`, `ADR-093`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.175",
+    "date": "2026-12-25",
+    "title": "Extended Territorial Copyright Coverage for Life + 75/80/95 Jurisdictions",
+    "sections": {
+      "Fixed": [
+        "Close the 6 missing `> Life + 70` territorial copyright gaps in `src/lib/copyright-engine.ts` by conservatively mapping Jamaica (`JM`, Life + 95) to `LIFE_100` (`MX`, `CI`, `JM`) and Equatorial Guinea (`GQ`, Life + 80), Guatemala (`GT`, Life + 75), Honduras (`HN`, Life + 75), Saint Vincent & the Grenadines (`VC`, Life + 75), and Samoa (`WS`, Life + 75) to `LIFE_80` (`CO`, `ES`, `GQ`, `GT`, `HN`, `VC`, `WS`), synchronizing Section 2 legal disclosures on `src/app/(app)/copyright/page.tsx` and co-located tests (`copyright-engine.test.ts`, `copyright/page.test.tsx`) with zero schema, RPC, or CDN `Vary` changes (`ADR-036`, `ADR-089`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.174",
+    "date": "2026-12-25",
+    "title": "Build Pacing, 24h Translation Index Cache, Client Bundle Isolation & Duplicate Index Cleanup",
+    "sections": {
+      "Changed": [
+        "Cache the entire compact `public.book_translations` table (`181` rows / `16 kB`) once per `24h` via `createOptionalDataCache` (`bookarium-translation-index-v1`, `tags: ['translations']`) and isolate `globalThis.__bookariumTranslationIndexCache` inside `resolveBookTranslationClusterEditions` (`src/lib/catalog/supabase-provider.ts`, reused by `queryRawReaderTranslations` in `reader-layout-utils.ts`), cutting redundant per-ID misses (`~99.9%` reduction) with `coalesceInFlight` cold-load protection, `is_original` OR-merge preservation, non-caching of transient errors, and a `MAX_IN_MEMORY_TRANSLATION_ROWS = 10_000` automatic fallback to 2-step indexed lookups (`ADR-080`, `ADR-086`, `ADR-087`).",
+        "Pace static generation inside `next.config.ts` (`experimental.staticGenerationMaxConcurrency: 4`, `staticGenerationRetryCount: 2`) to stop 91-page deploy bursts from saturating Supabase's 10-connection PostgREST pool (zero runtime/header impact), repoint `src/hooks/usePublicScholarProfile.ts` from `@/lib/catalog/supabase-provider` to `@/lib/catalog/book-hydrator` to keep `supabase-provider.ts` strictly server-side, and retire legacy duplicate index `idx_reading_progress_user_book` in `supabase/schema.sql` (`[SAFE BEFORE OR AFTER PUSH]`, superseded by `reading_progress_pkey(user_id, book_id)`) (`ADR-021`, `ADR-080`, `ADR-087`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.173",
+    "date": "2026-12-25",
+    "title": "GIN-First Facet Query RPC Eliminating 57014 Rare-Language & Bookshelf Timeouts",
+    "sections": {
+      "Fixed": [
+        "Add read-only `STABLE SECURITY INVOKER` RPC `public.query_books_by_facet(...)` (`supabase/schema.sql`, `src/types/database.types.ts`) forcing `idx_books_bookshelves` / `idx_books_languages` `Bitmap Index Scan` via `+ 0` sort-barrier expressions (`download_count + 0`, `id + 0`) to eliminate `SQLSTATE 57014` (`anon` 3s timeout) on rare languages (e.g. `hu`: `3,120 ms` → `1.9–13.7 ms`) and small bookshelves (e.g. `Punch`: `1.6 ms`, `Science Fiction` `Life+70`: `2.8 ms`, `Category: Journals`: `5.2 ms`), wired via `buildCatalogFacetRpcParams` across `supabase-provider.ts` and `seo-hub-data.ts` (keeping English/unfiltered browse on `idx_books_readable_download_count`) with zero new indexes, zero `0028`/`0029` linter warnings, and transparent `PGRST202` fallback (`ADR-080`, `ADR-087`, `ADR-091`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.172",
+    "date": "2026-12-25",
+    "title": "Phase 2 Infrastructure Optimization — Auth/Sync Cadence, Slim Projections & Zero-Downtime SQL Tuning",
+    "sections": {
+      "Changed": [
+        "Cut GoTrue Auth RPS and passive PostgREST fan-outs: stop stamping `CLIENT_IP_SYNC=1` on hourly SSR token rotations in `src/lib/supabase/middleware.ts` (reserved for `/auth/callback` sign-in), stretch idle `auth.getUser()` heartbeat to `SESSION_HEARTBEAT_INTERVAL_MS = 600_000` with `SESSION_VALIDITY_CHECK_COOLDOWN_MS = 300_000` and cross-tab `BroadcastChannel` `'session-verified'` timestamp sharing in `useAuthStore.ts`, raise `VISIBILITY_SYNC_COOLDOWN_MS` to `300_000` forwarding `{ minSyncIntervalMs }` in `providers.tsx`, batch routine `useHabitsStore.ts` immersion writes on a `300_000ms` leading window (keeping `60s` local saves, `2s` streak-unlock flushes, and `pagehide`/unmount `useReadingTimer` exit flushes), and debounce `reading_progress` writes via `POSITION_SYNC_DEBOUNCE_MS = 12_000` (`ADR-080`, `ADR-086`).",
+        "Replace all `12` user-table `.select('*')` queries with explicit slim column projections across `bookshelf-cloud-sync.ts`, `reader-cloud-sync.ts`, `annotation-cloud-sync.ts`, `fellow-marginalia-sync.ts`, `fellowship-cloud-sync.ts`, `useFellowshipStore.ts`, `useHabitsStore.ts`, and `useAccoladesStore.ts` (omitting unused `user_accolades.metadata` JSONB and `id`), tighten `MAX_CATALOG_PAGE = 1500` / `MAX_CATALOG_OFFSET = 48_000`, and align the `3` remaining quote-pool scans (`supabase-provider.ts`, `useBooks.ts`, `sync-featured-quotes.js`) on `.eq('copyright', false).neq('content_format', 'none')` (`ADR-080`, `ADR-087`, `ADR-091`).",
+        "Apply zero-downtime PostgreSQL tuning in `supabase/schema.sql`: move all `9` `trg_*_row_quota` triggers from `BEFORE INSERT` to `AFTER INSERT` (`v_current_count > v_max_rows`, eliminating advisory locks and `EXISTS` probes on `ON CONFLICT DO UPDATE`), set `autovacuum_vacuum_scale_factor = 0.05` / `autovacuum_analyze_scale_factor = 0.02` on `reading_progress` and `user_reading_habits`, refactor `get_fellow_profiles(UUID[])` onto a single-pass `CROSS JOIN LATERAL`, widen `idx_bookshelf_items_user_id` to `(user_id, book_id)`, and retire redundant `idx_books_download_count` (`25 -> 24` explicit indexes; Expand-and-Contract `Step 2 — [RUN AFTER PUSH]`) (`ADR-087`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.171",
+    "date": "2026-12-25",
+    "title": "Phase 1 Infrastructure Optimization — Streaming R2 Text, Bounded ISR Writes, Scoped Marginalia & SWR Cache Purges",
+    "sections": {
+      "Fixed": [
+        "Stream decompressed UTF-8 plain text from private Cloudflare R2 via `fetchR2BookTextStream` (`gunzipBounded` pre-header bomb check up to `MAX_R2_BOOK_BYTES`, verifying HTTP `200`, `0x1F 0x8B` magic bytes, and non-HTML leading text prior to headers, emitted in `64 KiB` `ReadableStream` chunks with `onCompleteText` cache warming bounded to `MAX_CACHEABLE_BOOK_CHARS`) so omnibus volumes (`4.5–15 MB`) bypass Vercel's buffered response limit without manual `Content-Encoding: gzip`; add bounded `.range()` pagination past PostgREST's `1,000`-row cap across `bookshelf-cloud-sync.ts`, `reader-cloud-sync.ts`, `annotation-cloud-sync.ts`, `fellow-marginalia-sync.ts`, `usePublicScholarProfile.ts`, `/api/books/taxonomies`, and `sync-gutenberg-catalog.js`; fix `sync-r2-assets.js` Pass 3 `'too_large'` → `'oversized'`, dangling R2 `clearTimer?.()`/`response.body` cleanup (`r2-sigv4.js`), `useReadingTimer` `userIdRef` stale closure, and `catalog-sync.yml` `inputs.rsync_host` forwarding (`ADR-080`, `ADR-084`, `ADR-087`)."
+      ],
+      "Improved": [
+        "Consolidate `/read/[id]` metadata, R2 cover `HEAD`, and raw translations into a single `bookarium-reader-book-v3` Data Cache bundle (throwing `NotFoundMetadataSentinel` on missing IDs and `PrivateOrMissingScholarSentinel` in `profile-layout-utils.ts` so negative lookups never consume Vercel ISR Writes, with a `5m` TTL `confirmedNotFoundIds` LRU); strip the `500`-item `verifiedAuthors` RSC payload across all 8 `(public)` hubs via `pickVerifiedAuthorsForBooks`; lock the `5` finite `(public)` dynamic routes (`91` compile-time paths) with `generateStaticParams` + `dynamicParams = false` (`revalidate = false` on DB-free `/genres` & `/eras`); add `prefetch={false}` across the remaining `35` `<Link>` usages; collapse `/api/books/translations` `Vary` on globally cleared clusters; add `maxDuration = 15` on `/covers/[file]`, `/og/books/[file]`, and `/auth/callback`; and filter `navigator.webdriver` on `<SpeedInsights sampleRate={0.1} />` inside `providers.tsx` (`ADR-080`, `ADR-091`, `ADR-092`).",
+        "Scope `executeFetchAllFellowAnnotations` & `executeFetchFellowAnnotationsForBook` client-side via `buildFellowMarginaliaScope` (`.in('book_id', ...).in('user_id', ...)`, zero-query short-circuit when empty); project `content_format` in `metadata-cache.ts` to skip wasted 404 R2 `HEAD` calls; skip passive empty `user_reading_habits` default upserts in `useHabitsStore.ts`; and stamp `updated_at` strictly on changed `public.books` upsert payloads in `sync-gutenberg-catalog.js` (`ADR-080`, `ADR-087`).",
+        "Default `scripts/purge-vercel-cache.js` to SWR `invalidate-by-tags` (retaining `--hard-delete` for `dangerously-delete-by-tags` takedowns), batch tags at `MAX_TAGS_PER_PURGE_REQUEST = 16`, emit surgical `book:<id>` / `cover:<id>` / `book-og` / `HTTP 451` tags (with `r2-swr-purge-tags.txt` for new covers), skip zero-diff weekly purges via `GITHUB_OUTPUT` mutation flags (`catalog_mutated`, `reconcile_mutated`, `trans_mutated`, `quotes_mutated`), update `ast-parser.js` template-tag & conditional-`Vary` extraction, and synchronize `INFRASTRUCTURE.md` and `GITHUB_ACTIONS.md` (`ADR-080`, `ADR-084`, `ADR-087`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.170",
+    "date": "2026-12-24",
+    "title": "Literary Compendium Reference Atlas, Interactive Book Dossier & Card Title/Author Navigation",
+    "sections": {
+      "Added": [
+        "Launch the `/compendium` Literary Compendium Reference Atlas under `src/app/(app)/compendium/` (`layout.tsx`, 24h `unstable_cache`-hydrated `page.tsx`, `CompendiumClient.tsx`, `CompendiumBookDossier.tsx`, `src/lib/compendium-utils.ts`), uniting a client-side 7-tab Directory & Archive Explorer (default `24`-item pagination `12/24/48` + optional `Load More` & numeric type-in `minBooks`), `?author=` bibliography views (Works vs. Related + contemporaries + `isPlaceholderData` guard), zero-RSC `window.history.pushState` (+ `popstate`) navigation, `useCatalogTaxonomies({ initialData })` 12h cache sharing, and an accessible `?book=` Bibliographic Dossier with cover, formats, authors & translators, relational translations (`isOriginal`), lazy passages, 4-rule Public Domain Passport, and MLA/APA/Chicago/BibTeX citations (`ADR-093`, `ADR-090`, `ADR-092`).",
+        "Add Phase 3 Timeline archive view (`CompendiumArchivePanels.tsx`, `buildAuthorTimelineBuckets`), slide-in `<CompendiumFilterDrawer />` (`BottomSheetDrawerShell`), and floating `<CompendiumBottomDock />` (`AmbientCapsuleDock` + `useAmbientDockScrollState`): 100% client-side chronological `Timeline` with century jump bar & lifespan bars, dual-mode `CompendiumPaginationFooter`, and frosted bottom dock triggering the drawer, Search/Back, Quick Sort, and Back to Top (`ADR-080`, `ADR-093`)."
+      ],
+      "Changed": [
+        "Unwrap `CopyBookLinkBlock` on both `BookmarkCard.tsx` and `BookCard.tsx` into WCAG 2.2 AA sibling controls — clickable Title (Resume / `/read/[id]`, non-interactive when restricted or offline), clickable Author(s) linking to `/compendium?author=<Name>`, and an inline standalone Copy Link button — add a standalone `Compendium` `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` in `Navbar.tsx` with gliding-underline support (leaving `NAV_ITEMS`, mobile swipe order, and `Footer.tsx` `EXPLORE_LINKS` unchanged), index bare `/compendium` in `sitemap.ts` while disallowing `/*?*author=*`, `/*?*tab=*`, and `/*?*book=*` in `robots.ts` (`ADR-080`, `ADR-093`)."
+      ],
+      "Fixed": [
+        "Raise unfiltered `/api/books/taxonomies` limit from `1000` to `2000` with a 5-minute L4 `BoundedLruCache` (`__bookariumTaxonomiesCache`) and `coalesceInFlightWithLeader` cold-miss coalescing, unify `formatAuthorDisplayName`/`normalizeAuthorSlug` in `src/lib/seo-hubs.ts` with `scripts/sync-gutenberg-catalog.js` (stripping nobility suffixes and parentheticals), align `ERA_INTRO_COPY` keys with `LITERARY_ERAS`, expose bounded optional `limit` on `UseBooksParams`, preserve `isOriginal` in `useBookTranslations`, and add `enableFallbackSearch` opt-out for Book Dossier (`ADR-093`).",
+        "Fix reader garbled UTF-8 replacement-character mojibake caused by double-compressed raw `Content-Encoding: gzip` passthrough on `GET /api/books/content`: remove `fetchR2BookGzipBytes`, `R2BookGzipFetchResult`, and `bookContentGzipLruCache` across `route.ts`, `metadata-cache.ts`, and `r2-client.ts` so decompressed UTF-8 text is compressed cleanly by Next.js / Vercel Edge, and add `isCorruptedBinaryBookText` in `useBookContent.ts` to reject corrupted binary network payloads and auto-heal corrupted cached IndexedDB entries."
+      ]
+    }
+  },
+  {
+    "version": "2.9.169",
+    "date": "2026-12-23",
+    "title": "Active/Archive ADR Architecture, Pass 5 Guardrails & Canonical Consolidation",
+    "sections": {
+      "Changed": [
+        "Centralize ADR parsing behind a shared `loadDecisionsCorpus()` helper in `scripts/lib/ast-parser.js` (mirroring `loadArchitectureCorpus()` across active `docs/decisions/*.md` and `docs/decisions/archive/*.md`, computing `latestAdrId` via `Math.max`, and exposing `activeAdrSet`/`archivedAdrSet`), migrate all 4 readers (`verify-build.js`, `generate-changelog.js`, `generate-architecture-matrix.js`, `generate-quality-report.js`), deep-link `docs/SYSTEM_CONTRACTS.md` directly to slice files, and add Pass 5 active-only `@adr`, Hub-table parity, bulk-status boilerplate, and grandfathered future-ADR hygiene guards (`ADR-015`, `ADR-021`, `ADR-079`, `ADR-081`).",
+        "Consolidate Bookarium's `92` ADRs into **`50` active canonical ADRs** (`docs/decisions/*.md`) and **`42` archived tombstones** (`docs/decisions/archive/archived-{001-045,046-088}.md`, preserving verbatim history and `1..92` contiguity) behind a compact `docs/DECISIONS.md` Hub Index + Decommissioned Ledger, repoint all `53` affected JSDoc `@adr` headers (plus `ADR-021` on `next.config.ts`), add Point-in-Time/`*(retired)*` annotations, and align Rules `0`, `1`, `7`, and `8` in `AGENTS.md`/`.agents/AGENTS.md` on the 3-part ADR lifecycle (`ADR-021`, `ADR-079`, `ADR-081`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.168",
+    "date": "2026-12-22",
+    "title": "ADR Status Metadata Restoration & Literal Drift Cleanup",
+    "sections": {
+      "Fixed": [
+        "Restore `78` accidentally-overwritten `- **Status**:` lines in `docs/DECISIONS.md` (`ADR-001`–`ADR-080` minus retired `ADR-023` and `ADR-039`, removing the unrelated `public.books.content` boilerplate prefix while preserving all `7` evolution suffixes and `ADR-037`'s provider supersession note) and align active literal claims (`bookarium-app-shell-v10`, `16` live RLS tables, `25` explicit indexes, and `24`-book / `6-12-24` pagination follow-up notes) across `ADR-039`, `ADR-064`, `ADR-069`, `ADR-079`, and the Decommissioned Decisions Ledger (`ADR-037`, `ADR-039`, `ADR-069`, `ADR-079`, `ADR-091`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.167",
+    "date": "2026-12-22",
+    "title": "Unified Highlight & Note Naming Taxonomy & Mobile Notebook Source Filter Fix",
+    "sections": {
+      "Improved": [
+        "Standardize user-facing copy across Notebook, Reader Drawer, Text Highlight Popover, Delete modals, and search placeholders (`src/config/views.config.ts`, `src/components/reader/{TextHighlightPopover,ReaderAnnotationCard,ReaderAnnotationsDrawer,DeleteAnnotationModal}.tsx`, `src/components/presentation/{NotebookView,NotebookQuoteCard}.tsx`, `src/components/presentation/notebook/{NotebookFilterStrip,NotebookVolumeGroup}.tsx`) on a clean 2-term taxonomy — **Highlight** (the saved colored passage) and **Note** (optional written commentary): unify fellow saving to `Save Highlight` -> `In My Notebook`, commentary actions/headers to `+ Add Note` / `Edit Note` / `My Note` / `Fellow's Note`, source filters to `All / My / Fellows' Highlights`, drawer title to `Highlights & Notes`, and clear/delete CTAs to `Clear All Highlights` / `Delete Highlight?` / `Delete Note?` (`ADR-060`, `ADR-080`).",
+        "Retire legacy Gutendex `32`-book batches in favor of **`24`-book API/SSR batches** (`query-parser.ts`, `supabase-provider.ts`, `curated-fallback.ts`, `seo-hub-data.ts` `bookarium-ssr-home-catalog-v4`) and **`6 / 12 / 24`** client page sizes with a unified **`12`** default across mobile, tablet, and desktop (`useCatalogFilters.ts`, `StickyCatalogToolbar.tsx`, `BookGrid.tsx`, `HomeClient.tsx`) so `2`-, `3`-, and `4`-column grids fill cleanly with zero orphan slots or `768px` orientation page jumps; fix `isApproachingBatchEnd` for 1-subpage (`24`) batches, wire `onPrefetchNextPage` to **Next** button hover/focus, and restrict idle prefetching to unfiltered default browsing (`usePrefetchNextPage` `enableIdlePrefetch`) (`ADR-080`, `ADR-090`, `ADR-092`)."
+      ],
+      "Fixed": [
+        "Fix the mobile Notebook filter drawer source ID (`'own'` -> `'mine'`) in `src/components/presentation/NotebookView.tsx` so selecting **My Highlights** on mobile properly matches `MarginaliaSourceFilter` (`ADR-060`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.166",
+    "date": "2026-12-22",
+    "title": "Security & Cache-Safety Hardening, Offline PWA/Sync Fixes & Ingestion Pipeline Guards",
+    "sections": {
+      "Security": [
+        "Prevent shared CDN cache-poisoning and jurisdiction bypasses across Edge boundaries (`src/proxy.ts`, `src/app/api/books/content/{jurisdiction-gate,metadata-cache}.ts`, `src/lib/catalog/query-parser.ts`, `src/lib/country-resolver.ts`): return `Cache-Control: private, no-store, max-age=0` on disallowed-bot `403` denials, replace the shared `consumeBookMetadataStatus` side-channel map with direct `resolveBookMetadataStatus()` results to eliminate concurrent US fail-open races, require `copyright !== true` + `US` + `MX` clearance before collapsing `Vary` to `Accept-Encoding`, gate `include_restricted_metadata=true` strictly on `Boolean(ids)`, and trust `x-vercel-ip-country` strictly on `VERCEL=1` or non-Cloudflare dev/test runs (`ADR-036`, `ADR-073`, `ADR-080`, `ADR-092`)."
+      ],
+      "Fixed": [
+        "Preserve anonymous root `/` HTML inside `clearServiceWorkerAppShellCaches(false)` on non-wipe sign-out while resetting `hasWarmedReaderShellForSession` (`resetReaderShellWarmup`) in `src/hooks/useOfflineBooks.ts` so offline PWA launches remain intact while `wipeDeviceStorage: true` continues full cache erasure; and sync `clearFavoriteBooks`, `clearSavedBooks`, and custom-shelf-only `toggleSaveBook` removals to Supabase with offline outbox fallbacks (`src/stores/useAuthStore.ts`, `src/stores/useBookshelfStore.ts`, `src/hooks/usePersonalCollectionsController.ts`, `ADR-080`, `ADR-089`).",
+        "Move client-side `sign_up` validation above `try/finally { resetTurnstileWidget() }` and place the Terms of Service checkbox above the submit button in `src/components/auth/AuthModal.tsx` so validation errors never wipe solved Turnstile tokens; call `clearReadingPosition()` inside `useReaderSession.handleRestart()` so restarts clear remote `reading_progress` instead of snapping back on reload; and clear the 40ms inter-sentence `timeoutRef` across `useReaderSpeech` controls (`pause`, `skipNext`, `skipPrev`, `setRate`, `setVoice`, `speakSentence`) (`ADR-080`, `ADR-090`).",
+        "Preserve cached `download_count` during RDF outages / `--no-rdf`, keep existing DB/cached `download_count` in `nextSnapshotBooksById` for skipped sub-threshold rows so weekly deltas accumulate accurately, deduplicate `byFormat` updates in `reconcileFormatsFromReport()` (`scripts/sync-gutenberg-catalog.js`), and add the Pass 3 `richSuspiciousZeroTransfer` exit `23`/`24` guard in `scripts/sync-r2-assets.js` (`ADR-087`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.165",
+    "date": "2026-12-21",
+    "title": "SSR Catalog Total Count Parity, PostgreSQL MVCC Bloat Prevention & CI AST Timeout Headroom",
+    "sections": {
+      "Added": [
+        "Add versioned Terms of Service page (`/terms`, `ROUTES.TERMS`, `SITE_CONFIG.TOS_VERSION = '2026-12'`), required clickwrap Sign-Up agreement checkbox in `AuthModal.tsx` (recording `tos_accepted_version` in Supabase Auth `options.data` via `auth-credentials-actions.ts`, passive Google OAuth sign-up notice), cross-links across `Footer.tsx`, `/privacy`, `/copyright`, `robots.ts`, and `sitemap.ts`, and Pass 5/7 parity checks in `sast-validators.js` and `verify-build.js` (`ADR-044`, `ADR-092`)."
+      ],
+      "Fixed": [
+        "Request `{ count: 'estimated' }` inside `querySsrHomeCatalogRaw` (`bookarium-ssr-home-catalog-v3` in `src/lib/catalog/seo-hub-data.ts`) and derive `next` from `rawRows.length >= SSR_HUB_BOOK_LIMIT` to eliminate the Page 1 `32`-volume count jump to `/api/books`; keep planner `count` stable across non-exhausted pages in `SupabaseCatalogProvider.searchBooks` (`!sqlExhausted`) instead of subtracting per-page `totalFiltered`; and raise the full-codebase standalone AST security audit timeout in `scripts/eslint-rules/bookarium-security.test.ts` from `30s` to `90s` for 2-vCPU CI coverage runs (`ADR-080`, `ADR-090`, `ADR-092`).",
+        "Add scoped `semver` overrides (`semver@^6.0.0` → `^6.3.2` and `semver@^7.0.0` → `^7.8.6`) in `package.json` and matching `overridePurposeMap` entries in `scripts/generate-architecture-matrix.js` to patch transitive `eslint-config-next` dev-dependency ReDoS advisory `GHSA-rfgr-cjwv-66j6` with zero runtime bundle impact (`ADR-080`)."
+      ],
+      "Improved": [
+        "Add `hasSignificantDownloadCountChange` (`0 <-> >0`, `>= 50` & `>= 5%`, or `>= 500` deltas) in `scripts/sync-gutenberg-catalog.js` and tighten `public.books` storage parameters (`autovacuum_vacuum_scale_factor = 0.05`, `autovacuum_analyze_scale_factor = 0.02`) in `supabase/schema.sql` to curb weekly MVCC heap and GIN index bloat while keeping PostgreSQL `n_live_tup` planner estimates accurate (`ADR-087`).",
+        "Co-locate Vercel serverless execution in `vercel.json` from `iad1` to `dub1` (matching Supabase `eu-west-1` to eliminate cross-Atlantic query latency) and add `ignoreCommand` to skip redundant preview builds on `dependabot/*` branches (`ADR-080`, `ADR-092`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.164",
+    "date": "2026-12-21",
+    "title": "Vercel Quota Rescue (Phases 1 & 2) — Dual-Layout Hub ISR, Proxy Isolation, Global-PD Caching & Bounded Crawl-Budget SEO",
+    "sections": {
+      "Changed": [
+        "Split `src/app/layout.tsx` into dual Next.js 16 root layouts (`src/app/(app)/layout.tsx` preserving strict per-request nonce CSP on interactive/auth/legal routes + `src/app/(public)/layout.tsx` compiling all `13` cookie-free discovery hubs as `24h` Edge ISR `revalidate = 86400` with `<PublicShellClient />` and `global-not-found.tsx`), scoping `publicIsrCspHeader` strictly to those 6 hub prefixes in `next.config.ts` and AST/Pass 7 validators (`ADR-092`).",
+        "Exclude stateless CDN/API routes, `/api/books/content`, and all 6 `(public)` hub prefixes from `src/proxy.ts` `config.matcher`, replace serverless `src/app/og/site.png/route.ts` with static `public/og/site.png` (`7d` Edge cache), retire legacy `GET /api/books/content?type=card` (`400 no-store`), extract pure `jurisdiction-gate.ts` collapsing `Vary` to `Accept-Encoding` on `Life+100`-cleared classics, and reserve `/og/books/` in `src/app/robots.ts` for explicit social-unfurler crawlers (`ADR-073`, `ADR-090`, `ADR-092`).",
+        "Decouple `/covers/[file]` and `/api/books/content` from `next/og` / `@img/sharp` / `resvg.wasm` via `cover-asset.ts` and `jurisdiction-gate.ts`, default unshared `/read/[id]` OG/JSON-LD metadata to `/covers/<id>.jpg` (`summary`) or `/og/site.png`, move `<Analytics />` into `Providers` / `PublicShellClient` with `navigator.webdriver` filtering, and set `sampleRate={0.1}` on `<SpeedInsights />` (`ADR-080`, `ADR-092`)."
+      ],
+      "Improved": [
+        "Add raw `.txt.gz` `Content-Encoding: gzip` passthrough (`fetchR2BookGzipBytes` & `bookContentGzipLruCache`) on `GET /api/books/content`, add `prefetch={false}` across `19` `<Link>` surfaces, memoize `seo-hub-data.ts` with `React.cache()` and `reader-layout-utils.ts` taxonomy lookup maps in isolate memory, seed `useBookTranslations` lazily from SSR `initialTranslations`, and bump Service Worker to `bookarium-app-shell-v10` (removing eager `/` precaching and `registration.update()` pings) (`ADR-080`, `ADR-091`, `ADR-092`).",
+        "Bound crawl-budget SEO surfaces across `src/app/sitemap.ts` (`SITEMAP_TOP_BOOKS_LIMIT = 1000`, `SITEMAP_MAX_AUTHORS = 150`, `SITEMAP_MIN_COLLECTION_BOOKS = 15`), `src/lib/seo-hubs.ts` (`MAX_HUB_PAGE = 2`), and `src/app/robots.ts` (`/*?*s=*` disallow + `24`-bot `DISALLOWED_SCRAPER_BOT_USER_AGENTS`), and harden `verify-build.js` against non-string changelog bullets and balanced `(app)`/`(public)` Markdown links (`ADR-090`, `ADR-091`, `ADR-092`).",
+        "Switch weekly catalog feeds (`pg_catalog.csv.gz` & `rdf-files.tar.bz2` in `scripts/sync-gutenberg-catalog.js`) to official `https://www.gutenberg.org/cache/epub/feeds/` HTTPS primary (`--feed-source=auto|https|rsync`, `Content-Length`/HTML/`SHA-256` guards, `60s` idle timeout) with `rsync` failover + `30s` CI progress heartbeats (`gutenberg-rsync.js`), narrow `bookarium-security.js` carve-out, and Dependabot batch PRs `#57`–`#63` (`codeql-action` `v4.39.7`, `action-gh-release` `v3.0.6`, `next`/`eslint-config-next` `16.5.3`, `@babel/{parser,traverse}` `8.1.8`, `msw` `3.0.11`, `postcss` `8.5.35`, `knip` `6.56.2`) (`ADR-073`, `ADR-080`, `ADR-084`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.163",
+    "date": "2026-12-14",
+    "title": "Framer Motion 15.0.2 & Node.js Types Patch Maintenance (PRs #55-#56)",
+    "sections": {
+      "Changed": [
+        "Resolve Dependabot PRs `#55`–`#56` (`package.json`, `package-lock.json`, `README.md`, `docs/architecture/ast-topology-and-tooling.md`): upgrade `framer-motion` from `^15.0.1` to `^15.0.2` and `@types/node` from `^24.19.4` to `^24.19.5`, preserving scoped `minimatch` `overrides` (`^11.0.10`), cross-OS lockfile integrity, and synchronized `README.md` stack badges and tooling specs (`ADR-080`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.162",
+    "date": "2026-12-13",
+    "title": "Live SSR Telemetry Ping, Offline Shell Warmup & Dependabot Maintenance (PRs #48-#54)",
+    "sections": {
+      "Improved": [
+        "Measure and cache the live Supabase query `latencyMs` inside `querySsrHomeCatalogRaw()` (`bookarium-ssr-home-catalog-v2` in `src/lib/catalog/seo-hub-data.ts`) paired with a streamlined compact `CatalogTelemetryBadge.tsx` popover on SSR homepage landings, and conditionally warm one `/read/<firstOfflineBookId>` Service Worker shell per online session in `useOfflineBooks.ts` for existing offline libraries (`ADR-080`, `ADR-090`)."
+      ],
+      "Changed": [
+        "Resolve Dependabot PRs `#48`–`#54` in one lockstep batch (`package.json`, `package-lock.json`, `.github/workflows/codeql.yml`, `.github/dependabot.yml`): upgrade `@tanstack/react-query` (`^5.108.7`), `lucide-react` (`^1.89.0`), `@babel/parser` & `@babel/traverse` (`^8.1.6`), `@testing-library/user-event` (`^14.6.15`), `jsdom` (`^31.1.0`), `msw` (`^3.0.10`), and `knip` (`^6.55.0`), bump `github/codeql-action/init` and `analyze` together to `v4.39.6` (`819595899d1cfe1cc8699600736abce75d59edb3`), and add a `codeql-action` Dependabot group (`github/codeql-action*`) to prevent future split-version CodeQL failures (`ADR-073`, `ADR-080`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.161",
+    "date": "2026-12-13",
+    "title": "Pre-Aggregated Catalog Taxonomies, Multi-Facet Discovery Authority Graph & Service Worker Shell Trim",
+    "sections": {
+      "Added": [
+        "Provision idempotent `public.catalog_taxonomies` (`PRIMARY KEY (kind, slug)`, `idx_catalog_taxonomies_kind_count`, public-read/service-role RLS), `idx_books_bookshelves` (`GIN`), author-name FTS in `books_search_vector_trigger()`, weekly taxonomy sync/pruning (`scripts/sync-gutenberg-catalog.js`), and Edge-cached `GET /api/books/taxonomies` (`24h` `s-maxage`, `booksApiRateLimiter`, Mode-0 curated fallback), plus `10` new indexable SSR discovery routes (`/collections*`, `/authors*`, `/eras*`, `/popular*`, bounded `/genres/[slug]/page/[page]`) wired into `Footer.tsx`, `robots.ts`, `sitemap.ts`, and `DiscoveryHubView.tsx` (`ADR-091`)."
+      ],
+      "Improved": [
+        "Add `?bookshelf=` GIN `.overlaps()` + multi-term `expandTopicTokens` filtering across `supabase-query-builder.ts`, `/api/books`, `useBooks.ts`, `useCatalogFilters.ts`, `AdvancedFilterDrawer.tsx` (`useCatalogTaxonomies`), `CollectionFilterDrawer.tsx`, and `offline_books` (`subjects`, `bookshelves`, `languages` in `offline-storage.ts`), plus tailored genre/language editorial intros, linear BCP-47 `hreflang` alternates (`alternates.languages` + `x-default`), `Schema.org Person.url`, SSR translation/collection links, and collapsible `\"About This Edition\"` details on `/read/[id]` (`ADR-016`, `ADR-090`, `ADR-091`)."
+      ],
+      "Changed": [
+        "Trim Service Worker install precaching in `public/sw.js` (`bookarium-app-shell-v9`) and `ServiceWorkerRegister.tsx` to `/` + lazy `/read/*` warmups (removing eager `/account` and `/read/1342` precaching to curb origin requests), shift `catalog-sync.yml` Sunday cron to `17 2 * * 0`, sync `/privacy` (`15 public / 16 total`, `v9`, offline taxonomies), and expand hermetic test coverage by `12` suites (`376` total suites, `213` Tier-1..Tier-4 modules) (`ADR-080`, `ADR-091`)."
+      ],
+      "Fixed": [
+        "Eliminate SSR-to-client React hydration mismatch on initial `BookCard` cover rendering (`useOfflineCoverImage.ts`, `BookCard.tsx`, `HomeClient.tsx`) by gating `indexedDB` and `getMemoryCachedCoverUrl` lookups behind `useSyncExternalStore` + `ssrInitialSourceKey` without skeleton flicker, remove invalid non-HTTP helper export `clearSiteCardPngCache` from `src/app/og/site.png/route.ts` to unblock `next build` TypeScript route validation, and expand behavioral tests across `seo-hub-data`, `useAccountSecurityActions`, `PublicProfileView`, `auth-credentials-actions`, `book-export-runner`, `annotation-cloud-sync`, and `useOfflineCatalogFallback` (`ADR-080`, `ADR-087`, `ADR-090`)."
+      ]
+    }
+  },
+  {
+    "version": "2.9.160",
+    "date": "2026-12-13",
+    "title": "SSR Catalog & Reader SEO Architecture, /og/site.png Social Card & 52 Discovery Hubs",
+    "sections": {
+      "Added": [
+        "Introduce pure hub registry (`src/lib/seo-hubs.ts`), 24h `unstable_cache`-backed SSR gateway (`src/lib/catalog/seo-hub-data.ts`), `<DiscoveryHubView />`, `1200×630` Satori `/og/site.png` (`bookCardRateLimiter`, `CORP: cross-origin`), and `52` indexable discovery routes (`/genres`, `/genres/[slug]`, `/languages/[code]`) emitting `CollectionPage`, `ItemList`, and `BreadcrumbList` JSON-LD wired cleanly into `Footer.tsx`, `robots.ts`, `sitemap.ts` (`v3`), and 3-tier reader breadcrumbs (`ADR-090`)."
+      ],
+      "Improved": [
+        "Extract `<HomeClient />` so async `src/app/page.tsx` hydrates 24h-cached initial catalog cards via `useBooks` `initialData` (bypassed on `rsc=1`), upgrade `SITE_CONFIG.HOME_TITLE` / `HOME_DESCRIPTION`, `summary_large_image` `/og/site.png`, single-`<h1>` `HeroSearch.tsx` + `Direct EPUB, HTML, & Plain Text.`, `formatReaderDocumentTitle` (`— Read Free Online | Bookarium`, `78`-char cap), dynamic `og:locale`, and `\"free online, EPUB & HTML\"` fallback copy, plus consolidate `/read/[id]` onto a single `<h1>` with crawlable `<Link>` nav, editions, genre pill, and related books (`ADR-016`, `ADR-090`)."
+      ],
+      "Fixed": [
+        "Suppress `Book` and `BreadcrumbList` Schema.org JSON-LD scripts whenever `shouldNoIndex` is active in `src/app/read/[id]/layout.tsx`, validate `copyright !== true` and drop synthetic rolling `new Date()` `lastModified` stamps in `src/app/sitemap.ts` (`SITEMAP_TOP_BOOKS_LIMIT = 5000`), disallow personal app routes in `robots.ts`, and preserve Mode-0 graceful fallback across SSR catalog and hub loaders with zero SQL/RLS changes (`ADR-016`, `ADR-080`, `ADR-090`)."
+      ]
+    }
+  },
+  {
     "version": "2.9.159",
     "date": "2026-12-11",
     "title": "Click-Anywhere View Toggle, Notebook Recency Default, Account Deletion Polish & Persistent Offline Storage Quotas",

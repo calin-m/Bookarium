@@ -73,6 +73,53 @@ describe('useReaderTextSelection', () => {
     });
   });
 
+  it('captures optional chapterPage from closest [data-chapter-page] spread leaf inside container', () => {
+    const leafEl = document.createElement('div');
+    leafEl.setAttribute('data-chapter-page', '4');
+    const textNode = document.createTextNode('Right page sentence');
+    leafEl.appendChild(textNode);
+    containerEl.appendChild(leafEl);
+
+    const clonedFragment = document.createDocumentFragment();
+    clonedFragment.appendChild(document.createTextNode('Right page sentence'));
+
+    const mockRange = {
+      cloneContents: vi.fn(() => clonedFragment),
+      getClientRects: vi.fn(() => [
+        { top: 80, bottom: 100, left: 500, width: 140, height: 20 } as DOMRect,
+      ]),
+      getBoundingClientRect: vi.fn(
+        () => ({ top: 80, bottom: 100, left: 500, width: 140, height: 20 }) as DOMRect
+      ),
+    };
+
+    vi.spyOn(window, 'getSelection').mockReturnValue({
+      isCollapsed: false,
+      anchorNode: textNode,
+      toString: () => 'Right page sentence',
+      getRangeAt: vi.fn(() => mockRange),
+    } as unknown as Selection);
+
+    const onTextSelected = vi.fn();
+    const { result } = renderHook(() =>
+      useReaderTextSelection({ containerRef, enabled: true, onTextSelected })
+    );
+
+    act(() => {
+      result.current.handleSelection();
+    });
+
+    expect(onTextSelected).toHaveBeenCalledWith({
+      text: 'Right page sentence',
+      position: {
+        top: 80,
+        bottom: 100,
+        left: 570,
+      },
+      chapterPage: 4,
+    });
+  });
+
   it('ignores selections that are disabled, collapsed, too short, or outside the reader container', () => {
     const outsideEl = document.createElement('p');
     const outsideText = document.createTextNode('Outside container text');

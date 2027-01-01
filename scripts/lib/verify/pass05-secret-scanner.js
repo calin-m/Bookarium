@@ -115,6 +115,7 @@ const SERVER_ONLY_TARGETS = new Set([
   'src/lib/r2-client.ts',
   'src/lib/og-card-renderer.ts',
   'src/lib/server-data-cache.ts',
+  'src/lib/server-error-reporter.ts',
   'src/lib/catalog/seo-hub-data.ts',
   'src/app/api/profiles/card/profile-card-render.ts',
   'src/app/api/books/content/asset-renders.ts',

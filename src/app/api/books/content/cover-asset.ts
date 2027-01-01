@@ -13,6 +13,7 @@ import {
 } from '@/lib/api-utils';
 import { BoundedLruCache, coalesceInFlight } from '@/lib/bounded-lru';
 import { fetchR2CoverBytes, type R2CoverFetchResult } from '@/lib/r2-client';
+import { reportServerError } from '@/lib/server-error-reporter';
 
 export const CONTENT_COVER_CACHE_CONTROL =
   'public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=2592000';
@@ -120,7 +121,16 @@ export async function fetchR2CoverAssetResponse(
       'Failed to fetch cover image from R2 asset storage.',
       502
     );
-  } catch {
+  } catch (err) {
+    reportServerError({
+      event: 'api.cover_asset_error',
+      route: '/covers/[file]',
+      method: 'GET',
+      reason: 'unhandled',
+      status: 502,
+      key: `covers/${bookId}.jpg`,
+      error: err,
+    });
     return createNoStoreErrorResponse(
       'Failed to fetch cover image from R2 asset storage.',
       502

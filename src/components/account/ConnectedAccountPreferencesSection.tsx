@@ -3,9 +3,9 @@
 /**
  * @module src/components/account/ConnectedAccountPreferencesSection
  * @scope Store-connected Account Preferences adapter synchronizing reader/speech/library-browsing preferences (`schedulePreferencesCloudSync`), custom preset snapshots, device-local `speechVoiceURI`, and device-local `offlineStorageLimitMb` quota telemetry.
- * @invariant Keep persisted cloud-synced reader, narration, and library-browsing preferences (19-key snapshot) aligned with `schedulePreferencesCloudSync()`, keep `speechVoiceURI` and `offlineStorageLimitMb` strictly device-local without scheduling cloud writes, derive effective `fontSize`/`pageTransition` fallbacks against `usePerformanceTier` before explicit customization, and bind `useOfflineBooks().storageQuota` directly.
+ * @invariant Keep persisted cloud-synced reader, narration, and library-browsing preferences (20-key snapshot) aligned with `schedulePreferencesCloudSync()`, keep `speechVoiceURI` and `offlineStorageLimitMb` strictly device-local without scheduling cloud writes, derive effective `fontSize`/`pageTransition` fallbacks against `usePerformanceTier` before explicit customization, and bind `useOfflineBooks().storageQuota` directly.
  * @rationale Isolating granular Zustand `useShallow` store subscriptions inside this connector prevents preference adjustments from triggering full Account Hub re-renders.
- * @adr ADR-018, ADR-020, ADR-072, ADR-086, ADR-089
+ * @adr ADR-018, ADR-020, ADR-072, ADR-086, ADR-089, ADR-096
  */
 
 import React, { useMemo } from 'react';
@@ -65,6 +65,8 @@ export const ConnectedAccountPreferencesSection: React.FC<
     rawPageTransition,
     isPageTransitionCustomized,
     setPageTransition,
+    pageLayout,
+    setPageLayout,
     setReaderTheme,
   } = useReaderStore(
     useShallow((s) => ({
@@ -84,6 +86,8 @@ export const ConnectedAccountPreferencesSection: React.FC<
       rawPageTransition: s.pageTransition,
       isPageTransitionCustomized: s.isPageTransitionCustomized,
       setPageTransition: s.setPageTransition,
+      pageLayout: s.pageLayout,
+      setPageLayout: s.setPageLayout,
       setReaderTheme: s.setTheme,
     }))
   );
@@ -166,6 +170,7 @@ export const ConnectedAccountPreferencesSection: React.FC<
       brightness,
       readingMode,
       columnWidth,
+      pageLayout,
       pageTransition,
       spoilerShieldEnabled,
       speechRate,
@@ -187,6 +192,7 @@ export const ConnectedAccountPreferencesSection: React.FC<
       brightness,
       readingMode,
       columnWidth,
+      pageLayout,
       pageTransition,
       spoilerShieldEnabled,
       speechRate,
@@ -269,6 +275,11 @@ export const ConnectedAccountPreferencesSection: React.FC<
       pageTransition={pageTransition}
       onPageTransitionChange={(transition) => {
         setPageTransition(transition);
+        schedulePreferencesCloudSync();
+      }}
+      pageLayout={pageLayout}
+      onPageLayoutChange={(layout) => {
+        setPageLayout(layout);
         schedulePreferencesCloudSync();
       }}
       spoilerShieldEnabled={spoilerShieldEnabled}

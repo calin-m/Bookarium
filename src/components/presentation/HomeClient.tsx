@@ -72,6 +72,7 @@ import { useTouchDevice } from '@/hooks/useTouchDevice';
 import { usePerformanceTier } from '@/hooks/usePerformanceTier';
 import { useScrollDirection } from '@/hooks/useScrollDirection';
 import { useReaderStore } from '@/stores/useReaderStore';
+import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import {
   usePreferencesStore,
   DEFAULT_BOOKSHELF_VIEW_MODE,
@@ -90,6 +91,7 @@ import { Button } from '@/components/ui/Button';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { CollectionToolbar } from '@/components/presentation/CollectionToolbar';
 import { BookshelfShelfControls } from '@/components/presentation/bookshelf/BookshelfShelfControls';
+import { BookshelfRecommendationsStrip } from '@/components/presentation/bookshelf/BookshelfRecommendationsStrip';
 import { Pagination } from '@/components/ui/Pagination';
 import { resolveFeaturedBookPayload } from '@/lib/book-metadata';
 import { FAVORITES_SHELF_ID } from '@/lib/book-sorting';
@@ -125,6 +127,9 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
   });
   const hasMounted = useHasMounted();
   const stickyScrollEnabled = usePreferencesStore((s) => s.stickyScrollEnabled);
+  const shelfFavoriteBooks = useBookshelfStore((s) => s.favoriteBooks);
+  const shelfBookRatings = useBookshelfStore((s) => s.bookRatings);
+  const shelfBookStatuses = useBookshelfStore((s) => s.bookStatuses);
   const rawBookshelfViewMode = usePreferencesStore((s) => s.bookshelfViewMode);
   const setStoredBookshelfViewMode = usePreferencesStore((s) => s.setBookshelfViewMode);
   const setBookshelfViewMode = useCallback(
@@ -883,6 +888,21 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
                   totalItems={filteredCollectionBooks.length}
                   pageSize={activeCollectionView.paginationProps.pageSize}
                   className="mt-8"
+                />
+              )}
+
+              {/* Keyless Edge-CDN-Shared Bookshelf Recommendations */}
+              {isShelf && !isOffline && totalCollectionCount > 0 && (
+                <BookshelfRecommendationsStrip
+                  savedBooks={savedBooks}
+                  favoriteBooks={shelfFavoriteBooks}
+                  favoriteBookIds={favoriteBookIds}
+                  bookRatings={shelfBookRatings}
+                  bookStatuses={shelfBookStatuses}
+                  isOffline={isOffline}
+                  onPreviewClick={handleGridPreviewClick}
+                  onDownloadClick={handleGridDownloadClick}
+                  onTopicClick={handleGridTopicClick}
                 />
               )}
             </div>

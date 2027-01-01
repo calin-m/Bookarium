@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import {
   AccountTypographySubPanel,
@@ -209,6 +209,71 @@ describe('AccountTypographySubPanel', () => {
     expect(screen.getByText('Instant (No Motion)')).toBeInTheDocument();
     expect(screen.getByText(/Applies when reading in Paged flow/i)).toBeInTheDocument();
     expect(screen.queryByTestId('reader-3d-flip-leaf')).not.toBeInTheDocument();
+  });
+
+  it('renders Default Page Layout control and 2-column specimen preview in spread mode', () => {
+    const onPageLayoutChange = vi.fn();
+    const { rerender } = renderSubPanel({
+      readingMode: 'paginated',
+      pageLayout: 'single',
+      onPageLayoutChange,
+    });
+
+    expect(screen.getByText('Default Page Layout')).toBeInTheDocument();
+    expect(screen.queryByTestId('preferences-spread-preview')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '2-Page Spread' }));
+    expect(onPageLayoutChange).toHaveBeenCalledWith('spread');
+
+    rerender(
+      <AccountTypographySubPanel
+        theme="light"
+        fontFamily="serif"
+        onFontFamilyChange={vi.fn()}
+        fontSize={18}
+        onFontSizeChange={vi.fn()}
+        lineHeight={1.75}
+        onLineHeightChange={vi.fn()}
+        brightness={100}
+        onBrightnessChange={vi.fn()}
+        readingMode="paginated"
+        onReadingModeChange={vi.fn()}
+        columnWidth="wide"
+        onColumnWidthChange={vi.fn()}
+        pageLayout="spread"
+        onPageLayoutChange={onPageLayoutChange}
+        spoilerShieldEnabled={true}
+        onSpoilerShieldChange={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('preferences-spread-preview')).toBeInTheDocument();
+    expect(screen.getByText(/Open-Book Spread/i)).toBeInTheDocument();
+  });
+
+  it('clears specimen flip overlay automatically on timer and skips 3D curl under reduced motion', async () => {
+    vi.useFakeTimers();
+    const origMatchMedia = window.matchMedia;
+    try {
+      renderSubPanel({ pageTransition: '3d', readingMode: 'paginated' });
+      fireEvent.click(screen.getByTestId('preferences-test-page-flip-btn'));
+      expect(screen.getByTestId('reader-3d-flip-leaf')).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.queryByTestId('reader-3d-flip-leaf')).not.toBeInTheDocument();
+
+      window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+        matches: q.includes('reduced-motion'),
+        media: q,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })) as unknown as typeof window.matchMedia;
+      fireEvent.click(screen.getByTestId('preferences-test-page-flip-btn'));
+      expect(screen.queryByTestId('reader-3d-flip-leaf')).not.toBeInTheDocument();
+    } finally {
+      window.matchMedia = origMatchMedia;
+      vi.useRealTimers();
+    }
   });
 });
 

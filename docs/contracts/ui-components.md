@@ -4,7 +4,7 @@
 
 > **Auto-Generated Contract Slice**: Compiled by [`scripts/generate-contracts-docs.js`](../../scripts/generate-contracts-docs.js) (`npm run docs:contracts` / `npm run docs:sync`). Contracted Focus Reader, Compendium, Account, Auth, Fellowship, and Catalog UI components.
 
-### Layer: UI & Feature Components (61 Contracted)
+### Layer: UI & Feature Components (65 Contracted)
 
 #### [`src/components/account/AccountActiveSessionsCard.tsx`](../../src/components/account/AccountActiveSessionsCard.tsx) *(Tier-2 Protected)*
 
@@ -80,15 +80,15 @@
 
 #### [`src/components/account/AccountTypographySubPanel.tsx`](../../src/components/account/AccountTypographySubPanel.tsx) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Account Hub Reader Typography, Layout, Spoiler Shield, Exit Bookmark Reminder, and 3-mode `Default Page Turn Animation` (`3D Flip` | `Fade` | `Off`) panel with live Specimen Preview (`Test Flip`).
+- **Intended Scope (`@scope`)**: Account Hub Reader Typography, Layout (`Single Page` | `2-Page Spread`), Spoiler Shield, Exit Bookmark Reminder, and 3-mode `Default Page Turn Animation` (`3D Flip` | `Fade` | `Off`) panel with live Specimen Preview (`Test Flip`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Keep `Test Flip` aligned with `ReaderSurface` by reusing `ReaderPageCurlOverlay` (`variant="specimen"`), leave `[data-testid="preferences-typography-preview"]` untransformed in `'3d'` mode, apply `'fade'` / `'off'` classes declaratively, and honor OS `prefers-reduced-motion: reduce` on interactive preview turns.
+  - Keep `Test Flip` aligned with `ReaderSurface` by reusing `ReaderPageCurlOverlay` (`variant="specimen"`), leave `[data-testid="preferences-typography-preview"]` untransformed in `'3d'` mode, render a compact 2-column open-book preview when `pageLayout === 'spread' && readingMode === 'paginated'`, apply `'fade'` / `'off'` classes declaratively, and honor OS `prefers-reduced-motion: reduce` on interactive preview turns.
 - **Design Rationale (`@rationale`)**:
   - Sharing `ReaderPageCurlOverlay` across Reader and Account Studio prevents preview/reader drift and duplicates zero animation logic.
-- **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-087](../decisions/adr-085-092.md)
+- **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-087](../decisions/adr-085-092.md), [ADR-096](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/account/AccountPreferencesSection.tsx`](../../src/components/account/AccountPreferencesSection.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/account/AccountTypographySubPanel.test.tsx`](../../src/components/account/AccountTypographySubPanel.test.tsx) (4 tests)
+- **Test Contract**: [`src/components/account/AccountTypographySubPanel.test.tsx`](../../src/components/account/AccountTypographySubPanel.test.tsx) (6 tests)
 
 #### [`src/components/account/AccountWorkspaceSkeleton.tsx`](../../src/components/account/AccountWorkspaceSkeleton.tsx) *(Tier-4 Protected)*
 
@@ -106,10 +106,10 @@
 
 - **Intended Scope (`@scope`)**: Store-connected Account Preferences adapter synchronizing reader/speech/library-browsing preferences (`schedulePreferencesCloudSync`), custom preset snapshots, device-local `speechVoiceURI`, and device-local `offlineStorageLimitMb` quota telemetry.
 - **Behavioral Invariants (`@invariant`)**:
-  - Keep persisted cloud-synced reader, narration, and library-browsing preferences (19-key snapshot) aligned with `schedulePreferencesCloudSync()`, keep `speechVoiceURI` and `offlineStorageLimitMb` strictly device-local without scheduling cloud writes, derive effective `fontSize`/`pageTransition` fallbacks against `usePerformanceTier` before explicit customization, and bind `useOfflineBooks().storageQuota` directly.
+  - Keep persisted cloud-synced reader, narration, and library-browsing preferences (20-key snapshot) aligned with `schedulePreferencesCloudSync()`, keep `speechVoiceURI` and `offlineStorageLimitMb` strictly device-local without scheduling cloud writes, derive effective `fontSize`/`pageTransition` fallbacks against `usePerformanceTier` before explicit customization, and bind `useOfflineBooks().storageQuota` directly.
 - **Design Rationale (`@rationale`)**:
   - Isolating granular Zustand `useShallow` store subscriptions inside this connector prevents preference adjustments from triggering full Account Hub re-renders.
-- **Governing Decisions (`@adr`)**: [ADR-018](../decisions/adr-001-035.md), [ADR-020](../decisions/adr-001-035.md), [ADR-072](../decisions/adr-066-079.md), [ADR-086](../decisions/adr-085-092.md), [ADR-089](../decisions/adr-085-092.md)
+- **Governing Decisions (`@adr`)**: [ADR-018](../decisions/adr-001-035.md), [ADR-020](../decisions/adr-001-035.md), [ADR-072](../decisions/adr-066-079.md), [ADR-086](../decisions/adr-085-092.md), [ADR-089](../decisions/adr-085-092.md), [ADR-096](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountGuestWorkspace.tsx`](../../src/components/account/AccountGuestWorkspace.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/account/ConnectedAccountPreferencesSection.test.tsx`](../../src/components/account/ConnectedAccountPreferencesSection.test.tsx) (1 test)
@@ -137,6 +137,30 @@
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/account/AccountPreferencesSection.tsx`](../../src/components/account/AccountPreferencesSection.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/account/OfflineStorageLimitCard.test.tsx`](../../src/components/account/OfflineStorageLimitCard.test.tsx) (2 tests)
+
+#### [`src/components/account/SeasonalChallengesCard.tsx`](../../src/components/account/SeasonalChallengesCard.tsx)
+
+- **Intended Scope (`@scope`)**: Zero-UGC quarterly seasonal reading anthology showcase (`SeasonalChallengesCard`) mounted in both the authenticated Account Habits tab and the unauthenticated Guest/Offline workspace.
+- **Behavioral Invariants (`@invariant`)**:
+  - Evaluate progress deterministically via `evaluateSeasonalChallenges` over local `useBookshelfStore` and `useReaderStore` state with zero network calls, display the active calendar season first with manual season preview tabs (`winter | spring | summer | autumn`), and link every curated classic strictly to internal `ROUTES.READ(id)` and `ROUTES.COMPENDIUM_BOOK(id)` routes.
+- **Design Rationale (`@rationale`)**:
+  - Keeping seasonal reading anthologies 100% client-side and curated eliminates UGC moderation liability and server quota while giving both guest and signed-in scholars engaging Milestone 13 goals.
+- **Governing Decisions (`@adr`)**: [ADR-027](../decisions/adr-001-035.md), [ADR-033](../decisions/adr-001-035.md), [ADR-097](../decisions/adr-093-110.md)
+- **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountGuestWorkspace.tsx`](../../src/components/account/AccountGuestWorkspace.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/account/SeasonalChallengesCard.test.tsx`](../../src/components/account/SeasonalChallengesCard.test.tsx) (2 tests)
+
+#### [`src/components/account/symposium/ScholarDirectorySubTab.tsx`](../../src/components/account/symposium/ScholarDirectorySubTab.tsx)
+
+- **Intended Scope (`@scope`)**: Lazy, collapsed-by-default double-opt-in Public Scholar Directory panel inside `AccountSymposiumSection` displaying non-bio opted-in scholar cards, pinned Ex-Libris bookplate badges, public shelf counts, 1-click Reader Circle invitations, and bounded `1..10` pagination.
+- **Behavioral Invariants (`@invariant`)**:
+  - Keep directory collapsed (`isExpanded = false`) on mount so Account Hub emits zero directory network requests until the scholar clicks `"Browse Scholar Directory"`, never render free-text bios on grid cards, disable invite buttons for self/connected/pending/offline rows, and preserve bounded pagination (`1..10`).
+- **Design Rationale (`@rationale`)**:
+  - Lazy expansion plus Edge-cached non-bio cards prevents cold Account Hub quota spikes and protects opted-in scholars from unmoderated text scraping.
+- **Governing Decisions (`@adr`)**: [ADR-033](../decisions/adr-001-035.md), [ADR-097](../decisions/adr-093-110.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/account/AccountSymposiumSection.tsx`](../../src/components/account/AccountSymposiumSection.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/account/symposium/ScholarDirectorySubTab.test.tsx`](../../src/components/account/symposium/ScholarDirectorySubTab.test.tsx) (2 tests)
 
 #### [`src/components/auth/AuthPasswordFields.tsx`](../../src/components/auth/AuthPasswordFields.tsx) *(Tier-4 Protected)*
 
@@ -280,7 +304,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md), [ADR-090](../decisions/adr-085-092.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 1 runtime, 3 type-only ([`src/app/(app)/compendium/page.tsx`](<../../src/app/(app)/compendium/page.tsx>), [`src/components/compendium/CompendiumBottomDock.tsx`](../../src/components/compendium/CompendiumBottomDock.tsx) *(type)*, [`src/components/compendium/CompendiumDirectoryFilterBar.tsx`](../../src/components/compendium/CompendiumDirectoryFilterBar.tsx) *(type)*, …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/compendium/CompendiumClient.test.tsx`](../../src/components/compendium/CompendiumClient.test.tsx) (18 tests)
+- **Test Contract**: [`src/components/compendium/CompendiumClient.test.tsx`](../../src/components/compendium/CompendiumClient.test.tsx) (20 tests)
 
 #### [`src/components/compendium/CompendiumCollectionStats.tsx`](../../src/components/compendium/CompendiumCollectionStats.tsx) *(Tier-4 Protected)*
 
@@ -388,7 +412,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-008](../decisions/adr-001-035.md), [ADR-022](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-090](../decisions/adr-085-092.md), [ADR-092](../decisions/adr-085-092.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 4 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/(app)/layout.tsx`](<../../src/app/(app)/layout.tsx>), [`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx), [`src/components/presentation/HomeClient.tsx`](../../src/components/presentation/HomeClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/presentation/AppShellChromeProvider.test.tsx`](../../src/components/presentation/AppShellChromeProvider.test.tsx) (6 tests)
+- **Test Contract**: [`src/components/presentation/AppShellChromeProvider.test.tsx`](../../src/components/presentation/AppShellChromeProvider.test.tsx) (7 tests)
 
 #### [`src/components/presentation/BookCardTopicPills.tsx`](../../src/components/presentation/BookCardTopicPills.tsx) *(Tier-4 Protected)*
 
@@ -472,7 +496,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-008](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/(app)/page.tsx`](<../../src/app/(app)/page.tsx>))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/presentation/HomeClient.test.tsx`](../../src/components/presentation/HomeClient.test.tsx) (56 tests)
+- **Test Contract**: [`src/components/presentation/HomeClient.test.tsx`](../../src/components/presentation/HomeClient.test.tsx) (58 tests)
 
 #### [`src/components/presentation/Navbar.tsx`](../../src/components/presentation/Navbar.tsx) *(Tier-4 Protected)*
 
@@ -485,6 +509,30 @@
 - **AST Blast Radius**: 11 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/u/[username]/page.tsx`](<../../src/app/(app)/u/[username]/page.tsx>), [`src/app/(public)/about/page.tsx`](<../../src/app/(public)/about/page.tsx>), …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-auth-hint`
 - **Test Contract**: [`src/components/presentation/Navbar.test.tsx`](../../src/components/presentation/Navbar.test.tsx) (49 tests)
+
+#### [`src/components/presentation/bookshelf/BookshelfRecommendationsStrip.tsx`](../../src/components/presentation/bookshelf/BookshelfRecommendationsStrip.tsx)
+
+- **Intended Scope (`@scope`)**: Lazy-loaded keyless "What to Read Next" recommendation strip rendered below the Personal Bookshelf pagination using strictly shared 32-genre `topic=` + `sort=popular` Edge CDN queries and 100% client-side exclusion and ranking.
+- **Behavioral Invariants (`@invariant`)**:
+  - Gate outbound `useBooks` fetches behind a one-way `IntersectionObserver` (`rootMargin: '200px'`, defaulting to `true` when unavailable); pass strictly `{ topic: activeGenre.topicId, sort: 'popular' }` (omitting `limit`, `exclude_ids`, and compound facets so requests hit shared default 24-item Edge CDN keys); collapse cleanly to `null` when offline, errored, or zero unseen volumes remain.
+- **Design Rationale (`@rationale`)**:
+  - Sharing canonical 32-genre CDN cache keys with normal Catalog browsing delivers personalized shelf discovery with near-zero Supabase egress and Vercel Origin Transfer.
+- **Governing Decisions (`@adr`)**: [ADR-038](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md), [ADR-090](../decisions/adr-085-092.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/presentation/HomeClient.tsx`](../../src/components/presentation/HomeClient.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/presentation/bookshelf/BookshelfRecommendationsStrip.test.tsx`](../../src/components/presentation/bookshelf/BookshelfRecommendationsStrip.test.tsx) (2 tests)
+
+#### [`src/components/presentation/notebook/NotebookExportModal.tsx`](../../src/components/presentation/notebook/NotebookExportModal.tsx)
+
+- **Intended Scope (`@scope`)**: Client-side export dialog letting scholars download their Commonplace Notebook in Markdown (`.md`), sandboxed standalone HTML (`.html`), or plain text (`.txt`) with explicit opt-in for Fellow Symposium marginalia.
+- **Behavioral Invariants (`@invariant`)**:
+  - Default format to `'md'`, scope to `'all_personal'`, and `includeFellows` to `false` (hiding the fellow toggle when `fellowAnnotations.length === 0`); seed HTML theme from `useThemeStore`; never perform network calls; and report download completion via `role="status"`.
+- **Design Rationale (`@rationale`)**:
+  - Keeping export controls in a dedicated modal prevents header clutter in `NotebookView` while guaranteeing zero accidental inclusion of another scholar's marginalia.
+- **Governing Decisions (`@adr`)**: [ADR-072](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-089](../decisions/adr-085-092.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/presentation/NotebookView.tsx`](../../src/components/presentation/NotebookView.tsx))
+- **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
+- **Test Contract**: [`src/components/presentation/notebook/NotebookExportModal.test.tsx`](../../src/components/presentation/notebook/NotebookExportModal.test.tsx) (2 tests)
 
 #### [`src/components/profile/PublicProfileHeaderCard.tsx`](../../src/components/profile/PublicProfileHeaderCard.tsx) *(Tier-4 Protected)*
 
@@ -512,15 +560,15 @@
 
 #### [`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx) *(Tier-3 Protected)*
 
-- **Intended Scope (`@scope`)**: Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, URL coordinate resolution, synced appearance/speech preferences, and delegation to `useReaderSpeechOrchestrator` (bookmark/viewport-aware Read Aloud) and `ReaderOverlaysHost` (lazy `next/dynamic` secondary drawer/modal orchestration + re-exported `preloadReaderDrawers`).
+- **Intended Scope (`@scope`)**: Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, optional responsive dual-page open-book spreads (`useSpreadViewport` >= `1024px`), URL coordinate resolution, synced appearance/speech preferences, and delegation to `useReaderSpeechOrchestrator` (bookmark/viewport-aware Read Aloud) and `ReaderOverlaysHost` (lazy `next/dynamic` secondary drawer/modal orchestration + re-exported `preloadReaderDrawers`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook` (gating SSR `initialBook`, `ssrTranslations`, hub links, and `relatedBooks` strictly on `initialBook?.id === numericId` and syncing `document.title` when an offline cached shell opens a different book ID), mount `key={readerKey}` cleanly across edition switches (post-mount preferring `pathnameBookId`), route `.epub`/`.html.zip` volumes (including unshelved offline IndexedDB `archiveBlob` records via `getOfflineBookRecord` format probing ahead of `useBookContent`) through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, flatten all chapter blocks and full `activeChapter.content` in `readingMode === 'scroll'` for rich editions, share one memoized `formatReaderDisplayContent` pass between plain-text `textToRead` and `canAdjustActivePopoverSelection` (using `rawPageText` in rich mode), mirror preference mutations locally before scheduling debounced cloud sync (`createSyncedPreferenceSetter` / `schedulePreferencesCloudSync`), delegate Read Aloud anchoring and remote `"Bookmark p. X"` jumps to `useReaderSpeechOrchestrator`, and delegate all 10 secondary `next/dynamic` drawers/modals (passing `isRichMode` to `ReaderControls`) with open-latch mounting to `ReaderOverlaysHost` while keeping `preloadReaderDrawers()` re-exported for online idle and offline download pre-warming.
+  - Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook` (gating SSR `initialBook`, `ssrTranslations`, hub links, and `relatedBooks` strictly on `initialBook?.id === numericId` and syncing `document.title` when an offline cached shell opens a different book ID), mount `key={readerKey}` cleanly across edition switches (post-mount preferring `pathnameBookId`), route `.epub`/`.html.zip` volumes (including unshelved offline IndexedDB `archiveBlob` records via `getOfflineBookRecord` format probing ahead of `useBookContent`) through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, flatten all chapter blocks and full `activeChapter.content` in `readingMode === 'scroll'` for rich editions, activate `isSpreadActive` strictly when `hasMounted && readingMode === 'paginated' && pageLayout === 'spread' && isSpreadViewport` without mutating stored `pageLayout` on narrow viewports, share memoized `formatReaderDisplayContent` passes across plain-text `textToRead`, spread TTS offset splitting, and `canAdjustActivePopoverSelection` (checking left or right visible leaf), mirror preference mutations locally before scheduling debounced cloud sync (`createSyncedPreferenceSetter` / `schedulePreferencesCloudSync`), delegate Read Aloud anchoring and remote `"Bookmark p. X"` jumps to `useReaderSpeechOrchestrator`, and delegate all 11 secondary `next/dynamic` drawers/modals (passing `isRichMode`, `pageLayout`, `isSpreadViewport`, and `isSpreadActive` to `ReaderControls`) with open-latch mounting to `ReaderOverlaysHost` while keeping `preloadReaderDrawers()` re-exported for online idle and offline download pre-warming.
 - **Design Rationale (`@rationale`)**:
-  - Isolating stateful reader orchestration from static SSR metadata shells and delegating Read Aloud and secondary overlay trees keeps the primary reader workspace focused while preserving offline PWA drawer availability.
-- **Governing Decisions (`@adr`)**: [ADR-012](../decisions/adr-001-035.md), [ADR-016](../decisions/adr-001-035.md), [ADR-018](../decisions/adr-001-035.md), [ADR-058](../decisions/adr-036-065.md), [ADR-068](../decisions/adr-066-079.md), [ADR-089](../decisions/adr-085-092.md), [ADR-090](../decisions/adr-085-092.md)
+  - Isolating stateful reader orchestration from static SSR metadata shells and delegating Read Aloud and secondary overlay trees keeps the primary reader workspace focused while preserving offline PWA drawer availability and dual-page spread coordinate parity.
+- **Governing Decisions (`@adr`)**: [ADR-012](../decisions/adr-001-035.md), [ADR-016](../decisions/adr-001-035.md), [ADR-018](../decisions/adr-001-035.md), [ADR-058](../decisions/adr-036-065.md), [ADR-068](../decisions/adr-066-079.md), [ADR-089](../decisions/adr-085-092.md), [ADR-090](../decisions/adr-085-092.md), [ADR-096](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(app)/read/[id]/page.tsx`](<../../src/app/(app)/read/[id]/page.tsx>), [`src/components/presentation/HomeClient.tsx`](../../src/components/presentation/HomeClient.tsx), [`src/hooks/useOfflineBooks.ts`](../../src/hooks/useOfflineBooks.ts))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/BookReaderClient.test.tsx`](../../src/components/reader/BookReaderClient.test.tsx) (63 tests)
+- **Test Contract**: [`src/components/reader/BookReaderClient.test.tsx`](../../src/components/reader/BookReaderClient.test.tsx) (64 tests)
 
 #### [`src/components/reader/EpubContentRenderer.tsx`](../../src/components/reader/EpubContentRenderer.tsx) *(Tier-2 Protected)*
 
@@ -596,15 +644,15 @@
 
 #### [`src/components/reader/ReaderSurface.tsx`](../../src/components/reader/ReaderSurface.tsx) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Core Focus Reader reading viewport orchestrating theme palettes, fluid typography (`READER_FONT_FAMILY_CLASS`), plain-text (`ReaderAnnotatedProse`) and rich-archive (`EpubContentRenderer`) rendering, pre-paint scroll/bookmark restoration, and cohesive delegation to `useHighlightAdjustSession`, `useRowBookmarkController`, `useReaderTextSelection`, `useReaderPageCurlController`, `useSpeechSafeBandAutoscroll`, and `ReaderSectionBanner`.
+- **Intended Scope (`@scope`)**: Core Focus Reader reading viewport orchestrating theme palettes, fluid typography (`READER_FONT_FAMILY_CLASS`), plain-text (`ReaderAnnotatedProse`) and rich-archive (`EpubContentRenderer`) rendering, optional dual-page open-book spreads (`isSpreadActive` with two separate untransformed sibling page containers and center spine gutter), pre-paint scroll/bookmark restoration, and cohesive delegation to `useHighlightAdjustSession`, `useRowBookmarkController`, `useReaderTextSelection`, `useReaderPageCurlController`, `useSpeechSafeBandAutoscroll`, and `ReaderSectionBanner`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows; delegate optional `richNodes?: EpubNode[]` pages to `EpubContentRenderer` while skipping `[data-epub-nonprose="true"]` during text selection/bookmark-row geometry and coercing `'3d'` page transitions to `'fade'` on rich archive pages; keep `mainRef`, LRU-bounded `pageScrollTopCacheRef` (`100` entries, purged cleanly after mount when font/layout props change), and `capturedScrollRef` owned by `ReaderSurface` and execute paginated pre-paint `useLayoutEffect` restoration keyed by `${activeChapterIndex}:${chapterPage}:${currentPageText.length}` (cached `scrollTop` first, then `resolveTextRowSpan` bookmark centering when `bookmarkRow > 0`, then `!bookmarkText` `top: 0` reset) so Frame 1 settles without post-paint flicker or jumps; delegate 3D curl physics, tactile finger scrubbing, velocity-scaled settlement, snapshot diffing, and curl stage layout sync to `useReaderPageCurlController` (breaking the `useRowBookmarkController` ordering cycle via `clearActiveFlipsRef` updated in `useLayoutEffect`) while mounting a viewport-pinned `sticky` `ReaderPageCurlOverlay` with `isOverlayPreview: true` and cleaning up nested annotation highlight timers on unmount; delegate safe-band Read Aloud auto-scroll and `useLayoutEffect` viewport metrics registration to `useSpeechSafeBandAutoscroll`; allow horizontal drag/curl initiation over `<mark>` highlights while suppressing trailing swipe clicks (`lastTouchSwipeAtRef`); downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode; and honor OS `prefers-reduced-motion: reduce` to `'off'`.
+  - Keep live `<article>`, `contentBodyRef`, `rightContentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) and never use CSS `columns-2` across `'3d'`, `'fade'`, `'off'`, and dual-page spread modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution retains strictly monotonic `Y` inside each container; delegate optional `richNodes?: EpubNode[]` pages to `EpubContentRenderer` while skipping `[data-epub-nonprose="true"]` during text selection/bookmark-row geometry and coercing `'3d'` page transitions to `'fade'` on rich archive pages and active dual-page spreads; keep `mainRef`, LRU-bounded `pageScrollTopCacheRef` (`100` entries, purged cleanly after mount when font/layout props change), and `capturedScrollRef` owned by `ReaderSurface` and execute paginated pre-paint `useLayoutEffect` restoration keyed by `${activeChapterIndex}:${chapterPage}:${currentPageText.length}` (cached `scrollTop` first, then `resolveTextRowSpan` bookmark centering when `bookmarkRow > 0`, then `!bookmarkText` `top: 0` reset) so Frame 1 settles without post-paint flicker or jumps; delegate 3D curl physics, tactile finger scrubbing, velocity-scaled settlement, snapshot diffing, and curl stage layout sync to `useReaderPageCurlController` (breaking the `useRowBookmarkController` ordering cycle via `clearActiveFlipsRef` updated in `useLayoutEffect`) while mounting a viewport-pinned `sticky` `ReaderPageCurlOverlay` with `isOverlayPreview: true` and cleaning up nested annotation highlight timers on unmount; delegate safe-band Read Aloud auto-scroll and `useLayoutEffect` viewport metrics registration to `useSpeechSafeBandAutoscroll`; allow horizontal drag/curl initiation over `<mark>` highlights while suppressing trailing swipe clicks (`lastTouchSwipeAtRef`); downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode; and honor OS `prefers-reduced-motion: reduce` to `'off'`.
 - **Design Rationale (`@rationale`)**:
-  - Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off`, pre-paint `useLayoutEffect` scroll positioning prevents visual jumps during page turns and backward bookmark restores, and delegating 3D curl orchestration and Read Aloud viewport scrolling isolates animation/scroll side effects into dedicated hooks.
-- **Governing Decisions (`@adr`)**: [ADR-001](../decisions/adr-001-035.md), [ADR-018](../decisions/adr-001-035.md), [ADR-019](../decisions/adr-001-035.md), [ADR-068](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-089](../decisions/adr-085-092.md)
+  - Keeping interactive prose and margin geometry untransformed inside independent sibling leaf containers gives `3D Flip` and Dual-Page Spread 1:1 bookmark layout parity with `Fade` and `Off`, pre-paint `useLayoutEffect` scroll positioning prevents visual jumps during page turns and backward bookmark restores, and delegating 3D curl orchestration and Read Aloud viewport scrolling isolates animation/scroll side effects into dedicated hooks.
+- **Governing Decisions (`@adr`)**: [ADR-001](../decisions/adr-001-035.md), [ADR-018](../decisions/adr-001-035.md), [ADR-019](../decisions/adr-001-035.md), [ADR-068](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-089](../decisions/adr-085-092.md), [ADR-096](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/ReaderSurface.test.tsx`](../../src/components/reader/ReaderSurface.test.tsx) (47 tests)
+- **Test Contract**: [`src/components/reader/ReaderSurface.test.tsx`](../../src/components/reader/ReaderSurface.test.tsx) (50 tests)
 
 #### [`src/components/ui/AmbientSanctuaryGlow.tsx`](../../src/components/ui/AmbientSanctuaryGlow.tsx) *(Tier-4 Protected)*
 
@@ -626,7 +674,7 @@
 - **Design Rationale (`@rationale`)**:
   - Keeping button variants, focus-visible rings, and loading locks in one isolated `src/components/ui/` primitive guarantees uniform WCAG focus styling across forms, modals, and toolbars without coupling UI atoms to stores or app routes.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 55 runtime, 0 type-only ([`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/error.tsx`](<../../src/app/(app)/error.tsx>), [`src/app/(app)/not-found.tsx`](<../../src/app/(app)/not-found.tsx>), [`src/app/(public)/error.tsx`](<../../src/app/(public)/error.tsx>), …)
+- **AST Blast Radius**: 57 runtime, 0 type-only ([`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/error.tsx`](<../../src/app/(app)/error.tsx>), [`src/app/(app)/not-found.tsx`](<../../src/app/(app)/not-found.tsx>), [`src/app/(public)/error.tsx`](<../../src/app/(public)/error.tsx>), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/ui/Button.test.tsx`](../../src/components/ui/Button.test.tsx) (6 tests)
 
@@ -664,7 +712,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 12 runtime, 0 type-only ([`src/app/providers.tsx`](../../src/app/providers.tsx), [`src/components/presentation/BookCard.tsx`](../../src/components/presentation/BookCard.tsx), [`src/components/presentation/BookIdCopyChip.tsx`](../../src/components/presentation/BookIdCopyChip.tsx), [`src/components/presentation/BookmarkCard.tsx`](../../src/components/presentation/BookmarkCard.tsx), …)
 - **Cross-Boundary Coupling**: Signals: emits `CustomEvent:bookarium:book-link-copied`; listens `CustomEvent:bookarium:book-link-copied`
-- **Test Contract**: [`src/components/ui/CursorTooltip.test.tsx`](../../src/components/ui/CursorTooltip.test.tsx) (12 tests)
+- **Test Contract**: [`src/components/ui/CursorTooltip.test.tsx`](../../src/components/ui/CursorTooltip.test.tsx) (13 tests)
 
 #### [`src/components/ui/Input.tsx`](../../src/components/ui/Input.tsx) *(Tier-4 Protected)*
 
@@ -686,7 +734,7 @@
 - **Design Rationale (`@rationale`)**:
   - Isolating portal mounting, focus trapping, and swipe-blocking inside one shared dialog primitive prevents keyboard focus leaks and tactile view-swipe collisions across reader and account modals.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 13 runtime, 0 type-only ([`src/components/account/AccountDeleteModal.tsx`](../../src/components/account/AccountDeleteModal.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx), [`src/components/bookshelf/ReadingStatusSelector.tsx`](../../src/components/bookshelf/ReadingStatusSelector.tsx), [`src/components/presentation/DownloadDrawer.tsx`](../../src/components/presentation/DownloadDrawer.tsx), …)
+- **AST Blast Radius**: 14 runtime, 0 type-only ([`src/components/account/AccountDeleteModal.tsx`](../../src/components/account/AccountDeleteModal.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx), [`src/components/bookshelf/ReadingStatusSelector.tsx`](../../src/components/bookshelf/ReadingStatusSelector.tsx), [`src/components/presentation/DownloadDrawer.tsx`](../../src/components/presentation/DownloadDrawer.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/ui/Modal.test.tsx`](../../src/components/ui/Modal.test.tsx) (9 tests)
 
@@ -722,7 +770,7 @@
 - **Design Rationale (`@rationale`)**:
   - Centralizing skeleton pulse styling and reduced-motion suppression eliminates duplicated shimmer utility drift across workspace, sanctuary, and reader loading states.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 11 runtime, 0 type-only ([`src/app/(app)/compendium/page.tsx`](<../../src/app/(app)/compendium/page.tsx>), [`src/app/(app)/u/[username]/page.tsx`](<../../src/app/(app)/u/[username]/page.tsx>), [`src/components/account/AccountActiveSessionsCard.tsx`](../../src/components/account/AccountActiveSessionsCard.tsx), [`src/components/account/AccountHabitsCard.tsx`](../../src/components/account/AccountHabitsCard.tsx), …)
+- **AST Blast Radius**: 12 runtime, 0 type-only ([`src/app/(app)/compendium/page.tsx`](<../../src/app/(app)/compendium/page.tsx>), [`src/app/(app)/u/[username]/page.tsx`](<../../src/app/(app)/u/[username]/page.tsx>), [`src/components/account/AccountActiveSessionsCard.tsx`](../../src/components/account/AccountActiveSessionsCard.tsx), [`src/components/account/AccountHabitsCard.tsx`](../../src/components/account/AccountHabitsCard.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/ui/Skeleton.test.tsx`](../../src/components/ui/Skeleton.test.tsx) (2 tests)
 

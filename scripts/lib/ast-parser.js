@@ -159,6 +159,11 @@ function extractEnvironmentDependencyCatalog(rootDir, srcDir) {
       fallback: 'Omitted: Automated `User-Agent` headers cleanly identify via the public repository URL without exposing private emails.',
       purpose: 'Optional maintainer contact email appended to outgoing `User-Agent` headers for Wikidata SPARQL (`Bookarium-Gatekeeper/1.0`), `ingest-catalog.js`, and shared `SITE_CONFIG` builders (`buildDescriptiveUserAgent`).',
     },
+    ERROR_ALERT_WEBHOOK_URL: {
+      scope: 'Server-Only Runtime Alert Webhook (`Client-Forbidden` via Pass 0.5 & AST Rule)',
+      fallback: 'Omitted: Errors continue logging as sanitized single-line JSON to server runtime logs (`console.error`) with zero failed requests.',
+      purpose: 'Optional public HTTPS webhook endpoint (Discord, Slack, ntfy) invoked best-effort via Next.js `after()` inside `src/lib/server-error-reporter.ts` with hard per-isolate throttling (`<= 1` / fingerprint / `15m`, `<= 3` / `15m` global, `1.5s` timeout).',
+    },
     BOOKARIUM_REPO_URL: {
       scope: 'CLI Pipelines & Config Attribution (Optional)',
       fallback: 'Overridden by `NEXT_PUBLIC_GITHUB_REPO`; otherwise auto-detected from `GITHUB_REPOSITORY` (CI/cron), `VERCEL_GIT_REPO_*` (Vercel), or `NEXT_PUBLIC_SITE_URL`.',

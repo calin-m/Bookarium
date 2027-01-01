@@ -11,10 +11,12 @@
 import React, { useEffect } from 'react';
 import { Analytics } from '@vercel/analytics/next';
 import { initializeTheme } from '@/stores/useThemeStore';
+import { installGlobalClientErrorHandlers } from '@/lib/client-error-reporter';
 
 export function PublicShellClient() {
   useEffect(() => {
     initializeTheme('light');
+    return installGlobalClientErrorHandlers();
   }, []);
 
   return (

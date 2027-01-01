@@ -56,3 +56,58 @@ jobs:
             SECURITY.md
           git diff --exit-code -I '^\[!\[Code Coverage\]' -- README.md
 
+  schema-verify:
+    name: Verify Schema on Postgres 17
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: bookarium_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install PostgreSQL Client
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client
+
+      - name: Bootstrap Ephemeral Auth Shim
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGDATABASE: bookarium_ci
+        run: psql -v ON_ERROR_STOP=1 -f supabase/verify/ci-auth-shim.sql
+
+      - name: Double-Apply Idempotent Schema DDL
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGDATABASE: bookarium_ci
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f supabase/schema.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/schema.sql
+
+      - name: Execute Live Schema Behavioral Assertions
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGDATABASE: bookarium_ci
+        run: psql -v ON_ERROR_STOP=1 -f supabase/verify/ci-schema-assertions.sql
+

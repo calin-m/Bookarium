@@ -800,4 +800,46 @@ describe('getAccordionTabLabelClass & getAccordionTabFlexClass responsive tiers'
       window.matchMedia = originalMatchMedia;
     }
   });
+
+  it('ignores non-primary mouse buttons, no-op pointer leave, click suppression after scrub, and fallback touch handlers', () => {
+    const onSelect = vi.fn();
+    const handlers = createTabScrubberHandlers(onSelect);
+    const container = document.createElement('div');
+    const t1 = document.createElement('button');
+    t1.setAttribute('data-tab-id', 't1');
+    const t2 = document.createElement('button');
+    t2.setAttribute('data-tab-id', 't2');
+    container.appendChild(t1);
+    container.appendChild(t2);
+    document.body.appendChild(container);
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
+      left: 0, right: 100, width: 100, top: 0, bottom: 40, height: 40, x: 0, y: 0, toJSON: () => {},
+    });
+
+    // Right-click ignored
+    handlers.onPointerDown({ button: 2, pointerType: 'mouse', clientX: 10, currentTarget: container });
+    expect(container.getAttribute('data-scrubbing')).toBeNull();
+
+    // Pointer move / touch move when not scrubbing is a no-op
+    handlers.onPointerMove({ buttons: 1, pointerType: 'mouse', clientX: 60, currentTarget: container });
+    handlers.onTouchMove({ touches: [{ clientX: 60 }], currentTarget: container });
+    handlers.onPointerLeave();
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // Scrub -> mousemove release buttons === 0 -> cancel / click capture
+    handlers.onPointerDown({ button: 0, pointerType: 'mouse', clientX: 10, currentTarget: container });
+    handlers.onPointerMove({ buttons: 0, pointerType: 'mouse', clientX: 60, currentTarget: container });
+    expect(container.getAttribute('data-scrubbing')).toBeNull();
+
+    handlers.onTouchStart({ touches: [], currentTarget: container });
+    handlers.onTouchCancel({ currentTarget: container });
+    handlers.onTouchEnd({ currentTarget: container });
+    handlers.onPointerUp({ currentTarget: container });
+    handlers.onClickCapture({
+      currentTarget: container,
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+    });
+    document.body.removeChild(container);
+  });
 });

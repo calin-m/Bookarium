@@ -211,4 +211,56 @@ describe('translation-cluster-index', () => {
     expect(isAbortOrTimeoutFailure({ message: 'network error' })).toBe(false);
     expect(isAbortOrTimeoutFailure(null)).toBe(false);
   });
+
+  it('returns empty array for unindexed books, reuses overflow cache on repeat calls, and propagates range/cluster errors', async () => {
+    // 1. Unindexed book in built cache returns []
+    const { client: missClient } = makeIndexedClient([
+      { work_id: 'Q1', book_id: 1, language: 'en', is_original: true },
+    ]);
+    expect(await resolveBookTranslationClusterEditions(missClient, 999, { useGlobalCache: true })).toEqual([]);
+
+    // 2. Overflowed cache hits cached overflowed branch on second call without re-scanning
+    clearBookTranslationIndexCache();
+    const { client: ovfClient, calls: ovfCalls } = makeIndexedClient(
+      [
+        { work_id: 'Q1', book_id: 10, language: 'en', is_original: true },
+        { work_id: 'Q1', book_id: 20, language: 'fr', is_original: false },
+      ],
+      { estimatedCount: 50_005 }
+    );
+    await resolveBookTranslationClusterEditions(ovfClient, 10, { useGlobalCache: true });
+    await resolveBookTranslationClusterEditions(ovfClient, 10, { useGlobalCache: true });
+    expect(ovfCalls.filter((c) => c === 'head:estimated')).toHaveLength(1);
+
+    // 3. Range fetch error throws CatalogProviderError (503)
+    clearBookTranslationIndexCache();
+    const { client: rangeErrClient } = makeIndexedClient([], {
+      error: { message: 'range failed' },
+    });
+    await expect(
+      resolveBookTranslationClusterEditions(rangeErrClient, 1, { useGlobalCache: true })
+    ).rejects.toMatchObject({ statusCode: 503 });
+
+    // 4. Empty rows from index & cluster lookup return [] cleanly
+    clearBookTranslationIndexCache();
+    const { client: emptyClient } = makeIndexedClient([]);
+    expect(await resolveBookTranslationClusterEditions(emptyClient, 42, { useGlobalCache: true })).toEqual([]);
+
+    // 5. Cluster step 2 error throws 503
+    const step2ErrClient = {
+      from: () => ({
+        select: (cols: string) => {
+          if (cols === 'work_id') {
+            return { eq: async () => ({ data: [{ work_id: 'Q1' }], error: null }) };
+          }
+          return {
+            in: async () => ({ data: null, error: { message: 'cluster failed' } }),
+          };
+        },
+      }),
+    } as unknown as SupabaseClient<Database>;
+    await expect(resolveBookTranslationClusterEditions(step2ErrClient, 1)).rejects.toMatchObject({
+      statusCode: 503,
+    });
+  });
 });

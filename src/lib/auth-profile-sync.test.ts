@@ -392,4 +392,40 @@ describe('auth-profile-sync', () => {
     expect(state.pendingProfileUpdates).toBeNull();
     expect(state.profile?.preferences).toEqual(newerLocalPrefs);
   });
+
+  it('handles offline/missing-user guards, RPC thrown fallback, and handle-change fellowship skip cleanly', async () => {
+    // Missing user short-circuits fetchProfile & syncWithCloud
+    state.user = null;
+    await state.fetchProfile();
+    await state.syncWithCloud();
+    await state.flushPendingProfileUpdates('');
+    expect(mockRpc).not.toHaveBeenCalled();
+
+    // Offline queues pending profile update without throwing
+    state.user = sampleUser;
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    await state.fetchProfile();
+    await state.syncWithCloud('user-profile-1');
+    const offlineRes = await state.updateProfile({ bio: 'Offline bio' });
+    expect(offlineRes.error).toBeNull();
+    expect(state.pendingProfileUpdates?.patch).toMatchObject({ bio: 'Offline bio' });
+
+    // Online fetchProfile falls back to direct SELECT when RPC throws
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    profileSyncController.invalidateCooldown('user-profile-1');
+    mockRpc.mockRejectedValueOnce(new Error('rpc offline'));
+    state.pendingProfileUpdates = null;
+    await state.fetchProfile();
+    expect(mockSelect).toHaveBeenCalled();
+
+    // Unrelated user syncWithCloud flushes pending updates cleanly
+    state.pendingProfileUpdates = { userId: 'user-other', patch: { bio: 'Other' } };
+    await state.syncWithCloud('user-other');
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ bio: 'Other' }));
+
+    // Unexpected update throw returns Error cleanly
+    mockUpdateEq.mockRejectedValueOnce(new Error('boom'));
+    const throwRes = await state.updateProfile({ bio: 'Will throw' });
+    expect(throwRes.error?.message).toBe('boom');
+  });
 });

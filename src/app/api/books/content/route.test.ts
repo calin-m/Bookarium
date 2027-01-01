@@ -1344,5 +1344,34 @@ describe('GET /api/books/content', () => {
         fetchSpy.mockRestore();
       }
     });
+
+    it('handles pre-aborted caller signals and coalesced stream failures cleanly', async () => {
+      vi.stubEnv('R2_ACCOUNT_ID', '0123456789abcdef0123456789abcdef');
+      vi.stubEnv('R2_BUCKET_NAME', 'bookarium-assets');
+      vi.stubEnv('R2_ACCESS_KEY_ID', 'test-key');
+      vi.stubEnv('R2_SECRET_ACCESS_KEY', 'test-secret');
+
+      const r2Client = await import('@/lib/r2-client');
+      vi.spyOn(r2Client, 'fetchR2BookTextStream').mockRejectedValueOnce(
+        new Error('R2 stream exploded')
+      );
+
+      const errRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+          headers: { 'sec-fetch-site': 'same-origin' },
+        })
+      );
+      expect(errRes.status).toBe(502);
+
+      const abortedCtrl = new AbortController();
+      abortedCtrl.abort(new Error('client left'));
+      const abortedRes = await GET(
+        new NextRequest('http://localhost:3000/api/books/content?id=1342', {
+          headers: { 'sec-fetch-site': 'same-origin' },
+          signal: abortedCtrl.signal,
+        })
+      );
+      expect(abortedRes.status).toBe(502);
+    });
   });
 });

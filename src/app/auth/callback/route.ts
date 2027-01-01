@@ -10,6 +10,7 @@
 import { NextResponse } from 'next/server';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
+import { reportServerError } from '@/lib/server-error-reporter';
 import { STORAGE_KEYS } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { authCallbackRateLimiter } from '@/lib/rate-limiter';
@@ -212,8 +213,15 @@ export async function GET(request: Request) {
           NextResponse.redirect(new URL('/?auth_notice=email_verified', targetOrigin))
         );
       }
-    } catch {
+    } catch (err) {
       // Fall through cleanly to verification_failed redirect instead of exposing a raw HTTP 500
+      reportServerError({
+        event: 'auth.callback_error',
+        route: '/auth/callback',
+        method: 'GET',
+        reason: 'pkce_exchange_failed',
+        error: err,
+      });
     }
   }
 
@@ -260,7 +268,15 @@ export async function POST(request: Request) {
     rawTokenHash = typeof tokenField === 'string' ? tokenField.trim() : '';
     rawOtpType = typeof typeField === 'string' ? typeField.trim() : null;
     rawNext = typeof nextField === 'string' ? nextField.trim() : null;
-  } catch {
+  } catch (err) {
+    reportServerError({
+      event: 'auth.callback_error',
+      route: '/auth/callback',
+      method: 'POST',
+      reason: 'invalid_form_data',
+      error: err,
+      notifyWebhook: false,
+    });
     return applyAuthRedirectHeaders(
       NextResponse.redirect(new URL('/?auth_error=verification_failed', targetOrigin), 303)
     );
@@ -290,8 +306,15 @@ export async function POST(request: Request) {
           secureCookie,
         });
       }
-    } catch {
+    } catch (err) {
       // Fall through cleanly to verification_failed redirect instead of exposing a raw HTTP 500
+      reportServerError({
+        event: 'auth.callback_error',
+        route: '/auth/callback',
+        method: 'POST',
+        reason: 'verify_otp_failed',
+        error: err,
+      });
     }
   }
 

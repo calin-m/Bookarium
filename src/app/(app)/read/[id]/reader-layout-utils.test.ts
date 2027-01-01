@@ -14,6 +14,7 @@ import {
   buildReaderSeoMetadataPayload,
   buildHreflangAlternates,
   resolveVerifiedBookCollections,
+  clearReaderTaxonomyLookupCache,
   MAX_SERP_DESCRIPTION_LENGTH,
   MAX_READER_BOOK_ID,
   parseStrictReaderBookId,
@@ -942,6 +943,263 @@ describe('reader-layout-utils', () => {
       } finally {
         clientSpy.mockRestore();
         translationSpy.mockRestore();
+        process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;
+      }
+    });
+
+    it('falls back x-default to englishUrl, primaryLang, or selfUrl when no original edition exists', () => {
+      const withEnglish = buildHreflangAlternates(
+        200,
+        ['fr'],
+        [
+          { bookId: 200, title: 'FR', languageCode: 'fr', isOriginal: false, isCurrent: true },
+          { bookId: 201, title: 'EN', languageCode: 'en', isOriginal: false, isCurrent: false },
+        ],
+        false
+      );
+      expect(withEnglish?.['x-default']).toBe('https://bookarium.vercel.app/read/201');
+
+      const withPrimaryLang = buildHreflangAlternates(
+        300,
+        ['fr'],
+        [
+          { bookId: 300, title: 'FR', languageCode: 'fr', isOriginal: false, isCurrent: true },
+          { bookId: 301, title: 'DE', languageCode: 'de', isOriginal: false, isCurrent: false },
+        ],
+        false
+      );
+      expect(withPrimaryLang?.['x-default']).toBe('https://bookarium.vercel.app/read/300');
+
+      const withSelfFallback = buildHreflangAlternates(
+        400,
+        ['es'],
+        [
+          { bookId: 401, title: 'FR', languageCode: 'fr', isOriginal: false, isCurrent: false },
+          { bookId: 402, title: 'DE', languageCode: 'de', isOriginal: false, isCurrent: false },
+        ],
+        false
+      );
+      expect(withSelfFallback?.['x-default']).toBe('https://bookarium.vercel.app/read/400');
+    });
+
+    it('memoizes verified author and collection taxonomy lookups and clears them via clearReaderTaxonomyLookupCache', async () => {
+      clearReaderTaxonomyLookupCache();
+      clearServerMetadataCache();
+
+      const seoHubData = await import('@/lib/catalog/seo-hub-data');
+      const taxSpy = vi
+        .spyOn(seoHubData, 'fetchCatalogTaxonomiesByKind')
+        .mockImplementation(async (kind) => {
+          if (kind === 'author') {
+            return [
+              {
+                kind: 'author',
+                slug: 'jane-austen',
+                raw_value: 'Austen, Jane',
+                label: 'Jane Austen',
+                book_count: 10,
+                us_book_count: 10,
+                birth_year: 1775,
+                death_year: 1817,
+              },
+            ];
+          }
+          if (kind === 'reading_list') {
+            return [
+              {
+                kind: 'reading_list',
+                slug: 'classic-fiction',
+                raw_value: 'Classic Fiction',
+                label: 'Classic Fiction',
+                book_count: 100,
+                us_book_count: 100,
+                birth_year: null,
+                death_year: null,
+              },
+            ];
+          }
+          return [];
+        });
+
+      try {
+        const sampleBook: CatalogBook = {
+          id: 1342,
+          title: 'Pride and Prejudice',
+          authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+          translators: [],
+          subjects: ['Courtship'],
+          bookshelves: ['Classic Fiction'],
+          languages: ['en'],
+          copyright: false,
+          media_type: 'Text',
+          formats: {},
+          download_count: 45000,
+        };
+        setServerMetadataCache(1342, sampleBook);
+
+        const first = await resolveReaderLayoutContext(1342);
+        expect(first.collectionLinks).toEqual([
+          { slug: 'classic-fiction', label: 'Classic Fiction' },
+        ]);
+        expect(taxSpy).toHaveBeenCalledTimes(3);
+
+        const second = await resolveReaderLayoutContext(1342);
+        expect(second.collectionLinks).toEqual([
+          { slug: 'classic-fiction', label: 'Classic Fiction' },
+        ]);
+        // Hits memoized isolate cache without re-fetching taxonomies
+        expect(taxSpy).toHaveBeenCalledTimes(3);
+
+        clearReaderTaxonomyLookupCache();
+        setServerMetadataCache(1343, { ...sampleBook, id: 1343 });
+        await resolveReaderLayoutContext(1343);
+        expect(taxSpy).toHaveBeenCalledTimes(6);
+      } finally {
+        clearReaderTaxonomyLookupCache();
+        taxSpy.mockRestore();
+      }
+    });
+
+    it('hits exact 0-hit quote0 mapping, headR2CoverExists probe, translation downloadCount sorting, and empty/error translation queries', async () => {
+      const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const originalKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://valid-project.supabase.co';
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'valid-anon-key-12345';
+      vi.stubEnv('R2_ACCOUNT_ID', '0123456789abcdef0123456789abcdef');
+      vi.stubEnv('R2_BUCKET_NAME', 'bookarium-assets');
+      vi.stubEnv('R2_ACCESS_KEY_ID', 'test-key');
+      vi.stubEnv('R2_SECRET_ACCESS_KEY', 'test-secret');
+
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(new Response(null, { status: 200, headers: { 'Content-Type': 'image/jpeg' } }));
+
+      const supabaseClientModule = await import('@/lib/supabase/client');
+      const supabaseProviderModule = await import('@/lib/catalog/supabase-provider');
+      const fromMock = vi.fn((table: string) => {
+        if (table === 'books') {
+          return {
+            select: () => ({
+              eq: () => ({
+                abortSignal: () => ({
+                  maybeSingle: async () => ({
+                    data: {
+                      id: 950,
+                      title: 'Quote0 & Cover Book',
+                      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+                      translators: [],
+                      subjects: [],
+                      bookshelves: [],
+                      languages: ['en'],
+                      copyright: false,
+                      content_format: 'txt',
+                      download_count: 100,
+                      quote0: {
+                        chapterLabel: 'Chapter I',
+                        openingLine: 'It is a truth universally acknowledged.',
+                        quoteExcerpt: 'A single man in possession of a good fortune.',
+                      },
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+              in: () => ({
+                abortSignal: async () => ({
+                  data: [
+                    {
+                      id: 950,
+                      title: 'Main EN',
+                      download_count: 100,
+                      copyright: false,
+                      content_format: 'txt',
+                      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+                      translators: [],
+                    },
+                    {
+                      id: 951,
+                      title: 'Popular FR',
+                      download_count: 500,
+                      copyright: false,
+                      content_format: 'txt',
+                      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+                      translators: [],
+                    },
+                    {
+                      id: 952,
+                      title: 'Less Popular DE',
+                      download_count: 200,
+                      copyright: false,
+                      content_format: 'txt',
+                      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+                      translators: [],
+                    },
+                  ],
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      });
+
+      const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+        from: fromMock,
+      } as never);
+      const translationSpy = vi
+        .spyOn(supabaseProviderModule, 'resolveBookTranslationClusterEditions')
+        .mockResolvedValue([
+          { book_id: 950, language: 'en', is_original: false },
+          { book_id: 951, language: 'fr', is_original: false },
+          { book_id: 952, language: 'de', is_original: false },
+        ] as never);
+
+      try {
+        clearServerMetadataCache();
+        const ctx = await resolveReaderLayoutContext(950);
+        expect(ctx.hasVerifiedCover).toBe(true);
+        expect(ctx.bookData?.quotes).toHaveLength(1);
+        // L299: non-current, non-original editions sorted by downloadCount DESC
+        expect(ctx.translations.map((t) => t.bookId)).toEqual([950, 951, 952]);
+
+        // L221: books query error caught cleanly -> translations []
+        clearServerMetadataCache();
+        fromMock.mockImplementation(
+          (() => ({
+            select: () => ({
+              eq: () => ({
+                abortSignal: () => ({
+                  maybeSingle: async () => ({
+                    data: {
+                      id: 953,
+                      title: 'Err Trans Book',
+                      authors: [{ name: 'Austen, Jane', birth_year: 1775, death_year: 1817 }],
+                      translators: [],
+                      subjects: [],
+                      bookshelves: [],
+                      languages: ['en'],
+                      copyright: false,
+                      content_format: 'txt',
+                      download_count: 10,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+              in: () => ({ abortSignal: async () => ({ data: null, error: { message: 'boom' } }) }),
+            }),
+          })) as never
+        );
+        const errCtx = await resolveReaderLayoutContext(953);
+        expect(errCtx.translations).toEqual([]);
+      } finally {
+        clearServerMetadataCache();
+        clientSpy.mockRestore();
+        translationSpy.mockRestore();
+        fetchSpy.mockRestore();
+        vi.unstubAllEnvs();
         process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalKey;
       }

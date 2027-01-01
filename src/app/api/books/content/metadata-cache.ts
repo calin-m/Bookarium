@@ -18,6 +18,7 @@ import {
 import type { Author } from '@/types/book.types';
 import { parseLifespansFromName, type GenericBookInput } from '@/lib/copyright-engine';
 import { createOptionalDataCache } from '@/lib/server-data-cache';
+import { reportServerError } from '@/lib/server-error-reporter';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 
 export type CachedMetadata = SharedBookMetadataCacheEntry;
@@ -218,6 +219,13 @@ export async function resolveBookMetadataStatus(
           bookNotFoundLruCache.set(bookId, Date.now() + NEGATIVE_NOT_FOUND_TTL_MS);
           return { status: 'not_found' };
         }
+        reportServerError({
+          event: 'api.metadata_cache_error',
+          route: '/api/books/content',
+          reason: 'supabase_metadata_unavailable',
+          key: `book:${bookId}`,
+          error: err,
+        });
         return { status: 'unavailable' };
       }
     });

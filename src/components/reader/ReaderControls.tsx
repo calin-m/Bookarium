@@ -5,11 +5,13 @@ import { Type, AlignLeft, Columns, Undo2, RotateCcw } from 'lucide-react';
 import type {
   ReaderTheme,
   ReaderFontFamily,
+  ReaderPageLayout,
   ReaderPageTransition,
 } from '@/stores/useReaderStore';
 import { getReaderTheme, READER_FONT_FAMILY_CLASS } from '@/config/reader-themes';
 import {
   READER_FONT_CONFIG,
+  READER_PAGE_LAYOUT_CONFIG,
   READER_PAGE_TRANSITION_CONFIG,
 } from '@/config/reader-config';
 import { ReaderDrawerShell } from './ReaderDrawerShell';
@@ -37,6 +39,10 @@ export interface ReaderControlsProps {
   onColumnWidthChange: (width: 'narrow' | 'normal' | 'wide') => void;
   pageTransition?: ReaderPageTransition;
   onPageTransitionChange?: (mode: ReaderPageTransition) => void;
+  pageLayout?: ReaderPageLayout;
+  onPageLayoutChange?: (layout: ReaderPageLayout) => void;
+  isSpreadViewport?: boolean;
+  isSpreadActive?: boolean;
   isRichMode?: boolean;
   hasCustomDefaults?: boolean;
   isAtCustomDefaults?: boolean;
@@ -66,6 +72,10 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
   onColumnWidthChange,
   pageTransition = READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
   onPageTransitionChange,
+  pageLayout = READER_PAGE_LAYOUT_CONFIG.DEFAULT_LAYOUT,
+  onPageLayoutChange,
+  isSpreadViewport = false,
+  isSpreadActive = false,
   isRichMode = false,
   hasCustomDefaults = false,
   isAtCustomDefaults = false,
@@ -242,6 +252,41 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
           </div>
         </div>
 
+        {/* Page Layout (Single / 2-Page Spread) */}
+        {onPageLayoutChange && (
+          <div className={`pt-3 border-t ${activeTheme.border}`}>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className={`block ${activeTheme.textMuted} uppercase text-[10px]`}>
+                Page Layout
+              </label>
+              {readingMode === 'scroll' ? (
+                <span className={`text-[10px] ${activeTheme.textMuted}`}>Paged mode</span>
+              ) : !isSpreadViewport ? (
+                <span className={`text-[10px] ${activeTheme.textMuted}`}>
+                  Active on screens &gt;= 1024px
+                </span>
+              ) : null}
+            </div>
+            <div data-testid="reader-layout-control">
+              <SegmentedControl<ReaderPageLayout>
+                value={pageLayout}
+                onChange={onPageLayoutChange}
+                ariaLabel="Page layout mode"
+                className="grid grid-cols-2 gap-1.5"
+                optionClassName="py-1.5 px-2 rounded text-[11px] font-mono border text-center transition-colors"
+                activeClassName={`${activeTheme.activePill} ${
+                  theme === 'sepia' ? 'border-[#f59e0b]' : 'border-primary-600 dark:border-primary-500/70'
+                } font-bold shadow-xs`}
+                inactiveClassName={`${activeTheme.pill} ${activeTheme.inactivePill}`}
+                options={[
+                  { value: 'single', label: 'Single' },
+                  { value: 'spread', label: '2-Page' },
+                ]}
+              />
+            </div>
+          </div>
+        )}
+
         {/* Page Turn Animation */}
         {onPageTransitionChange && (
           <div className={`pt-3 border-t ${activeTheme.border}`}>
@@ -251,6 +296,10 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
               </label>
               {readingMode === 'scroll' ? (
                 <span className={`text-[10px] ${activeTheme.textMuted}`}>Paged mode</span>
+              ) : isSpreadActive && pageTransition === '3d' ? (
+                <span className={`text-[10px] ${activeTheme.textMuted}`}>
+                  Fade in 2-page spread
+                </span>
               ) : isRichMode && pageTransition === '3d' ? (
                 <span className={`text-[10px] ${activeTheme.textMuted}`}>
                   Fade on illustrated editions

@@ -65,4 +65,46 @@ describe('scripts/lib/ast/dependency-graph', () => {
     const scriptsGraph = depGraph.analyzeScriptsDependencyGraph(dir);
     expect(scriptsGraph.nodesMap.get('scripts/runner.js')?.dataRequires).toContain('scripts/data/x.json');
   });
+
+  it('caches parsed ASTs by (absPath, cacheTag), invalidates on source change, bounds at 2048 entries, and clears cleanly', () => {
+    depGraph.clearAstParseCache();
+    const absPath = '/virtual/sample.ts';
+    const srcA = 'export const alpha = 1;\n';
+    const srcB = 'export const beta = 2;\n';
+
+    const first = depGraph.parseModuleAstCached(absPath, srcA, {
+      sourceType: 'module',
+      plugins: ['jsx', 'typescript'],
+    });
+    const second = depGraph.parseModuleAstCached(absPath, srcA, {
+      sourceType: 'module',
+      plugins: ['typescript', 'jsx'],
+    });
+    expect(second).toBe(first);
+
+    // Changing source at same path must invalidate cached AST
+    const updated = depGraph.parseModuleAstCached(absPath, srcB, {
+      sourceType: 'module',
+      plugins: ['typescript', 'jsx'],
+    });
+    expect(updated).not.toBe(first);
+
+    // Clearing cache forces fresh parse
+    depGraph.clearAstParseCache();
+    const afterClear = depGraph.parseModuleAstCached(absPath, srcB, {
+      sourceType: 'module',
+      plugins: ['typescript', 'jsx'],
+    });
+    expect(afterClear).not.toBe(updated);
+
+    // Bounded LRU evicts oldest entry once exceeding 2048 entries
+    depGraph.clearAstParseCache();
+    const oldest = depGraph.parseModuleAstCached('/virtual/evict-0.ts', srcA);
+    for (let i = 1; i <= 2048; i += 1) {
+      depGraph.parseModuleAstCached(`/virtual/evict-${i}.ts`, srcA);
+    }
+    const reparsedOldest = depGraph.parseModuleAstCached('/virtual/evict-0.ts', srcA);
+    expect(reparsedOldest).not.toBe(oldest);
+    depGraph.clearAstParseCache();
+  });
 });

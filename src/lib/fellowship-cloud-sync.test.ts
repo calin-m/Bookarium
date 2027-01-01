@@ -527,5 +527,86 @@ describe('fellowship-cloud-sync', () => {
       sessionSpy.mockRestore();
     }
   });
+
+  it('handles executeSyncSymposiumProgress immediate flush, offline queueing, no-op redundant ticks, and debounce timer firing', async () => {
+    vi.useFakeTimers();
+    const { executeSyncSymposiumProgress } = await import('./fellowship-cloud-sync');
+    const supabaseClientModule = await import('@/lib/supabase/client');
+    const previousUser = useAuthStore.getState().user;
+    const origOnLine = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    const flushSpy = vi.fn().mockResolvedValue(undefined);
+
+    let sliceState: FellowshipSyncSlice = {
+      circles: [],
+      symposiums: [
+        {
+          id: 'sym-tick',
+          book_id: 84,
+          book_title: 'Frankenstein',
+          host_id: 'u-tick',
+          host_username: 'host',
+          host_display_name: 'Host',
+          fellow_id: 'u-peer',
+          fellow_username: 'peer',
+          fellow_display_name: 'Peer',
+          status: 'active',
+          host_chapter: 1,
+          host_progress: 10,
+          fellow_chapter: 2,
+          fellow_progress: 100,
+          created_at: '2026-12-01T00:00:00Z',
+          updated_at: '2026-12-01T00:00:00Z',
+        },
+      ],
+      isLoading: false,
+      error: null,
+      pendingSymposiumProgress: {},
+      flushPendingSymposiumProgress: flushSpy,
+    };
+    const get = () => sliceState;
+    const set = (
+      partial:
+        | Partial<FellowshipSyncSlice>
+        | ((s: FellowshipSyncSlice) => Partial<FellowshipSyncSlice>)
+    ) => {
+      const patch = typeof partial === 'function' ? partial(sliceState) : partial;
+      sliceState = { ...sliceState, ...patch };
+    };
+    const clientSpy = vi.spyOn(supabaseClientModule, 'createClient').mockReturnValue({
+      from: () => ({ update: () => ({ eq: vi.fn().mockResolvedValue({ error: null }) }) }),
+    } as never);
+
+    try {
+      // 1. No user or unchanged progress short-circuits
+      useAuthStore.setState({ user: null });
+      await executeSyncSymposiumProgress(84, 1, 10, undefined, get, set);
+      useAuthStore.setState({ user: { id: 'u-tick' } as never });
+      await executeSyncSymposiumProgress(84, 1, 10, undefined, get, set);
+      await executeSyncSymposiumProgress(999, 1, 20, undefined, get, set);
+      expect(flushSpy).not.toHaveBeenCalled();
+
+      // 2. Mid-book online progress debounces and then calls flushPendingSymposiumProgress
+      await executeSyncSymposiumProgress(84, 3, 45, undefined, get, set);
+      expect(flushSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(15_500);
+      expect(flushSpy).toHaveBeenCalledWith('u-tick');
+
+      // 3. Reaching 100% triggers immediate flush and auto-completes when fellow is at 100%
+      flushSpy.mockClear();
+      await executeSyncSymposiumProgress(84, 5, 100, undefined, get, set);
+      expect(flushSpy).toHaveBeenCalledTimes(1);
+      expect(sliceState.symposiums[0].status).toBe('completed');
+
+      // 4. Offline tick queues directly to pendingSymposiumProgress
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+      await executeSyncSymposiumProgress(84, 6, 95, undefined, get, set);
+      expect(sliceState.pendingSymposiumProgress['sym-tick']).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+      if (origOnLine) Object.defineProperty(navigator, 'onLine', origOnLine);
+      useAuthStore.setState({ user: previousUser });
+      clientSpy.mockRestore();
+    }
+  });
 });
 

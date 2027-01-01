@@ -17,6 +17,7 @@ import {
   parseBookAssetFileId,
 } from '@/lib/api-utils';
 import { fetchR2CoverAssetResponse } from '@/app/api/books/content/cover-asset';
+import { reportServerError } from '@/lib/server-error-reporter';
 
 const ALLOWED_COVER_QUERY_KEYS = new Set<string>();
 const DEV_ONLY_COVER_QUERY_KEYS = new Set(['country']);
@@ -57,7 +58,15 @@ export async function GET(
     }
 
     return await fetchR2CoverAssetResponse(bookId);
-  } catch {
+  } catch (err) {
+    reportServerError({
+      event: 'api.covers_route_error',
+      route: '/covers/[file]',
+      method: 'GET',
+      reason: 'unhandled',
+      status: 503,
+      error: err,
+    });
     return createNoStoreErrorResponse('Cover asset temporarily unavailable.', 503);
   }
 }

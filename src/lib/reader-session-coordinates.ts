@@ -1,9 +1,9 @@
 /**
  * @module src/lib/reader-session-coordinates
- * @scope Pure zero-React, zero-Zustand Reader coordinate resolution and persistence-decision helpers (`maxReadingCoordinate`, `resolveSavedCoordinateForChapters`, `buildResumeNoticeFromResolved`, `shouldAdoptIncomingReadingPosition`, `resolveChapterPages`, `resolveAdjacentPagePreviews`, `computeVolumeProgress`, `computeNextPinnedBookmark`, `computePageTurnDirection`, `resolvePageJumpTarget`, `evaluateReadingPositionPersistence`) plus shared session coordinate types (`ResumeNotice`, `ReaderAdjacentPagePreview`, `ReadingCoordinate`, `PinnedBookmarkCoordinate`).
- * @invariant Resolve saved positions via `resolveReflowedChapterPage` when `bookmarkText` shifts pages across font/viewport reflows; clamp out-of-bounds chapter/page indices cleanly; evaluate timestamp + `bookmarkText`-enrichment adoption deterministically without mutating refs; derive read-only `prevPagePreview`/`nextPagePreview` slices purely in memory; and compute exact persistence dedup payloads preserving `lastReadAt` on unchanged restores so `useReaderSession.ts` remains a thin React effect/store adapter.
- * @rationale Moving pure coordinate math, preview slicing, bookmark state transitions, and persistence deduplication out of `useReaderSession.ts` decouples business rules from React hooks/Zustand stores and enables comprehensive unit testing with zero hook rendering overhead.
- * @adr ADR-003, ADR-014, ADR-058, ADR-068, ADR-070, ADR-080
+ * @scope Pure zero-React, zero-Zustand Reader coordinate resolution and persistence-decision helpers (`maxReadingCoordinate`, `resolveSavedCoordinateForChapters`, `buildResumeNoticeFromResolved`, `shouldAdoptIncomingReadingPosition`, `resolveChapterPages`, `resolveAdjacentPagePreviews`, `alignPageToSpreadStart`, `resolveSpreadPair`, `computeVolumeProgress`, `computeNextPinnedBookmark`, `computePageTurnDirection`, `resolvePageJumpTarget`, `evaluateReadingPositionPersistence`) plus shared session coordinate types (`ResumeNotice`, `ReaderAdjacentPagePreview`, `ReadingCoordinate`, `PinnedBookmarkCoordinate`, `SpreadPair`).
+ * @invariant Resolve saved positions via `resolveReflowedChapterPage` when `bookmarkText` shifts pages across font/viewport reflows; clamp out-of-bounds chapter/page indices cleanly; snap chapter-aligned odd/even spread coordinates deterministically (`alignPageToSpreadStart`, `resolveSpreadPair`) without altering virtual page boundaries; evaluate timestamp + `bookmarkText`-enrichment adoption deterministically without mutating refs; derive read-only `prevPagePreview`/`nextPagePreview` slices purely in memory; and compute exact persistence dedup payloads preserving `lastReadAt` on unchanged restores so `useReaderSession.ts` remains a thin React effect/store adapter.
+ * @rationale Moving pure coordinate math, spread alignment, preview slicing, bookmark state transitions, and persistence deduplication out of `useReaderSession.ts` decouples business rules from React hooks/Zustand stores and enables comprehensive unit testing with zero hook rendering overhead.
+ * @adr ADR-003, ADR-014, ADR-058, ADR-068, ADR-070, ADR-080, ADR-096
  */
 
 import {
@@ -242,6 +242,45 @@ export function resolveAdjacentPagePreviews(input: {
   return { prevPagePreview, nextPagePreview };
 }
 
+export interface SpreadPair {
+  leftPage: number;
+  rightPage: number | null;
+  maxVisiblePage: number;
+}
+
+/**
+ * Clamps `page` to `[1, Math.max(1, pageCount)]` and aligns even pages (`2k`) down to their
+ * chapter-aligned odd spread start (`2k - 1`).
+ */
+export function alignPageToSpreadStart(page: number, pageCount: number): number {
+  const safeCount = Math.max(1, pageCount);
+  const clamped = Math.min(safeCount, Math.max(1, Math.floor(page)));
+  return clamped % 2 === 0 ? Math.max(1, clamped - 1) : clamped;
+}
+
+/**
+ * Resolves the visible `{ leftPage, rightPage, maxVisiblePage }` pair for single-page or
+ * chapter-aligned odd/even dual-page spread rendering.
+ */
+export function resolveSpreadPair(
+  chapterPage: number,
+  chapterPageCount: number,
+  isSpreadActive: boolean
+): SpreadPair {
+  const safeCount = Math.max(1, chapterPageCount);
+  const clamped = Math.min(safeCount, Math.max(1, Math.floor(chapterPage)));
+  if (!isSpreadActive) {
+    return { leftPage: clamped, rightPage: null, maxVisiblePage: clamped };
+  }
+  const leftPage = alignPageToSpreadStart(clamped, safeCount);
+  const rightPage = leftPage + 1 <= safeCount ? leftPage + 1 : null;
+  return {
+    leftPage,
+    rightPage,
+    maxVisiblePage: rightPage ?? leftPage,
+  };
+}
+
 /**
  * Computes rounded integer volume reading progress percentage in `[0, 100]`.
  */
@@ -268,6 +307,8 @@ export function computeNextPinnedBookmark(input: {
   activeChapterIndex: number;
   currentChapterPage: number;
   currentGlobalPage: number;
+  targetChapterPage?: number;
+  targetGlobalPage?: number;
 }): {
   clampedRow: number;
   nextPinned: PinnedBookmarkCoordinate | null;
@@ -282,7 +323,13 @@ export function computeNextPinnedBookmark(input: {
     activeChapterIndex,
     currentChapterPage,
     currentGlobalPage,
+    targetChapterPage,
+    targetGlobalPage,
   } = input;
+
+  const effectiveChapterPage = targetChapterPage ?? currentChapterPage;
+  const effectiveGlobalPage =
+    targetGlobalPage ?? currentGlobalPage + (effectiveChapterPage - currentChapterPage);
 
   const clampedRow = Math.max(0, Math.round(row));
   if (clampedRow === 0) {
@@ -301,8 +348,8 @@ export function computeNextPinnedBookmark(input: {
       : null;
     const nextPinned: PinnedBookmarkCoordinate = {
       chapterIndex: prev?.chapterIndex ?? activeChapterIndex,
-      chapterPage: prev?.chapterPage ?? currentChapterPage,
-      globalPage: prev?.globalPage ?? currentGlobalPage,
+      chapterPage: prev?.chapterPage ?? effectiveChapterPage,
+      globalPage: prev?.globalPage ?? effectiveGlobalPage,
       bookmarkRow: clampedRow,
       bookmarkText: resolvedText ?? prev?.bookmarkText,
       lastReadAt: prev?.lastReadAt ?? restored?.lastReadAt,
@@ -318,8 +365,8 @@ export function computeNextPinnedBookmark(input: {
       nextRestored: null,
       nextPinned: {
         chapterIndex: activeChapterIndex,
-        chapterPage: currentChapterPage,
-        globalPage: currentGlobalPage,
+        chapterPage: effectiveChapterPage,
+        globalPage: effectiveGlobalPage,
         bookmarkRow: clampedRow,
         bookmarkText: resolvedText,
       },
@@ -329,14 +376,14 @@ export function computeNextPinnedBookmark(input: {
   const isSamePageAsPrev =
     Boolean(prev) &&
     prev!.chapterIndex === activeChapterIndex &&
-    prev!.chapterPage === currentChapterPage;
+    prev!.chapterPage === effectiveChapterPage;
   return {
     clampedRow,
     nextRestored: restored,
     nextPinned: {
       chapterIndex: activeChapterIndex,
-      chapterPage: currentChapterPage,
-      globalPage: currentGlobalPage,
+      chapterPage: effectiveChapterPage,
+      globalPage: effectiveGlobalPage,
       bookmarkRow: clampedRow,
       bookmarkText: isSamePageAsPrev ? prev?.bookmarkText : undefined,
       lastReadAt: isSamePageAsPrev ? prev?.lastReadAt : undefined,

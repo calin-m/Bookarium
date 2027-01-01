@@ -32,6 +32,7 @@ const CLIENT_FORBIDDEN_SECRET_ENV_VARS = new Set([
   'R2_READ_ACCESS_KEY_ID',
   'R2_READ_SECRET_ACCESS_KEY',
   'VERCEL_API_TOKEN',
+  'ERROR_ALERT_WEBHOOK_URL',
 ]);
 
 function unwrapEnvContainerExpr(node) {

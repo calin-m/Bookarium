@@ -13,6 +13,7 @@ import {
   executeMigrateLocalBooksToCloud,
   invalidateBookshelfSyncCooldown,
   markBookshelfOutboxDirty,
+  shouldTombstoneDeleteRemoteRow,
   type BookshelfSyncSlice,
 } from './bookshelf-cloud-sync';
 
@@ -141,13 +142,13 @@ describe('bookshelf-cloud-sync', () => {
   });
 
   it('resets syncing state when flushing the outbox rejects', async () => {
-    const onLineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    vi.stubGlobal('navigator', { onLine: true });
     state.flushOutbox = vi.fn().mockRejectedValue(new Error('Outbox flush failed'));
 
     await executeBookshelfCloudSync('u1', get, set);
 
     expect(state.isSyncing).toBe(false);
-    onLineSpy.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it('executes custom shelf creation, rename, privacy toggle, move, migration, and deletion', async () => {
@@ -601,7 +602,7 @@ describe('bookshelf-cloud-sync', () => {
     expect(moveAndUpdateEq1).toHaveBeenCalledWith('id', 's-1');
 
     // Offline queuing for executeBookshelfCloudSync, executeUpdateCloudBookshelf, executeUpdateBookshelfPrivacy, executeMoveBookToShelf
-    const onLineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    vi.stubGlobal('navigator', { onLine: false });
     await executeBookshelfCloudSync('u1', get, set);
     expect(state.isSyncing).toBe(false);
 
@@ -612,7 +613,7 @@ describe('bookshelf-cloud-sync', () => {
     expect(await executeMoveBookToShelf(9999, 's-1', 'u1', get, set)).toBe(true);
     expect(queued).toHaveLength(3);
 
-    onLineSpy.mockReturnValue(true);
+    vi.stubGlobal('navigator', { onLine: true });
 
     // Network exception catch blocks queuing outbox actions
     mockFrom.mockImplementation(() => {
@@ -623,7 +624,7 @@ describe('bookshelf-cloud-sync', () => {
     expect(await executeMoveBookToShelf(1342, 's-2', 'u1', get, set)).toBe(true);
     expect(queued).toHaveLength(6);
 
-    onLineSpy.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it('handles subsequent cloud sync (authoritative mode), __downloaded__ active shelf preservation, and query error branches', async () => {
@@ -961,13 +962,13 @@ describe('bookshelf-cloud-sync', () => {
     const hasSessionSpy = vi.spyOn(authStoreModule, 'hasVerifiedCloudSyncSession');
 
     // 1. Offline early exit skips Supabase entirely
-    const onLineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    vi.stubGlobal('navigator', { onLine: false });
     try {
       await executeBookshelfCloudSync('u-offline', get, set);
       expect(mockFrom).not.toHaveBeenCalled();
       expect(state.isSyncing).toBe(false);
     } finally {
-      onLineSpy.mockRestore();
+      vi.unstubAllGlobals();
     }
 
     // 2. Active session check failing skips both flushOutbox and cloud sync writes
@@ -1800,5 +1801,358 @@ describe('bookshelf-cloud-sync', () => {
     expect(upsertSpy).toHaveBeenCalledTimes(2);
     expect(upsertSpy.mock.calls[0][0]).toHaveLength(500);
     expect(upsertSpy.mock.calls[1][0]).toHaveLength(50);
+  });
+
+  it('handles tombstone timestamp comparisons, cold-device book hydration, and un-synced curation upload errors', async () => {
+    // 1. Tombstone edge cases: falsy, non-string, missing remote, invalid date, newer remote
+    expect(shouldTombstoneDeleteRemoteRow(undefined, '2026-01-01T00:00:00Z')).toBe(false);
+    expect(shouldTombstoneDeleteRemoteRow(true, '2026-01-01T00:00:00Z')).toBe(true);
+    expect(shouldTombstoneDeleteRemoteRow('2026-01-02T00:00:00Z', null)).toBe(true);
+    expect(shouldTombstoneDeleteRemoteRow('not-a-date', '2026-01-01T00:00:00Z')).toBe(true);
+    expect(shouldTombstoneDeleteRemoteRow('2026-01-01T00:00:00Z', '2026-01-05T00:00:00Z')).toBe(false);
+    expect(shouldTombstoneDeleteRemoteRow('2026-01-05T00:00:00Z', '2026-01-01T00:00:00Z')).toBe(true);
+
+    // 2. Empty shelves creates default General shelf, and curation upsert error preserves lastCurationSyncAt
+    state.cloudBookshelves = [];
+    state.savedBooks = [];
+    state.lastBookshelfSyncAt = null;
+    state.lastFavoritesSyncAt = null;
+    state.lastCurationSyncAt = null;
+    state.bookRatings = { 777: 4 };
+    state.curationHistory = { 777: '2026-05-01T00:00:00Z' };
+    state.outbox = [];
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelves') {
+        return {
+          select: () => ({ eq: () => ({ order: () => Promise.resolve({ data: [], error: null }) }) }),
+          insert: () => ({
+            select: () => ({
+              single: () =>
+                Promise.resolve({
+                  data: { id: 's-new-def', user_id: 'u-cold', name: 'General', is_default: true },
+                  error: null,
+                }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelf_items' || table === 'user_favorites') {
+        return {
+          select: () => ({ eq: () => ({ order: () => Promise.resolve({ data: [], error: null }) }) }),
+        };
+      }
+      if (table === 'user_book_curation') {
+        return {
+          select: () => ({ eq: () => Promise.resolve({ data: [], error: null }) }),
+          upsert: () => Promise.resolve({ error: new Error('Curation upsert failed') }),
+        };
+      }
+      return {};
+    });
+
+    await executeBookshelfCloudSync('u-cold', get, set);
+    expect(state.cloudBookshelves[0].id).toBe('s-new-def');
+    expect(state.lastCurationSyncAt).toBeNull();
+
+    // 3. Offline early return does not call Supabase
+    mockFrom.mockClear();
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    await executeBookshelfCloudSync('u-cold', get, set);
+    expect(mockFrom).not.toHaveBeenCalled();
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true, writable: true });
+  });
+
+  it('hits exact 0-hit delete-error retention, mixed pre-fetch outbox pruning, and recentBooks local fallback', async () => {
+    const localBook = {
+      id: 2701,
+      title: 'Moby-Dick',
+      authors: [{ name: 'Melville, Herman', birth_year: 1819, death_year: 1891 }],
+      translators: [],
+      subjects: [],
+      bookshelves: [],
+      languages: ['en'],
+      copyright: false,
+      media_type: 'Text' as const,
+      formats: {},
+      download_count: 1000,
+    };
+    state.recentBooks = [localBook];
+    state.savedBooks = [];
+    state.favoriteBooks = [];
+    state.deletedBookIds = { 2701: '2026-10-10T00:00:00Z' };
+    state.lastBookshelfSyncAt = '2026-10-01T00:00:00Z';
+    state.lastFavoritesSyncAt = '2026-10-01T00:00:00Z';
+    state.lastCurationSyncAt = '2026-10-01T00:00:00Z';
+    state.outbox = [
+      {
+        id: 'ob-fav-del',
+        type: 'DELETE_FAVORITE',
+        timestamp: '2026-10-05T00:00:00Z',
+        payload: { user_id: 'u-err', book_id: 999 },
+      },
+      {
+        id: 'ob-cur-del',
+        type: 'DELETE_CURATION',
+        timestamp: '2026-10-05T00:00:00Z',
+        payload: { user_id: 'u-err', book_id: 888 },
+      },
+      {
+        id: 'ob-cur-up-new',
+        type: 'UPSERT_CURATION',
+        timestamp: '2026-10-12T00:00:00Z',
+        payload: {
+          user_id: 'u-err',
+          book_id: 2701,
+          rating: 5,
+          reading_status: 'finished',
+          updated_at: '2026-10-12T00:00:00Z',
+        },
+      },
+    ];
+    state.flushOutbox = vi.fn().mockResolvedValue(undefined);
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelves') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () =>
+                Promise.resolve({
+                  data: [{ id: 's-def', user_id: 'u-err', name: 'General', is_default: true }],
+                  error: null,
+                }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelf_items') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () =>
+                Promise.resolve({
+                  data: [
+                    {
+                      bookshelf_id: 's-def',
+                      user_id: 'u-err',
+                      book_id: 2701,
+                      created_at: '2026-10-01T00:00:00Z',
+                    },
+                  ],
+                  error: null,
+                }),
+            }),
+          }),
+          delete: () => ({
+            eq: () => ({
+              eq: vi.fn().mockRejectedValue(new Error('Delete rejected')),
+            }),
+          }),
+        };
+      }
+      if (table === 'user_favorites') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => Promise.resolve({ data: [], error: null }),
+            }),
+          }),
+        };
+      }
+      if (table === 'user_book_curation') {
+        return {
+          select: () => ({
+            eq: () =>
+              Promise.resolve({
+                data: [
+                  {
+                    user_id: 'u-err',
+                    book_id: 2701,
+                    rating: 3,
+                    reading_status: 'currently_reading',
+                    updated_at: '2026-10-05T00:00:00Z',
+                  },
+                ],
+                error: null,
+              }),
+          }),
+          upsert: () => Promise.resolve({ error: null }),
+        };
+      }
+      return {};
+    });
+
+    await executeBookshelfCloudSync('u-err', get, set);
+    // L503-504: failed delete retains tombstone for retry
+    expect(state.deletedBookIds[2701]).toBe('2026-10-10T00:00:00Z');
+  });
+
+  it('covers non-array upsert.select(), non-select upsert errors, safeSelectByUser throw/non-array, outbox DELETE_BOOK/DELETE_CURATION pruning, and guest favorites upload failure', async () => {
+    const sampleBook = {
+      id: 1661,
+      title: 'The Adventures of Sherlock Holmes',
+      authors: [{ name: 'Doyle, Arthur Conan', birth_year: 1859, death_year: 1930 }],
+      translators: [],
+      subjects: [],
+      bookshelves: [],
+      languages: ['en'],
+      copyright: false,
+      media_type: 'Text' as const,
+      formats: {},
+      download_count: 5000,
+    };
+    const favBook = { ...sampleBook, id: 1342, title: 'Pride and Prejudice' };
+
+    // Scenario A: existing default shelf, non-array upsert.select(), DELETE_BOOK + DELETE_CURATION in outbox,
+    // user_favorites upload throw, user_book_curation non-array response, and local rating pruned by DELETE_CURATION.
+    state.savedBooks = [sampleBook];
+    state.favoriteBooks = [favBook];
+    state.bookRatings = { 888: 4 };
+    state.bookStatuses = { 888: 'finished' };
+    state.curationHistory = { 888: '2026-10-01T00:00:00Z' };
+    state.lastBookshelfSyncAt = null;
+    state.lastFavoritesSyncAt = null;
+    state.lastCurationSyncAt = null;
+    state.outbox = [
+      {
+        id: 'ob-del-book',
+        type: 'DELETE_BOOK',
+        timestamp: '2026-10-05T00:00:00Z',
+        payload: { bookshelf_id: 's-def', book_id: 42 },
+      },
+      {
+        id: 'ob-del-cur',
+        type: 'DELETE_CURATION',
+        timestamp: '2026-10-05T00:00:00Z',
+        payload: { user_id: 'u-micro', book_id: 888 },
+      },
+    ];
+    state.flushOutbox = vi.fn().mockResolvedValue(undefined);
+    invalidateBookshelfSyncCooldown();
+
+    let bookshelfItemsSelectCount = 0;
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelves') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () =>
+                Promise.resolve({
+                  data: [{ id: 's-def', user_id: 'u-micro', name: 'General', is_default: true }],
+                  error: null,
+                }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelf_items') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => {
+                bookshelfItemsSelectCount += 1;
+                if (bookshelfItemsSelectCount === 1) {
+                  return Promise.resolve({ data: [], error: null });
+                }
+                return Promise.resolve({
+                  data: [{ bookshelf_id: 's-def', user_id: 'u-micro', book_id: 1661, created_at: '' }],
+                  error: null,
+                });
+              },
+            }),
+          }),
+          upsert: () => ({
+            select: () => Promise.resolve({ data: null, error: null }),
+          }),
+        };
+      }
+      if (table === 'user_favorites') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => Promise.resolve({ data: [], error: null }),
+            }),
+          }),
+          upsert: () => Promise.reject(new Error('favorites upload boom')),
+        };
+      }
+      if (table === 'user_book_curation') {
+        return {
+          select: () => ({
+            eq: () => Promise.resolve({ data: null, error: null }),
+          }),
+        };
+      }
+      return {};
+    });
+
+    await executeBookshelfCloudSync('u-micro', get, set);
+    expect(state.lastFavoritesSyncAt).toBeNull();
+    expect(state.bookRatings[888]).toBeUndefined();
+    expect(state.bookStatuses[888]).toBeUndefined();
+    expect(state.curationHistory[888]).toBeUndefined();
+
+    // Scenario B: no existing shelf -> creates default shelf -> non-select upsert returns error (L121 & L854);
+    // user_book_curation select throws synchronously (L444).
+    state.cloudBookshelves = [];
+    state.savedBooks = [sampleBook];
+    state.favoriteBooks = [];
+    state.outbox = [];
+    state.lastBookshelfSyncAt = null;
+    state.lastFavoritesSyncAt = null;
+    invalidateBookshelfSyncCooldown();
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelves') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => Promise.resolve({ data: [], error: null }),
+            }),
+          }),
+          insert: () => ({
+            select: () => ({
+              single: () =>
+                Promise.resolve({
+                  data: { id: 's-created', user_id: 'u-micro-2', name: 'General', is_default: true },
+                  error: null,
+                }),
+            }),
+          }),
+        };
+      }
+      if (table === 'bookshelf_items') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => Promise.resolve({ data: [], error: null }),
+            }),
+          }),
+          upsert: () => Promise.resolve({ error: { message: 'chunk upsert failed' } }),
+        };
+      }
+      if (table === 'user_favorites') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => Promise.resolve({ data: [], error: null }),
+            }),
+          }),
+        };
+      }
+      if (table === 'user_book_curation') {
+        return {
+          select: () => {
+            throw new Error('sync select threw');
+          },
+        };
+      }
+      return {};
+    });
+
+    await executeBookshelfCloudSync('u-micro-2', get, set);
+    expect(state.cloudBookshelves[0]?.id).toBe('s-created');
+    expect(state.lastBookshelfSyncAt).toBeNull();
   });
 });

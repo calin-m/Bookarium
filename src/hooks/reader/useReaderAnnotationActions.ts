@@ -2,7 +2,8 @@ import { useState, useCallback } from 'react';
 
 /**
  * @module src/hooks/reader/useReaderAnnotationActions
- * @scope Encapsulated Focus Reader text-selection popover state (`selectionPopover` tracking `activeAnnotation`, `fellowAnnotation`, and `isFellowOnly`), Save-gated interactive highlight selection boundary editing (`adjustingAnnotation`, `startAdjustingSelection`, `cancelAdjustingSelection`, `commitAdjustedSelection`), and highlight/note CRUD handlers (`src/components/reader/BookReaderClient.tsx`).
+ * @scope Encapsulated Focus Reader text-selection popover state (`selectionPopover` tracking `activeAnnotation`, `fellowAnnotation`, `isFellowOnly`, and owning spread leaf `targetChapterPage`), Save-gated interactive highlight selection boundary editing (`adjustingAnnotation`, `startAdjustingSelection`, `cancelAdjustingSelection`, `commitAdjustedSelection`), and highlight/note CRUD handlers (`src/components/reader/BookReaderClient.tsx`).
+ * @adr ADR-019, ADR-068, ADR-096
  */
 import {
   areAnnotationsOverlapping,
@@ -21,6 +22,7 @@ export interface SelectionPopoverState {
   activeAnnotation: Annotation | null;
   fellowAnnotation: FellowAnnotation | null;
   isFellowOnly: boolean;
+  targetChapterPage?: number;
 }
 
 export interface UseReaderAnnotationActionsOptions {
@@ -30,6 +32,7 @@ export interface UseReaderAnnotationActionsOptions {
   userId?: string;
   activeChapterIndex: number;
   currentChapterPage: number;
+  visibleRightChapterPage?: number | null;
   activeChapterAnnotations: Annotation[];
   activeChapterFellowAnnotations: FellowAnnotation[];
   addAnnotation: (
@@ -75,6 +78,7 @@ export function useReaderAnnotationActions({
   userId,
   activeChapterIndex,
   currentChapterPage,
+  visibleRightChapterPage = null,
   activeChapterAnnotations,
   activeChapterFellowAnnotations,
   addAnnotation,
@@ -99,10 +103,14 @@ export function useReaderAnnotationActions({
       isFellowOnly: false,
     });
 
+  const isVisibleChapterPage = (page: number) =>
+    page === currentChapterPage ||
+    (visibleRightChapterPage != null && page === visibleRightChapterPage);
+
   const adjustingAnnotation =
     adjustingSession &&
     adjustingSession.chapterIndex === activeChapterIndex &&
-    adjustingSession.chapterPage === currentChapterPage &&
+    isVisibleChapterPage(adjustingSession.chapterPage) &&
     activeChapterAnnotations.some((a) => a.id === adjustingSession.annotation.id)
       ? adjustingSession.annotation
       : null;
@@ -120,14 +128,19 @@ export function useReaderAnnotationActions({
       setAdjustingSession({
         annotation: target,
         chapterIndex: activeChapterIndex,
-        chapterPage: currentChapterPage,
+        chapterPage: selectionPopover.targetChapterPage ?? target.chapterPage ?? currentChapterPage,
       });
       setSelectionPopover((prev) => ({ ...prev, isOpen: false }));
       if (typeof window !== 'undefined') {
         window.getSelection()?.removeAllRanges();
       }
     },
-    [selectionPopover.activeAnnotation, activeChapterIndex, currentChapterPage]
+    [
+      selectionPopover.activeAnnotation,
+      selectionPopover.targetChapterPage,
+      activeChapterIndex,
+      currentChapterPage,
+    ]
   );
 
   const cancelAdjustingSelection = useCallback(() => {
@@ -137,22 +150,24 @@ export function useReaderAnnotationActions({
   const commitAdjustedSelection = useCallback(
     async (selectedText: string) => {
       const target = adjustingAnnotation;
+      const targetPage = adjustingSession?.chapterPage ?? currentChapterPage;
       setAdjustingSession(null);
       if (!target || !updateAnnotationSelection) return;
       await updateAnnotationSelection(
         target.id,
         selectedText,
-        currentChapterPage,
+        targetPage,
         userId
       );
     },
-    [adjustingAnnotation, updateAnnotationSelection, currentChapterPage, userId]
+    [adjustingAnnotation, adjustingSession, updateAnnotationSelection, currentChapterPage, userId]
   );
 
   const handleTextSelected = useCallback(
     (selection: {
       text: string;
       position: { top: number; left: number; bottom?: number };
+      chapterPage?: number;
     }) => {
       const trimmed = selection.text.trim();
       const matchesPassage = (a: { selectedText: string }) => {
@@ -174,9 +189,10 @@ export function useReaderAnnotationActions({
         activeAnnotation: ownMatch,
         fellowAnnotation: fellowMatch,
         isFellowOnly: false,
+        targetChapterPage: selection.chapterPage ?? ownMatch?.chapterPage ?? currentChapterPage,
       });
     },
-    [activeChapterAnnotations, activeChapterFellowAnnotations]
+    [activeChapterAnnotations, activeChapterFellowAnnotations, currentChapterPage]
   );
 
   const handleSelectAnnotation = useCallback(
@@ -207,9 +223,10 @@ export function useReaderAnnotationActions({
         activeAnnotation: ownAnn,
         fellowAnnotation: fellowAnn,
         isFellowOnly: Boolean(fellowAnn && !ownAnn),
+        targetChapterPage: ownAnn?.chapterPage ?? annotation.chapterPage ?? currentChapterPage,
       });
     },
-    [activeChapterAnnotations, activeChapterFellowAnnotations]
+    [activeChapterAnnotations, activeChapterFellowAnnotations, currentChapterPage]
   );
 
   const saveNewBookAnnotation = useCallback(
@@ -244,7 +261,7 @@ export function useReaderAnnotationActions({
       } else {
         await saveNewBookAnnotation({
           chapterIndex: activeChapterIndex,
-          chapterPage: currentChapterPage,
+          chapterPage: selectionPopover.targetChapterPage ?? currentChapterPage,
           selectedText: selectionPopover.selectedText,
           color,
         });
@@ -254,6 +271,7 @@ export function useReaderAnnotationActions({
     [
       selectionPopover.activeAnnotation,
       selectionPopover.selectedText,
+      selectionPopover.targetChapterPage,
       activeChapterIndex,
       currentChapterPage,
       updateAnnotationColor,
@@ -279,7 +297,7 @@ export function useReaderAnnotationActions({
       } else {
         const created = await saveNewBookAnnotation({
           chapterIndex: activeChapterIndex,
-          chapterPage: currentChapterPage,
+          chapterPage: selectionPopover.targetChapterPage ?? currentChapterPage,
           selectedText: selectionPopover.selectedText,
           color: 'yellow',
           note,
@@ -296,6 +314,7 @@ export function useReaderAnnotationActions({
     [
       selectionPopover.activeAnnotation,
       selectionPopover.selectedText,
+      selectionPopover.targetChapterPage,
       updateAnnotationNote,
       saveNewBookAnnotation,
       activeChapterIndex,

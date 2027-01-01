@@ -2046,6 +2046,76 @@ describe('Home page integration', () => {
       });
     }
   });
+
+  it('renders keyless BookshelfRecommendationsStrip below Bookshelf pagination when online with saved volumes', () => {
+    act(() => {
+      useBookshelfStore.setState({
+        savedBooks: [pageMockBooks[0]],
+        favoriteBooks: [],
+        favoriteBookIds: [],
+        bookRatings: {},
+        bookStatuses: {},
+      });
+    });
+    mockSearchParams = new URLSearchParams('view=bookshelf');
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Home />
+      </QueryClientProvider>
+    );
+
+    expect(screen.getByTestId('bookshelf-recommendations-strip')).toBeInTheDocument();
+    mockSearchParams = new URLSearchParams();
+  });
+
+  it('hits exact 0-hit idle preload callbacks (requestIdleCallback, cancelIdleCallback, setTimeout fallback)', async () => {
+    const perfModule = await import('@/hooks/usePerformanceTier');
+    const perfSpy = vi.spyOn(perfModule, 'usePerformanceTier').mockReturnValue({
+      tier: 'high',
+      allowHeavyMotion: true,
+      enablePrefetching: true,
+      cores: 8,
+    });
+    const origRic = window.requestIdleCallback;
+    const origCic = window.cancelIdleCallback;
+
+    try {
+      let capturedIdle: IdleRequestCallback | null = null;
+      const cancelIdleSpy = vi.fn();
+      window.requestIdleCallback = vi.fn((cb: IdleRequestCallback) => {
+        capturedIdle = cb;
+        return 42;
+      }) as unknown as typeof window.requestIdleCallback;
+      window.cancelIdleCallback = cancelIdleSpy as unknown as typeof window.cancelIdleCallback;
+
+      const { unmount } = renderHome();
+      expect(window.requestIdleCallback).toHaveBeenCalled();
+      act(() => {
+        capturedIdle?.({ didTimeout: false, timeRemaining: () => 50 });
+      });
+      unmount();
+      expect(cancelIdleSpy).toHaveBeenCalledWith(42);
+
+      // setTimeout fallback when requestIdleCallback is unavailable
+      vi.useFakeTimers();
+      delete (window as { requestIdleCallback?: unknown }).requestIdleCallback;
+      delete (window as { cancelIdleCallback?: unknown }).cancelIdleCallback;
+      const h2 = renderHome();
+      act(() => {
+        vi.advanceTimersByTime(1600);
+      });
+      h2.unmount();
+    } finally {
+      vi.useRealTimers();
+      window.requestIdleCallback = origRic;
+      window.cancelIdleCallback = origCic;
+      perfSpy.mockRestore();
+    }
+  });
 });
 
 

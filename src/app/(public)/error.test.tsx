@@ -18,6 +18,16 @@ describe('PublicRouteError', () => {
     expect(reset).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('link', { name: /Return to Catalog/i })).toHaveAttribute('href', '/');
 
+    const reloadMock = vi.fn();
+    const chunkErr = Object.assign(new Error('Loading chunk 55 failed'), {
+      name: 'ChunkLoadError',
+    });
+    window.sessionStorage.clear();
+    render(<PublicRouteError error={chunkErr} reset={vi.fn()} onReloadPage={reloadMock} />);
+    expect(screen.getByRole('heading', { name: /Updated Edition Available/i })).toBeInTheDocument();
+    expect(reloadMock).toHaveBeenCalledTimes(1);
+    window.sessionStorage.clear();
+
     consoleSpy.mockRestore();
   });
 });

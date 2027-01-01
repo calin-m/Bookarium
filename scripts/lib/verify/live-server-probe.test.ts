@@ -51,5 +51,8 @@ describe('scripts/lib/verify/live-server-probe', () => {
     expect(src).toContain("Accept: 'text/markdown'");
     expect(src).toContain("hasVaryToken(homeMarkdownResponse, 'accept')");
     expect(src).toContain("getHeaderLower(homeResponse, 'cache-control').toLowerCase().includes('no-store')");
+    expect(src).toContain('const PROBE_BATCH_SIZE = 6;');
+    expect(src).toContain('Promise.all(');
+    expect(src.indexOf('homeResponseSecond =')).toBeLessThan(src.indexOf('const PROBE_BATCH_SIZE'));
   });
 });

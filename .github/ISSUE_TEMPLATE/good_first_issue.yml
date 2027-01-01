@@ -67,7 +67,7 @@ body:
       placeholder: |
         - [ ] Feature implemented matching UI design standards
         - [ ] Adjacent 1:1 co-located unit test added or updated
-        - [ ] All tests pass with V8 coverage thresholds (Lines >= 95%, Statements >= 95%, Functions >= 92%, Branches >= 85%)
+        - [ ] All tests pass with V8 coverage thresholds (Lines >= 96%, Statements >= 96%, Functions >= 93%, Branches >= 86%)
         - [ ] `npm run typecheck`, `npm run lint`, and `npm run verify` pass cleanly
     validations:
       required: true

@@ -1,18 +1,17 @@
 /**
  * @module scripts/lib/ast/contracts-catalog
  * @scope Layer-1 behavioral contract extractor exporting `TIER_1_CONTRACTED_MODULES`, `TIER_2_CONTRACTED_MODULES`, `TIER_3_CONTRACTED_MODULES`, `TIER_4_CONTRACTED_MODULES`, `PROTECTED_CONTRACTED_MODULES`, `CONTRACT_LAYER_ORDER`, `parseJsDocContractTags`, and `extractBehavioralContractsCatalog` across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`.
- * @invariant Preserve exact Tier-1..Tier-4 protected module lists (`PROTECTED_CONTRACTED_MODULES.length` = `315` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
+ * @invariant Preserve exact Tier-1..Tier-4 protected module lists (`PROTECTED_CONTRACTED_MODULES.length` = `320` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
  * @rationale Extracting JSDoc contract parsing and protection-tier registries isolates contract taxonomy rules cleanly behind the `ast-parser.js` facade.
  * @adr ADR-079, ADR-080, ADR-081, ADR-084
  */
 
 const fs = require('fs');
 const path = require('path');
-const parser = require('@babel/parser');
 const traverseModule = require('@babel/traverse');
 const traverse = traverseModule.default || traverseModule;
 const { compareCodepoint } = require('../cli-common');
-const { getAllSourceFiles, collectScriptFiles } = require('./dependency-graph');
+const { getAllSourceFiles, collectScriptFiles, parseModuleAstCached } = require('./dependency-graph');
 
 const TIER_1_CONTRACTED_MODULES = [
   'next.config.ts',
@@ -21,8 +20,12 @@ const TIER_1_CONTRACTED_MODULES = [
   'src/app/api/books/route.ts',
   'src/app/api/books/taxonomies/route.ts',
   'src/app/api/books/content/route.ts',
+  'src/app/api/dictionary/route.ts',
   'src/app/api/profiles/card/route.ts',
+  'src/app/api/profiles/directory/route.ts',
   'src/app/api/profiles/revalidate/route.ts',
+  'src/app/api/client-errors/route.ts',
+  'src/lib/server-error-reporter.ts',
   'src/lib/api-utils.ts',
   'src/lib/catalog/query-parser.ts',
   'src/lib/r2-client.ts',
@@ -102,6 +105,7 @@ const TIER_2_CONTRACTED_MODULES = [
   'src/components/presentation/AppShellChromeProvider.tsx',
   'src/lib/fellowship-mutations.ts',
   'src/instrumentation.ts',
+  'src/lib/client-error-reporter.ts',
   'src/lib/markdown-negotiation.ts',
   'src/app/(public)/about/page.tsx',
   'src/app/(public)/contact/page.tsx',
@@ -692,7 +696,7 @@ function parseSingleFileContract(relPath, absPath) {
 
   let ast;
   try {
-    ast = parser.parse(code, {
+    ast = parseModuleAstCached(absPath, code, {
       sourceType: isScript ? 'unambiguous' : 'module',
       allowReturnOutsideFunction: isScript,
       plugins: isScript ? ['jsx'] : ['typescript', 'jsx'],

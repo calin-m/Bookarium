@@ -48,6 +48,8 @@ vi.mock('@/lib/offline-storage', () => {
     }),
     getOfflineBookIds: vi.fn().mockResolvedValue([11]),
     getOfflineBookCover: vi.fn().mockResolvedValue(null),
+    getAllOfflineBooks: vi.fn().mockResolvedValue([]),
+    fetchAndPatchOfflineCover: vi.fn().mockResolvedValue(undefined),
     getAllOfflineBookMetas: mockGetAllOfflineBookMetas,
     getAllOfflineBookMetasAndUsage: vi.fn(async () => ({
       books: await mockGetAllOfflineBookMetas(),
@@ -1203,5 +1205,139 @@ describe('useOfflineBooks hook', () => {
     second.unmount();
     first.unmount();
     resetOfflineBooksCache();
+  });
+
+  it('schedules idle cover backfill via requestIdleCallback and setTimeout fallback and cancels cleanly on unmount', async () => {
+    const { getAllOfflineBooks, fetchAndPatchOfflineCover } = await import('@/lib/offline-storage');
+    const originalRic = window.requestIdleCallback;
+    const originalCic = window.cancelIdleCallback;
+    const originalOnLine = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+
+    try {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+
+      // 1. requestIdleCallback path executes backfill for missing covers only
+      let capturedIdleCb: IdleRequestCallback | null = null;
+      const cancelIdleSpy = vi.fn();
+      window.requestIdleCallback = vi.fn((cb: IdleRequestCallback) => {
+        capturedIdleCb = cb;
+        return 77;
+      }) as unknown as typeof window.requestIdleCallback;
+      window.cancelIdleCallback = cancelIdleSpy as unknown as typeof window.cancelIdleCallback;
+
+      vi.mocked(getAllOfflineBooks).mockResolvedValueOnce([
+        { bookId: 11, coverBlob: undefined } as never,
+        { bookId: 84, coverBlob: new Blob(['ok']) } as never,
+      ]);
+
+      resetOfflineBooksCache();
+      const ricHook = renderHook(() => useOfflineBooks());
+      expect(window.requestIdleCallback).toHaveBeenCalledTimes(1);
+      expect(capturedIdleCb).not.toBeNull();
+      await act(async () => {
+        capturedIdleCb?.({ didTimeout: false, timeRemaining: () => 50 });
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(fetchAndPatchOfflineCover).toHaveBeenCalledWith(11);
+      });
+      expect(fetchAndPatchOfflineCover).not.toHaveBeenCalledWith(84);
+      ricHook.unmount();
+
+      // 2. Unmounting before idle callback fires calls cancelIdleCallback
+      vi.mocked(fetchAndPatchOfflineCover).mockClear();
+      capturedIdleCb = null;
+      resetOfflineBooksCache();
+      const cancelledHook = renderHook(() => useOfflineBooks());
+      cancelledHook.unmount();
+      expect(cancelIdleSpy).toHaveBeenCalledWith(77);
+
+      // 3. setTimeout fallback path when requestIdleCallback is unavailable
+      vi.useFakeTimers();
+      delete (window as { requestIdleCallback?: unknown }).requestIdleCallback;
+      delete (window as { cancelIdleCallback?: unknown }).cancelIdleCallback;
+      vi.mocked(getAllOfflineBooks).mockResolvedValueOnce([
+        { bookId: 1342, coverBlob: undefined } as never,
+      ]);
+      resetOfflineBooksCache();
+      const timerHook = renderHook(() => useOfflineBooks());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
+      expect(fetchAndPatchOfflineCover).toHaveBeenCalledWith(1342);
+      timerHook.unmount();
+    } finally {
+      vi.useRealTimers();
+      window.requestIdleCallback = originalRic;
+      window.cancelIdleCallback = originalCic;
+      if (originalOnLine) {
+        Object.defineProperty(navigator, 'onLine', originalOnLine);
+      } else {
+        delete (navigator as { onLine?: unknown }).onLine;
+      }
+      resetOfflineBooksCache();
+    }
+  });
+
+  it('hits exact 0-hit guards for clearOfflineError, epub archive 404/empty failures, and unmounted backfill abort', async () => {
+    const { getAllOfflineBooks, fetchAndPatchOfflineCover } = await import('@/lib/offline-storage');
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('Not found', { status: 404 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(0), { status: 200 }));
+
+    try {
+      resetOfflineBooksCache();
+      const { result, unmount } = renderHook(() => useOfflineBooks());
+
+      // L665: EPUB archive 404 sets offlineError
+      let ok = true;
+      await act(async () => {
+        ok = await result.current.downloadBook({ ...mockBooks[0], id: 5001, content_format: 'epub' as const });
+      });
+      expect(ok).toBe(false);
+      expect(result.current.offlineError).toBeTruthy();
+
+      // L584: clearOfflineError clears error state
+      act(() => {
+        result.current.clearOfflineError();
+      });
+      expect(result.current.offlineError).toBeNull();
+
+      // L667: Empty EPUB archive triggers failure
+      await act(async () => {
+        ok = await result.current.downloadBook({ ...mockBooks[0], id: 5002, content_format: 'epub' as const });
+      });
+      expect(ok).toBe(false);
+
+      // L521, L526: backfill resolving after unmount skips patching
+      unmount();
+      let resolveBooks!: (books: unknown[]) => void;
+      vi.mocked(getAllOfflineBooks).mockReturnValueOnce(
+        new Promise((r) => {
+          resolveBooks = r;
+        }) as never
+      );
+      vi.mocked(fetchAndPatchOfflineCover).mockClear();
+      const origRic = window.requestIdleCallback;
+      const idleSlot: { cb: IdleRequestCallback | null } = { cb: null };
+      window.requestIdleCallback = vi.fn((cb: IdleRequestCallback) => {
+        idleSlot.cb = cb;
+        return 88;
+      }) as unknown as typeof window.requestIdleCallback;
+      resetOfflineBooksCache();
+      const h2 = renderHook(() => useOfflineBooks());
+      idleSlot.cb?.({ didTimeout: false, timeRemaining: () => 50 });
+      h2.unmount();
+      resolveBooks([{ bookId: 999, coverBlob: undefined }]);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(fetchAndPatchOfflineCover).not.toHaveBeenCalled();
+      window.requestIdleCallback = origRic;
+    } finally {
+      fetchSpy.mockRestore();
+      resetOfflineBooksCache();
+    }
   });
 });

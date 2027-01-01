@@ -29,12 +29,12 @@
 | Layer / Asset | Count | Canonical Doc |
 | :--- | ---: | :--- |
 | **App Router Pages, Layouts & Metadata** | `50` | [`architecture/routes-hooks-and-engines.md`](architecture/routes-hooks-and-engines.md) |
-| **API & Asset Route Handlers** | `9` | [`architecture/routes-hooks-and-engines.md`](architecture/routes-hooks-and-engines.md) |
-| **UI & Feature Components** | `183` | [`architecture/reader-components-and-state.md`](architecture/reader-components-and-state.md) |
-| **Custom React Hooks & Queries** | `59` | [`architecture/routes-hooks-and-engines.md`](architecture/routes-hooks-and-engines.md) |
+| **API & Asset Route Handlers** | `12` | [`architecture/routes-hooks-and-engines.md`](architecture/routes-hooks-and-engines.md) |
+| **UI & Feature Components** | `187` | [`architecture/reader-components-and-state.md`](architecture/reader-components-and-state.md) |
+| **Custom React Hooks & Queries** | `62` | [`architecture/routes-hooks-and-engines.md`](architecture/routes-hooks-and-engines.md) |
 | **Zustand State Stores** | `10` | [`architecture/reader-components-and-state.md`](architecture/reader-components-and-state.md) |
-| **Domain Engines & Utilities** | `95` | [`architecture/routes-hooks-and-engines.md`](architecture/routes-hooks-and-engines.md) |
-| **PostgreSQL RLS Tables / Indexes / Functions** | `16` / `24` / `22` | [`architecture/database-and-pipelines.md`](architecture/database-and-pipelines.md) |
-| **GitHub Actions Workflows** | `11` | [`GITHUB_ACTIONS.md`](GITHUB_ACTIONS.md) |
-| **Co-Located Vitest Suites** | `476` | [`QUALITY_AUDIT_REPORT.md`](QUALITY_AUDIT_REPORT.md) |
+| **Domain Engines & Utilities** | `101` | [`architecture/routes-hooks-and-engines.md`](architecture/routes-hooks-and-engines.md) |
+| **PostgreSQL RLS Tables / Indexes / Functions** | `16` / `25` / `23` | [`architecture/database-and-pipelines.md`](architecture/database-and-pipelines.md) |
+| **GitHub Actions Workflows** | `12` | [`GITHUB_ACTIONS.md`](GITHUB_ACTIONS.md) |
+| **Co-Located Vitest Suites** | `494` | [`QUALITY_AUDIT_REPORT.md`](QUALITY_AUDIT_REPORT.md) |
 | **Behavioral Contracts & Decisions** | Hub + Slices | [`SYSTEM_CONTRACTS.md`](SYSTEM_CONTRACTS.md) · [`DECISIONS.md`](DECISIONS.md) |

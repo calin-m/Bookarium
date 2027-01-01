@@ -45,6 +45,18 @@ describe('useReaderStore', () => {
     expect(state.lineHeight).toBe(1.75);
     expect(state.fontFamily).toBe('serif');
     expect(state.theme).toBe('light');
+    expect(state.pageLayout).toBe('single');
+  });
+
+  it('should validate and update pageLayout', () => {
+    useReaderStore.getState().setPageLayout('spread');
+    expect(useReaderStore.getState().pageLayout).toBe('spread');
+
+    useReaderStore.getState().setPageLayout('single');
+    expect(useReaderStore.getState().pageLayout).toBe('single');
+
+    useReaderStore.getState().setPageLayout('invalid' as 'single');
+    expect(useReaderStore.getState().pageLayout).toBe('single');
   });
 
   it('should open and close reader modal with book', () => {

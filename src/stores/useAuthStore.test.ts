@@ -2940,5 +2940,52 @@ describe('useAuthStore', () => {
         }
       }
     });
+
+    it('covers deleteAccount local signOut fallback on global error, reconcileClientSessionOrigin guards, and onRehydrateStorage recovery', async () => {
+      // 1. deleteAccount falls back to local signOut when global signOut returns an error
+      useAuthStore.setState({
+        user: { id: 'u-del-fb', email: 'del@bookarium.test' } as never,
+        profile: null,
+      });
+      mockRpc.mockResolvedValueOnce({ data: null, error: null });
+      mockSignOut
+        .mockResolvedValueOnce({ error: { message: 'Global revoke failed' } })
+        .mockResolvedValueOnce({ error: null });
+      const delRes = await useAuthStore.getState().deleteAccount();
+      expect(delRes.error).toBeNull();
+      expect(mockSignOut).toHaveBeenCalledWith({ scope: 'global' });
+      expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
+
+      // 2. deleteAccount catches RPC thrown exception and fails closed
+      useAuthStore.setState({
+        user: { id: 'u-del-throw', email: 'del2@bookarium.test' } as never,
+      });
+      mockRpc.mockRejectedValueOnce(new Error('RPC network down'));
+      const throwRes = await useAuthStore.getState().deleteAccount();
+      expect(throwRes.error?.message).toBe('RPC network down');
+      expect(useAuthStore.getState().user?.id).toBe('u-del-throw');
+
+      // 3. onRehydrateStorage syncs auth cookie hint & strips foreign pendingProfileUpdates
+      const rehydrateCb = useAuthStore.persist.getOptions().onRehydrateStorage?.({} as never);
+      const mockRehydrated = {
+        user: { id: 'u-reh', email: 'r@bookarium.test' },
+        profile: { id: 'u-reh', deletion_requested_at: '2026-01-01T00:00:00Z' },
+        pendingProfileUpdates: { _userId: 'other-user', display_name: 'Spoofed' },
+      } as unknown as ReturnType<typeof useAuthStore.getState>;
+      rehydrateCb?.(mockRehydrated, undefined);
+      expect(mockRehydrated.profile?.deletion_requested_at).toBeNull();
+      expect(mockRehydrated.pendingProfileUpdates).toBeNull();
+
+      // 4. reconcileClientSessionOrigin clears cookie and returns cleanly when offline
+      document.cookie = 'bookarium-client-ip-sync=1; path=/';
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+      useAuthStore.setState({
+        user: { id: 'u-ip-sync', email: 'ip@bookarium.test' } as never,
+        isPasswordRecovery: false,
+      });
+      await useAuthStore.getState().reconcileClientSessionOrigin();
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+      useAuthStore.setState({ user: null });
+    });
   });
 });

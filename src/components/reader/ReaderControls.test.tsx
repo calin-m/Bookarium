@@ -250,4 +250,40 @@ describe('ReaderControls', () => {
     );
     expect(screen.getByText('Fade on illustrated editions')).toBeInTheDocument();
   });
+
+  it('renders Page Layout control (Single | 2-Page), viewport/scroll hints, and Fade in 2-page spread caption', () => {
+    const onPageLayoutChange = vi.fn();
+    const { rerender } = render(
+      <ReaderControls
+        {...defaultProps}
+        readingMode="paginated"
+        pageLayout="single"
+        isSpreadViewport={false}
+        isSpreadActive={false}
+        pageTransition="3d"
+        onPageLayoutChange={onPageLayoutChange}
+        onPageTransitionChange={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Page Layout')).toBeInTheDocument();
+    expect(screen.getByText(/Active on screens >= 1024px/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '2-Page' }));
+    expect(onPageLayoutChange).toHaveBeenCalledWith('spread');
+
+    rerender(
+      <ReaderControls
+        {...defaultProps}
+        readingMode="paginated"
+        pageLayout="spread"
+        isSpreadViewport={true}
+        isSpreadActive={true}
+        pageTransition="3d"
+        onPageLayoutChange={onPageLayoutChange}
+        onPageTransitionChange={vi.fn()}
+      />
+    );
+    expect(screen.getByText('Fade in 2-page spread')).toBeInTheDocument();
+  });
 });

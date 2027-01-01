@@ -15,52 +15,13 @@ import {
   UnlockedAccolade,
 } from '@/types/accolades.types';
 import { ACCOLADES_CATALOG } from '@/config/accolades-config';
+import { determineBookEra, evaluateSeasonalChallenges } from '@/lib/challenges-engine';
 import { calculateCompletedBooksCount } from '@/lib/reading-analytics';
 import type { CatalogBook, ReadingStatus } from '@/types/book.types';
 import type { Annotation } from '@/stores/useAnnotationStore';
 import type { HabitsState } from '@/stores/useHabitsStore';
 
-/**
- * Maps author birth/death year or book metadata to a historical literary era.
- */
-export function determineBookEra(book: CatalogBook): string | null {
-  // Check author birth or death year
-  const author = book.authors?.[0];
-  const year = author?.death_year ?? author?.birth_year ?? null;
-
-  if (year !== null) {
-    if (year <= 500) return 'antiquity';
-    if (year <= 1400) return 'middle-ages';
-    if (year <= 1650) return 'renaissance';
-    if (year <= 1800) return 'enlightenment';
-    if (year <= 1900) return 'victorian';
-    return 'early-20th';
-  }
-
-  // Fallback: Check subjects and bookshelves for era markers
-  const metadataText = [...(book.subjects || []), ...(book.bookshelves || [])].join(' ').toLowerCase();
-
-  if (metadataText.includes('classical antiquity') || metadataText.includes('greece') || metadataText.includes('rome') || book.languages?.includes('la') || book.languages?.includes('el')) {
-    return 'antiquity';
-  }
-  if (metadataText.includes('middle ages') || metadataText.includes('medieval')) {
-    return 'middle-ages';
-  }
-  if (metadataText.includes('renaissance') || metadataText.includes('early modern')) {
-    return 'renaissance';
-  }
-  if (metadataText.includes('enlightenment') || metadataText.includes('18th century')) {
-    return 'enlightenment';
-  }
-  if (metadataText.includes('19th century') || metadataText.includes('victorian')) {
-    return 'victorian';
-  }
-  if (metadataText.includes('20th century')) {
-    return 'early-20th';
-  }
-
-  return null;
-}
+export { determineBookEra };
 
 /**
  * Determines whether a book belongs to Antiquity or the Middle Ages (pre-1400 CE).
@@ -120,6 +81,13 @@ export function buildAccoladeContext(params: BuildAccoladeContextParams): Accola
   // Extract highlight colors used
   const colorsUsed = Array.from(new Set(annotations.map((a) => a.color).filter(Boolean)));
 
+  // Evaluate zero-UGC seasonal anthology completions
+  const { completedChallengesCount } = evaluateSeasonalChallenges({
+    savedBooks,
+    bookStatuses,
+    readingProgress,
+  });
+
   return {
     currentStreak: habits?.currentStreak ?? 0,
     longestStreak: habits?.longestStreak ?? 0,
@@ -133,6 +101,7 @@ export function buildAccoladeContext(params: BuildAccoladeContextParams): Accola
     totalAnnotationsCount: annotations.length,
     highlightColorsUsed: colorsUsed,
     completedSymposiumsCount,
+    completedSeasonalChallengesCount: completedChallengesCount,
     existingUnlockedIds,
   };
 }

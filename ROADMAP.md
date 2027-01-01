@@ -2,16 +2,16 @@
 
 > **Deterministic AST-Verified Living Roadmap** — Synchronized programmatically with source code and tests (0% drift).
 
-[![Current Release](https://img.shields.io/badge/Current%20Release-v2.9.205-teal?style=flat-square)](CHANGELOG.md)
-[![Overall Progress](https://img.shields.io/badge/Roadmap%20Progress-88%25-brightgreen?style=flat-square)](ROADMAP.md)
-[![Total Features](https://img.shields.io/badge/Features-46_of_52-blue?style=flat-square)](ROADMAP.md)
+[![Current Release](https://img.shields.io/badge/Current%20Release-v2.10.0-teal?style=flat-square)](CHANGELOG.md)
+[![Overall Progress](https://img.shields.io/badge/Roadmap%20Progress-92%25-brightgreen?style=flat-square)](ROADMAP.md)
+[![Total Features](https://img.shields.io/badge/Features-49_of_53-blue?style=flat-square)](ROADMAP.md)
 [![Drift](https://img.shields.io/badge/Drift-0%25%20Verified-blueviolet?style=flat-square)](ROADMAP.md)
 
 ---
 
 ## 📊 Overall Roadmap Completion
 
-`[██████████████████░░]` **46/52 (88%)**
+`[██████████████████░░]` **49/53 (92%)**
 
 ---
 
@@ -173,7 +173,7 @@
 - [x] **Full 32-Bookshelf & 20-Language Project Gutenberg Discovery Taxonomy (`catalog-filters.ts` & `AdvancedFilterDrawer.tsx`)** `✅ VERIFIED`
   Complete 32 Project Gutenberg Bookshelf & Subject categories and 20 top languages in `src/config/catalog-filters.ts` and `AdvancedFilterDrawer.tsx` with progressive `+ Show all 32 Bookshelves` / `+ Show all 20 Languages` disclosure, `bookshelves` GIN `search_vector` indexing (`public.books_search_vector_trigger()`), and MIME/topic provider parity (`supabase-provider.ts`, `curated-fallback.ts`).
 - [x] **9-Rule `bookarium-security` AST Request-Taint Engine, OWASP Account Security, Rule 9 Account Deletion Parity & 4-Wave Modular Decomposition (`bookarium-security.js` & `verify-build.js`)** `✅ VERIFIED`
-  Custom 9-rule ESLint & Babel AST security and intra-procedural request-taint plugin (`scripts/eslint-rules/bookarium-security.js`), OWASP current-password re-authentication & inline recovery (`useAccountSecurityActions.ts`, `AccountSecuritySection.tsx`), atomic 12-table + `storage.objects` server-side erasure (`public.delete_current_user()`) with automated `Pass 0.75` Rule 9 Account Deletion Parity enforcement, modular component/hook/cloud-sync decomposition, and `100%` 1:1 co-located test coverage across `476` suites (`95/95/92/85` V8 coverage floor).
+  Custom 9-rule ESLint & Babel AST security and intra-procedural request-taint plugin (`scripts/eslint-rules/bookarium-security.js`), OWASP current-password re-authentication & inline recovery (`useAccountSecurityActions.ts`, `AccountSecuritySection.tsx`), atomic 12-table + `storage.objects` server-side erasure (`public.delete_current_user()`) with automated `Pass 0.75` Rule 9 Account Deletion Parity enforcement, modular component/hook/cloud-sync decomposition, and `100%` 1:1 co-located test coverage across `494` suites (`96/96/93/86` V8 coverage floor).
 
 ---
 
@@ -193,34 +193,36 @@
 
 ---
 
-### Milestone 11: Literary Compendium Atlas, Persistent App Shell & Resilient Scholar Preferences (`Completed — v2.9.x`)
-`[████████████████████]` **2/2 (100%)**
+### Milestone 11: Literary Compendium Atlas, Persistent App Shell & Resilient Scholar Preferences (`Completed — v2.9.x–v2.10.0`)
+`[████████████████████]` **3/3 (100%)**
 
-> Interactive `/compendium` Reference Atlas with persistent app-shell navigation chrome and cross-surface deep-linking, paired with unified 19-key cloud/guest preferences, cross-tab sync, and surgical public profile cache revalidation.
+> Interactive `/compendium` Reference Atlas with persistent app-shell navigation chrome and cross-surface deep-linking, paired with unified 19-key cloud/guest preferences, cross-tab sync, surgical public profile cache revalidation, and AI discoverability/cache/security hardening.
 
 - [x] **[v2.9.198] Literary Compendium Reference Atlas (`/compendium`), Collection & Author Statistics, Timeline Histogram & Persistent App Shell** `✅ VERIFIED`
   Dedicated `/compendium` atlas (`src/app/(app)/compendium/page.tsx`, `CompendiumClient.tsx`) indexing authors, works, eras, and taxonomies with inline `?collection=` and `?author=` `Volumes/Bibliography | Statistics` panels (`CompendiumCollectionStats.tsx`, `CompendiumAuthorStats.tsx`, shared zero-dep `CompendiumChartPrimitives.tsx`), weekly `Genre`/`Language`/`Era` hub volume counts with compact Language Share & 6-Era distribution strips, lazy macro `Observatory` tab (`CompendiumArchiveObservatory.tsx`), zero-network `Timeline` century histogram, `useCatalogTaxonomies` / `useCollectionStats` / `useCorpusStats` caching, touch-swipe ergonomics, persistent app-shell underline navigation (`AppShellChromeProvider.tsx`), and deep-linking across Catalog, Favorites, Bookmarks, and Highlights.
 - [x] **[v2.9.205] 19-Key Cloud/Guest Preferences, Cross-Tab Sync & Surgical Public Profile Cache Revalidation** `✅ VERIFIED`
   Unified 19-key `ScholarPreferencesSnapshot` exposing Catalog, Bookshelf, and Compendium defaults (`AccountLibraryDefaultsSubPanel.tsx`) with zero-network cross-tab `storage` sync (`preferences-cross-tab.ts`), online guest workspace parity, resilient offline preferences retry queuing, and authenticated same-origin `POST /api/profiles/revalidate` surgical Edge/Data Cache invalidation.
+- [x] **[v2.10.0] AI Discoverability, Trust Anchors & Multi-Layer Cache/Security Hardening** `✅ VERIFIED`
+  Static Edge-cached `public/llms.txt`, build-time `(public)` `/about` and `/contact` trust-anchor pages, scoped RFC 9110 `Accept: text/markdown` negotiation (`src/lib/markdown-negotiation.ts`), `7d` ISR/CDN cache coherency, streaming EPUB archive/SW hardening, and 4-batch cybersecurity hardening across PostgreSQL RPCs, Edge routes, and CI supply chains.
 
 ---
 
 ### Milestone 12: Reader Spreads, Scholar Quote Promotion & Phase-2 Sitemaps (`Horizon: Next`)
-`[░░░░░░░░░░░░░░░░░░░░]` **0/3 (0%)**
+`[███████░░░░░░░░░░░░░]` **1/3 (33%)**
 
 > Near-term reader layout, anonymized quote enrichment, and post-GSC sitemap scaling enhancements uncoupled from rigid future SemVer numbers.
 
 - [ ] **[Next] Anonymized Scholar-Highlight Promotion into `public.books.quotes`** `⏳ PLANNED`
   Extend `scripts/sync-featured-quotes.js` (`promoteScholarHighlights`) to promote frequently highlighted public passages from `public.user_annotations` into `public.books.quotes` across the active Two-Tier Quote Pool (stripping `user_id` and personal `note` metadata while keeping personal highlights isolated in `public.user_annotations` for strict RLS privacy and GDPR erasure)—keeping live browser/serverless reads strictly inside Cloudflare R2 and IndexedDB without runtime Project Gutenberg pulls.
-- [ ] **[Next] Dual-Page Spread Reader Mode for Horizontal Screens (Tablets, Laptops & Desktops)** `⏳ PLANNED`
-  Responsive side-by-side two-page open-book spread layout for horizontal viewports (landscape tablets, laptops, and desktop monitors >= 1024px) in `ReaderSurface.tsx` with dynamic gutter center-crease shading, simultaneous dual-page pagination indexing (pages 2N / 2N+1), independent column text-flow, and seamless 1-page/2-page toggle options in `ReaderControls.tsx`.
+- [x] **[Next] Dual-Page Spread Reader Mode for Horizontal Screens (Tablets, Laptops & Desktops)** `✅ VERIFIED`
+  Responsive side-by-side two-page open-book spread layout for horizontal viewports (landscape tablets, laptops, and desktop monitors >= 1024px) in `ReaderSurface.tsx` with dynamic gutter center-crease shading, dual sibling DOM containers preserving monotonic `Y` bookmark geometry, chapter-aligned odd/even spread stepping, `3d -> fade` coercion, spread-aware highlights/Spoiler Shield/TTS, and 1-page/2-page toggle options in `ReaderControls.tsx` and Account Studio.
 - [ ] **[Next] Phase-2 Keyset-Sharded `78,000+`-Catalog Sitemaps & Cohort SEO Scaling (Post-GSC Validation)** `⏳ PLANNED`
   Progressive expansion beyond the top `1,000` volumes (`1k -> 5k -> 15k -> 78k`) using Next.js `generateSitemaps()` sitemap index sharding and `books_pkey` keyset cursor pagination (avoiding deep `8s` `statement_timeout` scans across tied `download_count = 0` rows and cold-tail quota spikes on Vercel Hobby/R2/Supabase Free), gated on 4–8 weeks of Google Search Console indexing ratio, crawl stats, and origin-transfer headroom.
 
 ---
 
 ### Milestone 13: Public Literary Agora & Community Hub (`Horizon: Later`)
-`[░░░░░░░░░░░░░░░░░░░░]` **0/3 (0%)**
+`[███████░░░░░░░░░░░░░]` **1/3 (33%)**
 
 > Public volume discussions, shared commonplace quotes, the Bookarium Community Hub (`/?view=community`), and collective seasonal reading challenges.
 
@@ -228,8 +230,8 @@
   Reader commentary and scholarly reviews on individual book volumes with opt-in public publishing of highlighted excerpts from the Commonplace Notebook.
 - [ ] **[Later] Bookarium Community Hub (`/?view=community`)** `⏳ PLANNED`
   Curated literary agora showcasing public reading activity, active community reading challenges, and trending public-domain classics across the scholar network.
-- [ ] **[Later] Community Reading Challenges & Seasonal Anthologies** `⏳ PLANNED`
-  Collective seasonal reading events (e.g., Gothic Autumn, Antiquity Odyssey) with shared community progress meters and commemorative participation badges.
+- [x] **[Later] Community Reading Challenges & Seasonal Anthologies** `✅ VERIFIED`
+  Zero-UGC curated seasonal reading anthologies (Winter, Spring, Summer, Autumn) with local offline progress meters and the Seasonal Anthologist Ex-Libris bookplate.
 
 ---
 

@@ -14,9 +14,11 @@ import { ReaderFloatingToolsPod } from './ReaderFloatingToolsPod';
 
 export interface ReaderFooterProps {
   globalPage: number;
+  spreadRightGlobalPage?: number | null;
   totalBookPages: number;
   chapterTitle: string;
   chapterPage: number;
+  spreadRightChapterPage?: number | null;
   chapterPageCount: number;
   onPrevPage: () => void;
   onNextPage: () => void;
@@ -49,9 +51,11 @@ export interface ReaderFooterProps {
 
 export const ReaderFooter: React.FC<ReaderFooterProps> = ({
   globalPage,
+  spreadRightGlobalPage = null,
   totalBookPages,
   chapterTitle,
   chapterPage,
+  spreadRightChapterPage = null,
   chapterPageCount,
   onPrevPage,
   onNextPage,
@@ -168,7 +172,9 @@ export const ReaderFooter: React.FC<ReaderFooterProps> = ({
           </span>
           {readingMode === 'paginated' && chapterPageCount > 1 && (
             <span className={`text-[11px] font-mono shrink-0 ${activeTheme.textMuted}`}>
-              (Sec. p. {chapterPage}/{chapterPageCount})
+              {spreadRightChapterPage != null
+                ? `(Sec. pp. ${chapterPage}–${spreadRightChapterPage}/${chapterPageCount})`
+                : `(Sec. p. ${chapterPage}/${chapterPageCount})`}
             </span>
           )}
         </div>
@@ -224,7 +230,11 @@ export const ReaderFooter: React.FC<ReaderFooterProps> = ({
                 aria-valuemax={totalBookPages}
                 aria-valuenow={globalPage}
               />
-              <span className={activeTheme.textMuted}>of {totalBookPages}</span>
+              <span className={activeTheme.textMuted}>
+                {spreadRightGlobalPage != null
+                  ? `–${spreadRightGlobalPage} of ${totalBookPages}`
+                  : `of ${totalBookPages}`}
+              </span>
               <span className={`hidden lg:inline text-[10px] opacity-60 ml-1`}>
                 • ❦ Public Domain ❦
               </span>

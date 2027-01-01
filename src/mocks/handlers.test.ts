@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { server } from './server';
 import {
@@ -9,6 +9,9 @@ import {
 } from './handlers';
 
 describe('MSW test isolation handlers & fail-closed guard', () => {
+  beforeEach(() => {
+    vi.stubGlobal('location', new URL('http://localhost:3000/'));
+  });
   it('intercepts hosted Supabase endpoints across rest, auth, storage, realtime, functions, and graphql with 503 offline fallback', async () => {
     const services = ['rest', 'auth', 'storage', 'realtime', 'functions', 'graphql'] as const;
 
@@ -46,7 +49,7 @@ describe('MSW test isolation handlers & fail-closed guard', () => {
       })
     );
 
-    const res = await fetch(new URL('/api/books?search=Pride', window.location.origin).toString());
+    const res = await fetch(new URL('/api/books?search=Pride', 'http://localhost:3000').toString());
     expect(res.ok).toBe(true);
     const data = (await res.json()) as { results: Array<{ id: number }>; source: string };
     expect(data.results.map((b) => b.id)).toEqual([1342]);
@@ -146,7 +149,7 @@ describe('MSW test isolation handlers & fail-closed guard', () => {
   });
 
   it('maintains live-route parity across /api/books, taxonomies, content archives, translations, OG cards, and auth/callback', async () => {
-    const origin = window.location.origin;
+    const origin = 'http://localhost:3000';
 
     // 1. /api/books additive envelope fields & has_quotes fallback
     const booksRes = await fetch(`${origin}/api/books?search=Pride`);
@@ -157,6 +160,19 @@ describe('MSW test isolation handlers & fail-closed guard', () => {
       jurisdictionRule: 'US Public Domain (Pre-1931)',
       latencyMs: 1,
     });
+
+    const clientErrorRes = await fetch(`${origin}/api/client-errors`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'boundary', message: 'test' }),
+    });
+    expect(clientErrorRes.status).toBe(204);
+
+    const dictBadRes = await fetch(`${origin}/api/dictionary?prefix=123`);
+    expect(dictBadRes.status).toBe(400);
+    const dictOkRes = await fetch(`${origin}/api/dictionary?prefix=al`);
+    expect(dictOkRes.status).toBe(200);
+    await expect(dictOkRes.json()).resolves.toMatchObject({ prefix: 'al', source: 'cache' });
 
     const quotesFallbackRes = await fetch(`${origin}/api/books?ids=1342&has_quotes=true`);
     expect(quotesFallbackRes.status).toBe(503);

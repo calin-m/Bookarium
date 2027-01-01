@@ -2,10 +2,10 @@
 
 /**
  * @module src/hooks/reader/useReaderTextSelection
- * @scope Focus Reader DOM highlight selection listener (`useReaderTextSelection`) capturing quote text and multi-line popover anchor bounds across mouse and touch gestures.
- * @invariant Scope selections strictly inside `containerRef.current`, clone and strip `[data-testid="fellow-highlight-badge"]` and `[data-epub-nonprose="true"]` subtrees (plus trailing `@username` handle tokens) before emitting `onTextSelected`, and debounce mobile `selectionchange` capture cleanly with timer cleanup.
- * @rationale Excluding inline marginalia badges and non-prose SVG/MathML/image nodes keeps saved annotation quotes 1:1 aligned with canonical plain-text and EPUB DOM prose offsets.
- * @adr ADR-019, ADR-055, ADR-086, ADR-089
+ * @scope Focus Reader DOM highlight selection listener (`useReaderTextSelection`) capturing quote text, owning spread leaf `chapterPage`, and multi-line popover anchor bounds across mouse and touch gestures.
+ * @invariant Scope selections strictly inside `containerRef.current`, resolve optional `chapterPage` from the closest `[data-chapter-page]` ancestor inside `containerRef.current`, clone and strip `[data-testid="fellow-highlight-badge"]` and `[data-epub-nonprose="true"]` subtrees (plus trailing `@username` handle tokens) before emitting `onTextSelected`, and debounce mobile `selectionchange` capture cleanly with timer cleanup.
+ * @rationale Excluding inline marginalia badges and non-prose SVG/MathML/image nodes keeps saved annotation quotes 1:1 aligned with canonical plain-text and EPUB DOM prose offsets, while capturing `[data-chapter-page]` guarantees right-leaf spread highlights persist accurate coordinates.
+ * @adr ADR-019, ADR-055, ADR-086, ADR-089, ADR-096
  */
 
 import { useCallback, useEffect } from 'react';
@@ -16,6 +16,7 @@ export interface UseReaderTextSelectionParams {
   onTextSelected?: (selection: {
     text: string;
     position: { top: number; left: number; bottom?: number };
+    chapterPage?: number;
   }) => void;
 }
 
@@ -37,11 +38,19 @@ export function useReaderTextSelection({
     if (text.length < 2) return;
 
     // Verify anchor or focus node belongs to reader surface when available
+    let resolvedChapterPage: number | undefined;
     const anchor = selection.anchorNode;
     if (anchor) {
       const targetElement =
         anchor.nodeType === Node.ELEMENT_NODE ? (anchor as Element) : anchor.parentElement;
       if (targetElement && !containerRef.current?.contains(targetElement)) return;
+      const pageHost = targetElement?.closest?.('[data-chapter-page]');
+      if (pageHost && containerRef.current?.contains(pageHost)) {
+        const parsedPage = parseInt(pageHost.getAttribute('data-chapter-page') || '', 10);
+        if (Number.isInteger(parsedPage) && parsedPage > 0) {
+          resolvedChapterPage = parsedPage;
+        }
+      }
     }
 
     try {
@@ -80,6 +89,7 @@ export function useReaderTextSelection({
             bottom: hasMultiLineRects ? lastRect.bottom : rect.bottom,
             left: hasMultiLineRects ? lastRect.left + lastRect.width / 2 : rect.left + rect.width / 2,
           },
+          ...(resolvedChapterPage !== undefined ? { chapterPage: resolvedChapterPage } : {}),
         });
       }
     } catch {

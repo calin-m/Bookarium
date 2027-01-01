@@ -2,10 +2,10 @@
 
 /**
  * @module src/components/reader/ReaderSurface
- * @scope Core Focus Reader reading viewport orchestrating theme palettes, fluid typography (`READER_FONT_FAMILY_CLASS`), plain-text (`ReaderAnnotatedProse`) and rich-archive (`EpubContentRenderer`) rendering, pre-paint scroll/bookmark restoration, and cohesive delegation to `useHighlightAdjustSession`, `useRowBookmarkController`, `useReaderTextSelection`, `useReaderPageCurlController`, `useSpeechSafeBandAutoscroll`, and `ReaderSectionBanner`.
- * @invariant Keep live `<article>`, `contentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) across `'3d'`, `'fade'`, and `'off'` modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution never warps bookmark rows; delegate optional `richNodes?: EpubNode[]` pages to `EpubContentRenderer` while skipping `[data-epub-nonprose="true"]` during text selection/bookmark-row geometry and coercing `'3d'` page transitions to `'fade'` on rich archive pages; keep `mainRef`, LRU-bounded `pageScrollTopCacheRef` (`100` entries, purged cleanly after mount when font/layout props change), and `capturedScrollRef` owned by `ReaderSurface` and execute paginated pre-paint `useLayoutEffect` restoration keyed by `${activeChapterIndex}:${chapterPage}:${currentPageText.length}` (cached `scrollTop` first, then `resolveTextRowSpan` bookmark centering when `bookmarkRow > 0`, then `!bookmarkText` `top: 0` reset) so Frame 1 settles without post-paint flicker or jumps; delegate 3D curl physics, tactile finger scrubbing, velocity-scaled settlement, snapshot diffing, and curl stage layout sync to `useReaderPageCurlController` (breaking the `useRowBookmarkController` ordering cycle via `clearActiveFlipsRef` updated in `useLayoutEffect`) while mounting a viewport-pinned `sticky` `ReaderPageCurlOverlay` with `isOverlayPreview: true` and cleaning up nested annotation highlight timers on unmount; delegate safe-band Read Aloud auto-scroll and `useLayoutEffect` viewport metrics registration to `useSpeechSafeBandAutoscroll`; allow horizontal drag/curl initiation over `<mark>` highlights while suppressing trailing swipe clicks (`lastTouchSwipeAtRef`); downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode; and honor OS `prefers-reduced-motion: reduce` to `'off'`.
- * @rationale Keeping interactive prose and margin geometry untransformed gives `3D Flip` 1:1 bookmark layout parity with `Fade` and `Off`, pre-paint `useLayoutEffect` scroll positioning prevents visual jumps during page turns and backward bookmark restores, and delegating 3D curl orchestration and Read Aloud viewport scrolling isolates animation/scroll side effects into dedicated hooks.
- * @adr ADR-001, ADR-018, ADR-019, ADR-068, ADR-080, ADR-089
+ * @scope Core Focus Reader reading viewport orchestrating theme palettes, fluid typography (`READER_FONT_FAMILY_CLASS`), plain-text (`ReaderAnnotatedProse`) and rich-archive (`EpubContentRenderer`) rendering, optional dual-page open-book spreads (`isSpreadActive` with two separate untransformed sibling page containers and center spine gutter), pre-paint scroll/bookmark restoration, and cohesive delegation to `useHighlightAdjustSession`, `useRowBookmarkController`, `useReaderTextSelection`, `useReaderPageCurlController`, `useSpeechSafeBandAutoscroll`, and `ReaderSectionBanner`.
+ * @invariant Keep live `<article>`, `contentBodyRef`, `rightContentBodyRef`, and `ReaderRowBookmark` completely free of CSS 3D/scale transforms (`transform: none`) and never use CSS `columns-2` across `'3d'`, `'fade'`, `'off'`, and dual-page spread modes so `getBoundingClientRect()` and `Range.getClientRects()` layout resolution retains strictly monotonic `Y` inside each container; delegate optional `richNodes?: EpubNode[]` pages to `EpubContentRenderer` while skipping `[data-epub-nonprose="true"]` during text selection/bookmark-row geometry and coercing `'3d'` page transitions to `'fade'` on rich archive pages and active dual-page spreads; keep `mainRef`, LRU-bounded `pageScrollTopCacheRef` (`100` entries, purged cleanly after mount when font/layout props change), and `capturedScrollRef` owned by `ReaderSurface` and execute paginated pre-paint `useLayoutEffect` restoration keyed by `${activeChapterIndex}:${chapterPage}:${currentPageText.length}` (cached `scrollTop` first, then `resolveTextRowSpan` bookmark centering when `bookmarkRow > 0`, then `!bookmarkText` `top: 0` reset) so Frame 1 settles without post-paint flicker or jumps; delegate 3D curl physics, tactile finger scrubbing, velocity-scaled settlement, snapshot diffing, and curl stage layout sync to `useReaderPageCurlController` (breaking the `useRowBookmarkController` ordering cycle via `clearActiveFlipsRef` updated in `useLayoutEffect`) while mounting a viewport-pinned `sticky` `ReaderPageCurlOverlay` with `isOverlayPreview: true` and cleaning up nested annotation highlight timers on unmount; delegate safe-band Read Aloud auto-scroll and `useLayoutEffect` viewport metrics registration to `useSpeechSafeBandAutoscroll`; allow horizontal drag/curl initiation over `<mark>` highlights while suppressing trailing swipe clicks (`lastTouchSwipeAtRef`); downgrade `'3d'` to `'fade'` in continuous `'scroll'` mode; and honor OS `prefers-reduced-motion: reduce` to `'off'`.
+ * @rationale Keeping interactive prose and margin geometry untransformed inside independent sibling leaf containers gives `3D Flip` and Dual-Page Spread 1:1 bookmark layout parity with `Fade` and `Off`, pre-paint `useLayoutEffect` scroll positioning prevents visual jumps during page turns and backward bookmark restores, and delegating 3D curl orchestration and Read Aloud viewport scrolling isolates animation/scroll side effects into dedicated hooks.
+ * @adr ADR-001, ADR-018, ADR-019, ADR-068, ADR-080, ADR-089, ADR-096
  */
 
 import React, {
@@ -77,11 +77,17 @@ export interface ReaderSurfaceProps {
   lineHeight: number;
   columnWidth: 'narrow' | 'normal' | 'wide';
   readingMode: 'paginated' | 'scroll';
+  isSpreadActive?: boolean;
   pageTransition?: ReaderPageTransition;
   pageTurnDirection?: 1 | -1;
   pageTurnCount?: number;
   chapter?: ChapterSection;
   currentPageText: string;
+  rightPageText?: string;
+  rightChapterPage?: number | null;
+  leftGlobalPage?: number;
+  rightGlobalPage?: number | null;
+  bookmarkSide?: 'left' | 'right' | null;
   prevPagePreview?: ReaderAdjacentPagePreview | null;
   nextPagePreview?: ReaderAdjacentPagePreview | null;
   prevPageAnnotations?: AnyAnnotation[];
@@ -93,7 +99,7 @@ export interface ReaderSurfaceProps {
   onBookmarkRowChange?: (
     row: number,
     bookmarkText?: string,
-    options?: { isLayoutSync?: boolean }
+    options?: { isLayoutSync?: boolean; targetChapterPage?: number }
   ) => void;
   activeChapterIndex: number;
   totalChapters: number;
@@ -106,6 +112,7 @@ export interface ReaderSurfaceProps {
   bookId?: number;
   contentFormat?: BookContentFormat;
   richPageNodes?: EpubNode[];
+  rightRichPageNodes?: EpubNode[];
   richCurrentDocPath?: string;
   onNavigateFragment?: (targetId: string, targetDocPath?: string) => void;
   pendingFragmentTarget?: {
@@ -135,10 +142,13 @@ export interface ReaderSurfaceProps {
   isSpeechOpen?: boolean;
   highlightedSentence?: string;
   highlightedSentenceOffsetRatio?: number;
+  rightHighlightedSentence?: string;
+  rightHighlightedSentenceOffsetRatio?: number;
   onRegisterViewportMetricsGetter?: (
     getter: (() => { visibleStartOffset: number; maxBookmarkRows: number }) | null
   ) => void;
   annotations?: AnyAnnotation[];
+  rightAnnotations?: AnyAnnotation[];
   targetAnnotationId?: string | null;
   bookmarkJumpNonce?: number;
   onSelectAnnotation?: (
@@ -146,7 +156,11 @@ export interface ReaderSurfaceProps {
     position?: { top: number; left: number },
     overlappingFellow?: FellowAnnotation
   ) => void;
-  onTextSelected?: (selection: { text: string; position: { top: number; left: number; bottom?: number } }) => void;
+  onTextSelected?: (selection: {
+    text: string;
+    position: { top: number; left: number; bottom?: number };
+    chapterPage?: number;
+  }) => void;
   adjustingAnnotation?: Annotation | null;
   onCommitAdjustSelection?: (selectedText: string) => Promise<void> | void;
   onCancelAdjustSelection?: () => void;
@@ -160,11 +174,17 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   lineHeight,
   columnWidth,
   readingMode,
+  isSpreadActive = false,
   pageTransition = READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
   pageTurnDirection,
   pageTurnCount,
   chapter,
   currentPageText,
+  rightPageText = '',
+  rightChapterPage = null,
+  leftGlobalPage,
+  rightGlobalPage = null,
+  bookmarkSide = null,
   prevPagePreview,
   nextPagePreview,
   prevPageAnnotations,
@@ -185,6 +205,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   bookId,
   contentFormat,
   richPageNodes,
+  rightRichPageNodes,
   richCurrentDocPath,
   onNavigateFragment,
   pendingFragmentTarget = null,
@@ -204,8 +225,11 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   isSpeechOpen = false,
   highlightedSentence,
   highlightedSentenceOffsetRatio,
+  rightHighlightedSentence,
+  rightHighlightedSentenceOffsetRatio,
   onRegisterViewportMetricsGetter,
   annotations = [],
+  rightAnnotations,
   targetAnnotationId,
   bookmarkJumpNonce = 0,
   onSelectAnnotation,
@@ -217,16 +241,19 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
   const activeTheme = getReaderTheme(theme);
   const mainRef = useRef<HTMLElement>(null);
   const pageScrollTopCacheRef = useRef<Map<string, number>>(new Map());
-  const layoutScrollCacheKey = `${fontSize}:${lineHeight}:${columnWidth}:${fontFamily}:${readingMode}`;
+  const isSpreadView = Boolean(isSpreadActive && readingMode === 'paginated');
+  const layoutScrollCacheKey = `${fontSize}:${lineHeight}:${columnWidth}:${fontFamily}:${readingMode}:${isSpreadView ? 'spread' : 'single'}`;
   const prevLayoutScrollCacheKeyRef = useRef<string>(layoutScrollCacheKey);
   const overlayContainerRef = useRef<HTMLDivElement>(null);
   const contentBodyRef = useRef<HTMLDivElement>(null);
+  const rightOverlayContainerRef = useRef<HTMLDivElement>(null);
+  const rightContentBodyRef = useRef<HTMLDivElement>(null);
   const bookmarkElRef = useRef<HTMLDivElement>(null);
   const prefersReducedMotion = usePrefersReducedMotion();
   const isRichMode = richPageNodes !== undefined;
   const effectiveTransition: ReaderPageTransition = prefersReducedMotion
     ? 'off'
-    : pageTransition === '3d' && (readingMode !== 'paginated' || isRichMode)
+    : pageTransition === '3d' && (readingMode !== 'paginated' || isRichMode || isSpreadView)
       ? 'fade'
       : pageTransition;
   const lastAutoScrolledTargetRef = useRef<string | null>(null);
@@ -269,6 +296,66 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     ]
   );
 
+  const rightContentToDisplay = useMemo(
+    () =>
+      !isSpreadView || rightChapterPage == null
+        ? ''
+        : isRichMode
+          ? rightPageText
+          : formatReaderDisplayContent(
+              rightPageText,
+              chapter,
+              activeChapterIndex,
+              rightChapterPage,
+              readingMode,
+              hasTitleOrAuthor
+            ),
+    [
+      isSpreadView,
+      rightChapterPage,
+      isRichMode,
+      rightPageText,
+      chapter,
+      activeChapterIndex,
+      readingMode,
+      hasTitleOrAuthor,
+    ]
+  );
+
+  const isAdjustingOnRight = Boolean(
+    isSpreadView &&
+      adjustingAnnotation &&
+      rightChapterPage != null &&
+      adjustingAnnotation.chapterPage === rightChapterPage
+  );
+  const isBookmarkOnRight = Boolean(
+    isSpreadView && bookmarkSide === 'right' && rightChapterPage != null
+  );
+  const resolvedRightAnnotations = rightAnnotations ?? annotations;
+
+  const handleBookmarkRowChangeForLeaf = useCallback(
+    (
+      row: number,
+      nextBookmarkText?: string,
+      options?: { isLayoutSync?: boolean }
+    ) => {
+      if (!onBookmarkRowChange) return;
+      if (isBookmarkOnRight && rightChapterPage != null) {
+        onBookmarkRowChange(row, nextBookmarkText, {
+          ...options,
+          targetChapterPage: rightChapterPage,
+        });
+      } else if (options !== undefined) {
+        onBookmarkRowChange(row, nextBookmarkText, options);
+      } else if (nextBookmarkText !== undefined) {
+        onBookmarkRowChange(row, nextBookmarkText);
+      } else {
+        onBookmarkRowChange(row);
+      }
+    },
+    [onBookmarkRowChange, isBookmarkOnRight, rightChapterPage]
+  );
+
   const handleBookmarkInteractionStart = useCallback(() => {
     clearActiveFlipsRef.current();
   }, []);
@@ -295,19 +382,24 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     handleCancelAdjust,
   } = useHighlightAdjustSession({
     adjustingAnnotation,
-    annotations,
-    contentToDisplay,
+    annotations: isAdjustingOnRight ? resolvedRightAnnotations : annotations,
+    contentToDisplay: isAdjustingOnRight ? rightContentToDisplay : contentToDisplay,
     activeChapterIndex,
-    chapterPage,
+    chapterPage: isAdjustingOnRight ? (rightChapterPage ?? chapterPage) : chapterPage,
     fontSize,
     lineHeight,
     fontFamily,
     columnWidth,
-    contentBodyRef,
-    overlayContainerRef,
+    contentBodyRef: isAdjustingOnRight ? rightContentBodyRef : contentBodyRef,
+    overlayContainerRef: isAdjustingOnRight ? rightOverlayContainerRef : overlayContainerRef,
     onCommitAdjustSelection,
     onCancelAdjustSelection,
   });
+
+  const leftSurfaceAnnotations = isAdjustingOnRight ? annotations : effectiveAnnotations;
+  const rightSurfaceAnnotations = isAdjustingOnRight
+    ? effectiveAnnotations
+    : resolvedRightAnnotations;
 
   const {
     isDraggingBookmark,
@@ -329,19 +421,19 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     bookmarkText,
     bookmarkJumpNonce,
     isLoading,
-    contentToDisplay,
+    contentToDisplay: isBookmarkOnRight ? rightContentToDisplay : contentToDisplay,
     lineStepPx,
     fontSize,
     lineHeight,
     fontFamily,
     columnWidth,
     mainRef,
-    contentBodyRef,
+    contentBodyRef: isBookmarkOnRight ? rightContentBodyRef : contentBodyRef,
     bookmarkElRef,
     hasUserInteractedWithBookmarkRef,
     lastAutoScrolledTargetRef,
     onBookmarkInteractionStart: handleBookmarkInteractionStart,
-    onBookmarkRowChange,
+    onBookmarkRowChange: handleBookmarkRowChangeForLeaf,
   });
 
   const effectivePageKey =
@@ -636,12 +728,15 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
 
   // Scroll to cross-page or cross-spine EPUB #fragment anchor once the destination chapter/page mounts
   useEffect(() => {
+    const isFragmentPageVisible =
+      pendingFragmentTarget?.page === (chapterPage ?? 1) ||
+      (isSpreadView && rightChapterPage != null && pendingFragmentTarget?.page === rightChapterPage);
     if (
       !isRichMode ||
       isLoading ||
       !pendingFragmentTarget ||
       pendingFragmentTarget.chapterIndex !== activeChapterIndex ||
-      (readingMode === 'paginated' && pendingFragmentTarget.page !== (chapterPage ?? 1))
+      (readingMode === 'paginated' && !isFragmentPageVisible)
     ) {
       return;
     }
@@ -654,7 +749,9 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
           typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
             ? CSS.escape(normalizedId)
             : normalizedId.replace(/["\\\]\[]/g, '\\$&');
-        const targetEl = contentBodyRef.current?.querySelector<HTMLElement>(`#${escapedId}`);
+        const targetEl = (
+          isSpreadView ? mainRef.current : contentBodyRef.current
+        )?.querySelector<HTMLElement>(`#${escapedId}`);
         if (targetEl) {
           targetEl.scrollIntoView({
             behavior: resolveAccessibleScrollBehavior('smooth'),
@@ -667,7 +764,16 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     }, 60);
 
     return () => clearTimeout(timer);
-  }, [isRichMode, isLoading, pendingFragmentTarget, activeChapterIndex, readingMode, chapterPage]);
+  }, [
+    isRichMode,
+    isLoading,
+    pendingFragmentTarget,
+    activeChapterIndex,
+    readingMode,
+    chapterPage,
+    isSpreadView,
+    rightChapterPage,
+  ]);
 
   // Re-sync bookmark centering when late-decoded EPUB/HTML-ZIP illustrations shift vertical layout
   useEffect(() => {
@@ -734,12 +840,17 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
 
   const fontClass = READER_FONT_FAMILY_CLASS[fontFamily] ?? 'font-sans';
 
-  const widthClass =
-    columnWidth === 'narrow'
+  const widthClass = isSpreadView
+    ? columnWidth === 'narrow'
+      ? 'max-w-5xl'
+      : columnWidth === 'wide'
+        ? 'max-w-7xl'
+        : 'max-w-6xl'
+    : columnWidth === 'narrow'
       ? 'max-w-xl'
       : columnWidth === 'wide'
-      ? 'max-w-5xl'
-      : 'max-w-3xl';
+        ? 'max-w-5xl'
+        : 'max-w-3xl';
 
   useSpeechSafeBandAutoscroll({
     mainRef,
@@ -959,7 +1070,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
         }}
       >
         {/* Archival Opening Frontispiece (Section 1 / Chapter Banner) */}
-        {!suppressChapterBanner && (
+        {!isSpreadView && !suppressChapterBanner && (
           <ReaderSectionBanner
             sectionIndex={activeChapterIndex}
             sectionTitle={chapter?.displayTitle || chapter?.title}
@@ -971,6 +1082,282 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
         )}
 
         {/* Standard Reading Body with Interactive Margin Row Bookmark & Highlight Adjust Overlay */}
+        {isSpreadView ? (
+          <div
+            data-testid="reader-spread-container"
+            data-page-layout="spread"
+            className="relative grid grid-cols-2 gap-0 items-start"
+          >
+            {/* Center Book-Spine Gutter Crease */}
+            <div
+              data-testid="reader-spread-gutter"
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-8 z-20 ${
+                theme === 'dark'
+                  ? 'bg-gradient-to-r from-transparent via-black/45 to-transparent'
+                  : theme === 'sepia'
+                    ? 'bg-gradient-to-r from-transparent via-[#7a5d3b]/20 to-transparent'
+                    : 'bg-gradient-to-r from-transparent via-stone-900/12 to-transparent'
+              }`}
+            >
+              <div className={`mx-auto h-full w-px opacity-50 ${activeTheme.border} border-r`} />
+            </div>
+
+            {/* Left Leaf (Odd Chapter Page) */}
+            <div
+              data-testid="reader-spread-left-page"
+              data-spread-page="left"
+              data-chapter-page={chapterPage ?? 1}
+              className="min-w-0 pr-8 xl:pr-10 flex flex-col justify-between"
+            >
+              {!suppressChapterBanner && (chapterPage ?? 1) === 1 && (
+                <ReaderSectionBanner
+                  sectionIndex={activeChapterIndex}
+                  sectionTitle={chapter?.displayTitle || chapter?.title}
+                  totalChapters={totalChapters}
+                  bookTitle={bookTitle}
+                  bookAuthor={bookAuthor}
+                  borderClassName={activeTheme.border}
+                />
+              )}
+              <div ref={overlayContainerRef} className="relative">
+                {!isBookmarkOnRight &&
+                  (contentToDisplay || (isRichMode && richPageNodes && richPageNodes.length > 0)) && (
+                    <ReaderRowBookmark
+                      bookmarkElRef={bookmarkElRef}
+                      effectiveStartRow={effectiveStartRow}
+                      effectiveEndRow={effectiveEndRow}
+                      bookmarkSpanRows={bookmarkSpanRows}
+                      estimatedMaxBookmarkRows={estimatedMaxBookmarkRows}
+                      lineStepPx={lineStepPx}
+                      isBookmarkActive={isBookmarkActive}
+                      isDraggingBookmark={isDraggingBookmark}
+                      getMaxBookmarkRows={getMaxBookmarkRows}
+                      computeRowFromClientY={computeRowFromClientY}
+                      onStartDrag={handleStartBookmarkDrag}
+                      onEmitRowChange={emitUserBookmarkRowChange}
+                    />
+                  )}
+
+                {!isAdjustingOnRight &&
+                  adjustingAnnotation &&
+                  activeDraftSpan &&
+                  contentToDisplay && (
+                    <ReaderHighlightAdjustOverlay
+                      annotation={adjustingAnnotation}
+                      draftStart={activeDraftSpan.start}
+                      draftEnd={activeDraftSpan.end}
+                      totalTextLength={contentToDisplay.length}
+                      draftText={draftSelectedText}
+                      occurrenceCount={draftOccurrenceCount}
+                      hasChanged={hasDraftChanged}
+                      canExpandSentence={canExpandSentence}
+                      canExpandParagraph={canExpandParagraph}
+                      isMaxLengthReached={isMaxLengthReached}
+                      startBox={startBox}
+                      endBox={endBox}
+                      containerSize={containerSize}
+                      draggingEdge={draggingAdjustEdge}
+                      theme={theme}
+                      onStartDrag={handleStartAdjustDrag}
+                      onStepWord={handleStepAdjustWord}
+                      onStepRow={handleStepAdjustRow}
+                      onExpandSentence={handleExpandAdjustSentence}
+                      onExpandParagraph={handleExpandAdjustParagraph}
+                      onSave={handleCommitAdjust}
+                      onCancel={handleCancelAdjust}
+                    />
+                  )}
+
+                <div
+                  ref={contentBodyRef}
+                  data-testid="reader-content-body"
+                  onClickCapture={(e) => {
+                    if (Date.now() - lastTouchSwipeAtRef.current < 350) {
+                      e.stopPropagation();
+                    }
+                  }}
+                  className={`relative z-10 space-y-6 select-text ${
+                    isRichMode ? 'whitespace-normal' : 'whitespace-pre-wrap'
+                  } text-inherit font-normal antialiased [word-break:normal] [overflow-wrap:break-word] [hyphens:none]`}
+                  style={{
+                    fontSize: `${fontSize}px`,
+                    lineHeight: `${lineHeight}`,
+                  }}
+                >
+                  {isRichMode && richPageNodes && richPageNodes.length > 0 ? (
+                    <EpubContentRenderer
+                      nodes={richPageNodes}
+                      annotations={leftSurfaceAnnotations}
+                      highlightedSentence={highlightedSentence}
+                      highlightedSentenceOffsetRatio={highlightedSentenceOffsetRatio}
+                      theme={theme}
+                      onSelectAnnotation={adjustingAnnotation ? undefined : onSelectAnnotation}
+                      priorityAnnotationId={
+                        !isAdjustingOnRight ? adjustingAnnotation?.id : undefined
+                      }
+                      onImageLoad={handleRichImageLoad}
+                      currentDocPath={richCurrentDocPath}
+                      onNavigateFragment={onNavigateFragment}
+                    />
+                  ) : contentToDisplay ? (
+                    <ReaderAnnotatedProse
+                      text={contentToDisplay}
+                      annotations={leftSurfaceAnnotations}
+                      highlightedSentence={highlightedSentence}
+                      highlightedSentenceOffsetRatio={highlightedSentenceOffsetRatio}
+                      theme={theme}
+                      onSelectAnnotation={adjustingAnnotation ? undefined : onSelectAnnotation}
+                      priorityAnnotationId={
+                        !isAdjustingOnRight ? adjustingAnnotation?.id : undefined
+                      }
+                    />
+                  ) : (
+                    <div className={`p-8 text-center text-xs font-mono ${activeTheme.textMuted}`}>
+                      <BookOpen className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                      Empty section or end of text volume.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {(leftGlobalPage ?? chapterPage) !== undefined && (
+                <div
+                  className={`mt-8 pt-3 text-center text-[11px] font-mono opacity-60 select-none ${activeTheme.textMuted}`}
+                >
+                  p. {leftGlobalPage ?? chapterPage}
+                </div>
+              )}
+            </div>
+
+            {/* Right Leaf (Even Chapter Page or Blank Verso Ornament) */}
+            <div
+              data-testid="reader-spread-right-page"
+              data-spread-page="right"
+              data-chapter-page={rightChapterPage ?? undefined}
+              className="min-w-0 pl-8 xl:pl-10 flex flex-col justify-between"
+            >
+              {rightChapterPage != null ? (
+                <>
+                  <div ref={rightOverlayContainerRef} className="relative">
+                    {isBookmarkOnRight &&
+                      (rightContentToDisplay ||
+                        (isRichMode && rightRichPageNodes && rightRichPageNodes.length > 0)) && (
+                        <ReaderRowBookmark
+                          bookmarkElRef={bookmarkElRef}
+                          effectiveStartRow={effectiveStartRow}
+                          effectiveEndRow={effectiveEndRow}
+                          bookmarkSpanRows={bookmarkSpanRows}
+                          estimatedMaxBookmarkRows={estimatedMaxBookmarkRows}
+                          lineStepPx={lineStepPx}
+                          isBookmarkActive={isBookmarkActive}
+                          isDraggingBookmark={isDraggingBookmark}
+                          getMaxBookmarkRows={getMaxBookmarkRows}
+                          computeRowFromClientY={computeRowFromClientY}
+                          onStartDrag={handleStartBookmarkDrag}
+                          onEmitRowChange={emitUserBookmarkRowChange}
+                        />
+                      )}
+
+                    {isAdjustingOnRight &&
+                      adjustingAnnotation &&
+                      activeDraftSpan &&
+                      rightContentToDisplay && (
+                        <ReaderHighlightAdjustOverlay
+                          annotation={adjustingAnnotation}
+                          draftStart={activeDraftSpan.start}
+                          draftEnd={activeDraftSpan.end}
+                          totalTextLength={rightContentToDisplay.length}
+                          draftText={draftSelectedText}
+                          occurrenceCount={draftOccurrenceCount}
+                          hasChanged={hasDraftChanged}
+                          canExpandSentence={canExpandSentence}
+                          canExpandParagraph={canExpandParagraph}
+                          isMaxLengthReached={isMaxLengthReached}
+                          startBox={startBox}
+                          endBox={endBox}
+                          containerSize={containerSize}
+                          draggingEdge={draggingAdjustEdge}
+                          theme={theme}
+                          onStartDrag={handleStartAdjustDrag}
+                          onStepWord={handleStepAdjustWord}
+                          onStepRow={handleStepAdjustRow}
+                          onExpandSentence={handleExpandAdjustSentence}
+                          onExpandParagraph={handleExpandAdjustParagraph}
+                          onSave={handleCommitAdjust}
+                          onCancel={handleCancelAdjust}
+                        />
+                      )}
+
+                    <div
+                      ref={rightContentBodyRef}
+                      data-testid="reader-content-body-right"
+                      onClickCapture={(e) => {
+                        if (Date.now() - lastTouchSwipeAtRef.current < 350) {
+                          e.stopPropagation();
+                        }
+                      }}
+                      className={`relative z-10 space-y-6 select-text ${
+                        isRichMode ? 'whitespace-normal' : 'whitespace-pre-wrap'
+                      } text-inherit font-normal antialiased [word-break:normal] [overflow-wrap:break-word] [hyphens:none]`}
+                      style={{
+                        fontSize: `${fontSize}px`,
+                        lineHeight: `${lineHeight}`,
+                      }}
+                    >
+                      {isRichMode && rightRichPageNodes && rightRichPageNodes.length > 0 ? (
+                        <EpubContentRenderer
+                          nodes={rightRichPageNodes}
+                          annotations={rightSurfaceAnnotations}
+                          highlightedSentence={rightHighlightedSentence}
+                          highlightedSentenceOffsetRatio={rightHighlightedSentenceOffsetRatio}
+                          theme={theme}
+                          onSelectAnnotation={adjustingAnnotation ? undefined : onSelectAnnotation}
+                          priorityAnnotationId={
+                            isAdjustingOnRight ? adjustingAnnotation?.id : undefined
+                          }
+                          onImageLoad={handleRichImageLoad}
+                          currentDocPath={richCurrentDocPath}
+                          onNavigateFragment={onNavigateFragment}
+                        />
+                      ) : rightContentToDisplay ? (
+                        <ReaderAnnotatedProse
+                          text={rightContentToDisplay}
+                          annotations={rightSurfaceAnnotations}
+                          highlightedSentence={rightHighlightedSentence}
+                          highlightedSentenceOffsetRatio={rightHighlightedSentenceOffsetRatio}
+                          theme={theme}
+                          onSelectAnnotation={adjustingAnnotation ? undefined : onSelectAnnotation}
+                          priorityAnnotationId={
+                            isAdjustingOnRight ? adjustingAnnotation?.id : undefined
+                          }
+                        />
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div
+                    className={`mt-8 pt-3 text-center text-[11px] font-mono opacity-60 select-none ${activeTheme.textMuted}`}
+                  >
+                    p. {rightGlobalPage ?? rightChapterPage}
+                  </div>
+                </>
+              ) : (
+                <div
+                  data-testid="reader-spread-end-ornament"
+                  className={`flex flex-col items-center justify-center min-h-[24rem] text-center select-none ${activeTheme.textMuted}`}
+                >
+                  <span className="text-3xl opacity-40 mb-3" aria-hidden="true">
+                    ❦
+                  </span>
+                  <span className="text-[11px] font-mono uppercase tracking-[0.2em] opacity-60">
+                    {activeChapterIndex >= totalChapters - 1 ? 'End of Volume' : 'End of Section'}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
         <div ref={overlayContainerRef} className="relative">
           {(contentToDisplay || (isRichMode && richPageNodes && richPageNodes.length > 0)) && (
             <ReaderRowBookmark
@@ -1063,6 +1450,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
               )}
             </div>
           </div>
+        )}
 
           {(primaryAuthorHub ||
             primaryGenreHub ||

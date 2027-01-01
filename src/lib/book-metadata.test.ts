@@ -695,6 +695,48 @@ describe('src/lib/book-metadata', () => {
         })
       ).toBe('allowed');
     });
+
+    it('covers content_format preservation, requireAuthenticMeta filtering, and long-title/author budget trimming', () => {
+      const noFmtRich: CatalogBook = {
+        ...richEntry,
+        content_format: undefined,
+      };
+      const withFmtWeak: CatalogBook = {
+        ...baseStub,
+        title: 'Moby-Dick',
+        authors: [{ name: 'Melville, Herman', birth_year: null, death_year: null }],
+        content_format: 'epub',
+      };
+      expect(selectRicherCatalogBook(noFmtRich, withFmtWeak).content_format).toBe('epub');
+      expect(selectRicherCatalogBook(withFmtWeak, noFmtRich).content_format).toBe('epub');
+
+      const placeholderOnly: CatalogBook = {
+        ...baseStub,
+        title: 'Volume #2701',
+        authors: [{ name: 'Anonymous', birth_year: null, death_year: null }],
+      };
+      expect(
+        findBestBookInPools(2701, [[placeholderOnly]], { requireAuthenticMeta: true })
+      ).toBeUndefined();
+      expect(findBestBookInPools(0, [[richEntry]])).toBeUndefined();
+
+      // deduplicateRichestBooksById skips empty pools and picks richer entry
+      expect(deduplicateRichestBooksById([undefined, [], [withFmtWeak, noFmtRich]])[0].content_format).toBe(
+        'epub'
+      );
+
+      // formatReaderDocumentTitle trims semicolon subtitle and very long author-only budget
+      const semiTitle = formatReaderDocumentTitle(
+        'An Extremely Long Treatise on Classical Mechanics; Or, Notes on Celestial Dynamics and Fluxions',
+        'Isaac Newton'
+      );
+      expect(semiTitle.length).toBeLessThanOrEqual(78);
+      const hugeAuthorTitle = formatReaderDocumentTitle(
+        'A Very Long Literary History of the Nineteenth Century World',
+        'Bartholomew Maximilian vonSchwarzenegger-Habsburg-Lorraine'
+      );
+      expect(hugeAuthorTitle.length).toBeLessThanOrEqual(78);
+    });
   });
 
   describe('formatAuthorLifespan', () => {

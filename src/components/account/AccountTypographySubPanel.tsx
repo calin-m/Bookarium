@@ -2,10 +2,10 @@
 
 /**
  * @module src/components/account/AccountTypographySubPanel
- * @scope Account Hub Reader Typography, Layout, Spoiler Shield, Exit Bookmark Reminder, and 3-mode `Default Page Turn Animation` (`3D Flip` | `Fade` | `Off`) panel with live Specimen Preview (`Test Flip`).
- * @invariant Keep `Test Flip` aligned with `ReaderSurface` by reusing `ReaderPageCurlOverlay` (`variant="specimen"`), leave `[data-testid="preferences-typography-preview"]` untransformed in `'3d'` mode, apply `'fade'` / `'off'` classes declaratively, and honor OS `prefers-reduced-motion: reduce` on interactive preview turns.
+ * @scope Account Hub Reader Typography, Layout (`Single Page` | `2-Page Spread`), Spoiler Shield, Exit Bookmark Reminder, and 3-mode `Default Page Turn Animation` (`3D Flip` | `Fade` | `Off`) panel with live Specimen Preview (`Test Flip`).
+ * @invariant Keep `Test Flip` aligned with `ReaderSurface` by reusing `ReaderPageCurlOverlay` (`variant="specimen"`), leave `[data-testid="preferences-typography-preview"]` untransformed in `'3d'` mode, render a compact 2-column open-book preview when `pageLayout === 'spread' && readingMode === 'paginated'`, apply `'fade'` / `'off'` classes declaratively, and honor OS `prefers-reduced-motion: reduce` on interactive preview turns.
  * @rationale Sharing `ReaderPageCurlOverlay` across Reader and Account Studio prevents preview/reader drift and duplicates zero animation logic.
- * @adr ADR-080, ADR-087
+ * @adr ADR-080, ADR-087, ADR-096
  */
 
 import React, { useState, useEffect } from 'react';
@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import {
   READER_FONT_CONFIG,
+  READER_PAGE_LAYOUT_CONFIG,
   READER_PAGE_TRANSITION_CONFIG,
 } from '@/config/reader-config';
 import { getReaderTheme, READER_FONT_FAMILY_CLASS } from '@/config/reader-themes';
@@ -29,6 +30,7 @@ import type {
   ReaderFontFamily,
   ReaderReadingMode,
   ReaderColumnWidth,
+  ReaderPageLayout,
   ReaderPageTransition,
 } from '@/stores/useReaderStore';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
@@ -50,6 +52,8 @@ export interface AccountTypographySubPanelProps {
   onColumnWidthChange: (width: ReaderColumnWidth) => void;
   pageTransition?: ReaderPageTransition;
   onPageTransitionChange?: (transition: ReaderPageTransition) => void;
+  pageLayout?: ReaderPageLayout;
+  onPageLayoutChange?: (layout: ReaderPageLayout) => void;
   spoilerShieldEnabled: boolean;
   onSpoilerShieldChange: (enabled: boolean) => void;
   exitBookmarkReminderEnabled?: boolean;
@@ -79,6 +83,8 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
   onColumnWidthChange,
   pageTransition = READER_PAGE_TRANSITION_CONFIG.DEFAULT_TRANSITION,
   onPageTransitionChange = () => {},
+  pageLayout = READER_PAGE_LAYOUT_CONFIG.DEFAULT_LAYOUT,
+  onPageLayoutChange,
   spoilerShieldEnabled,
   onSpoilerShieldChange,
   exitBookmarkReminderEnabled = true,
@@ -185,7 +191,21 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
             }}
             className={`relative z-10 p-4 rounded-xl border transition-colors duration-150 ${previewSurfaceClass} ${fontClass} ${specimenTransitionClass}`.trim()}
           >
-            <p className="select-none">{SPECIMEN_QUOTES[specimenIndex]}</p>
+            {pageLayout === 'spread' && readingMode === 'paginated' ? (
+              <div
+                data-testid="preferences-spread-preview"
+                className="grid grid-cols-2 gap-6 relative select-none"
+              >
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-px opacity-45 border-r ${previewTheme.border}`}
+                />
+                <p className="min-w-0 pr-1">{SPECIMEN_QUOTES[0]}</p>
+                <p className="min-w-0 pl-1">{SPECIMEN_QUOTES[1]}</p>
+              </div>
+            ) : (
+              <p className="select-none">{SPECIMEN_QUOTES[specimenIndex]}</p>
+            )}
           </div>
         </div>
       </div>
@@ -396,6 +416,41 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
           />
         </div>
       </div>
+
+      {/* Default Page Layout */}
+      {onPageLayoutChange && (
+        <div className="space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <label className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span>Default Page Layout</span>
+            </label>
+            <span className="text-[11px] font-mono text-muted-foreground">
+              {pageLayout === 'spread'
+                ? 'Open-Book Spread (>= 1024px)'
+                : 'Single Column'}
+            </span>
+          </div>
+          <SegmentedControl<ReaderPageLayout>
+            value={pageLayout}
+            onChange={onPageLayoutChange}
+            ariaLabel="Default Page Layout"
+            className="grid grid-cols-2 gap-2.5"
+            optionClassName="p-2.5 rounded-xl border text-xs font-mono font-bold transition-colors cursor-pointer"
+            activeClassName="bg-primary/10 border-primary text-primary shadow-xs"
+            inactiveClassName="bg-muted/30 border-border hover:bg-muted text-muted-foreground"
+            options={[
+              { value: 'single', label: 'Single Page' },
+              { value: 'spread', label: '2-Page Spread' },
+            ]}
+          />
+          <p className="text-[11px] font-sans text-muted-foreground leading-relaxed">
+            {readingMode === 'scroll'
+              ? 'Applies when reading in Paged flow on wide desktop or landscape tablet screens.'
+              : 'Displays two facing pages side by side on screens 1024px and wider. Automatically falls back to single page on smaller screens.'}
+          </p>
+        </div>
+      )}
 
       {/* Default Page Turn Animation */}
       <div className="space-y-2">

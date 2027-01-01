@@ -102,7 +102,7 @@ function extractDatabaseCatalog(rootDirPath) {
   };
 
   const writeAuthMap = {
-    profiles: 'No direct client `INSERT`/`DELETE`; `UPDATE` restricted to `14` columns with `auth.uid() = id` + `enforce_profile_immutability()`; public `SELECT` (`15` cols) when `is_public = true`',
+    profiles: 'No direct client `INSERT`/`DELETE`; `UPDATE` restricted to `14` columns with `auth.uid() = id` + `enforce_profile_immutability()`; public `SELECT` (`16` cols) when `is_public = true`',
     bookshelves: '`auth.uid() = user_id` (`DELETE` enforces `AND is_default = false`; `BEFORE UPDATE` locks `id`, `user_id`, `is_default`, `created_at` via `enforce_bookshelf_immutability()`; public `SELECT` when `is_public = true`)',
     books: '`TO service_role` Only (`catalog-sync.yml`, `quotes-sync.yml`, CLI)',
     catalog_taxonomies: '`TO service_role` Only (`catalog-sync.yml`, CLI)',
@@ -113,7 +113,7 @@ function extractDatabaseCatalog(rootDirPath) {
   };
 
   const descMap = {
-    profiles: 'User profile display name, `@username` handle, bio with optional highlighted volume attribution (`bio_book_id`, `bio_book_title`, `bio_book_author`), unified `preferences` JSONB, and server-managed `deletion_requested_at` challenge timestamp (`15`-col public `GRANT SELECT` & `14`-col `GRANT UPDATE`; direct client `INSERT`/`DELETE` revoked; owner hydrates full row via `public.get_own_profile()`, public `/u/[username]` resolves via index-aligned `public.get_public_profile_by_username()`, immutable `id`/`created_at`/`deletion_requested_at` locked via `enforce_profile_immutability()` `BEFORE INSERT OR UPDATE`, and privacy-scoped fellowship hydration via `public.get_fellow_profiles()`).',
+    profiles: 'User profile display name, `@username` handle, bio with optional highlighted volume attribution (`bio_book_id`, `bio_book_title`, `bio_book_author`), double-opt-in `show_in_directory` flag (default `false`), unified `preferences` JSONB, and server-managed `deletion_requested_at` challenge timestamp (`16`-col public `GRANT SELECT` & `14`-col `GRANT UPDATE`; direct client `INSERT`/`DELETE` revoked; owner hydrates full row via `public.get_own_profile()`, public `/u/[username]` resolves via index-aligned `public.get_public_profile_by_username()`, opted-in directory lists via `public.get_public_scholar_directory()`, immutable `id`/`created_at`/`deletion_requested_at` locked via `enforce_profile_immutability()` `BEFORE INSERT OR UPDATE`, and privacy-scoped fellowship hydration via `public.get_fellow_profiles()`).',
     bookshelves: 'Default master "General" shelf and custom user-created named shelves (non-blank trimmed names bounded `1..100`; client `DELETE` RLS enforces `is_default = false`, and `enforce_bookshelf_immutability()` `BEFORE UPDATE` locks `id`, `user_id`, `is_default`, and `created_at`).',
     bookshelf_items: 'Normalized shelf-to-volume links (`PRIMARY KEY (bookshelf_id, book_id)`, validated `book_id` `1..10,000,000` `CHECK`) with user-scoped cascade indexing and live `public.books` metadata hydration.',
     user_favorites: 'Cross-device synchronized favorited volume IDs (`PRIMARY KEY (user_id, book_id)`, validated `book_id` `1..10,000,000` `CHECK`) hydrated authoritatively from `public.books`.',
@@ -148,6 +148,7 @@ function extractDatabaseCatalog(rootDirPath) {
   // Extract explicit CREATE [UNIQUE] INDEX definitions from supabase/schema.sql
   const indexDescMap = {
     unique_profile_username_lower: 'Case-insensitive partial unique index (`lower(trim(username)) WHERE username IS NOT NULL`) enforcing globally unique scholar `@username` handles (superseding redundant `profiles_username_key` and accelerating `get_public_profile_by_username()` & `invite_scholar_by_username()`).',
+    idx_profiles_public_directory: 'Partial B-Tree index on `(updated_at DESC, id ASC) WHERE is_public = true AND show_in_directory = true AND username IS NOT NULL` backing the 10-page Edge-cached `get_public_scholar_directory()` RPC without scanning private profiles.',
     unique_user_default_bookshelf: 'Partial unique index (`(user_id) WHERE is_default = true`) guaranteeing each scholar has at most one master `General` shelf.',
     unique_user_shelf_name: 'Case-insensitive composite unique index (`(user_id, lower(trim(name)))`) preventing duplicate custom shelf names per user.',
     idx_bookshelf_items_user_id: 'Composite B-Tree index on `(user_id, book_id)` accelerating user-scoped shelf item queries, `O(log N)` `executeMoveBookToShelf` lookups, and cascading account deletion.',
@@ -227,6 +228,11 @@ function extractDatabaseCatalog(rootDirPath) {
       targetTables: '`public.user_reading_habits`, `public.profiles`',
       description:
         'Privacy-gated read-only public habit projection honoring `show_streak` and `show_challenge` independently (`current_streak`, `longest_streak`, `active_days`, `annual_goal`, `completed_books_count`) with 1D array guards and `DATE \'1970-01-01\' <= d <= CURRENT_DATE + 1` filtering (preventing BC date underflow) without exposing raw `active_dates[]` or duration telemetry (`STABLE SECURITY DEFINER`, `SET search_path = \'\'`, `REVOKE EXECUTE FROM PUBLIC`, granted to `anon, authenticated`).',
+    },
+    get_public_scholar_directory: {
+      targetTables: '`public.profiles`, `public.user_accolades`, `public.bookshelves`',
+      description:
+        'Double-opt-in read-only public scholar directory RPC (`WHERE is_public = true AND show_in_directory = true AND username IS NOT NULL`) backed by `idx_profiles_public_directory`, clamping `p_limit` to `1..24` and `p_offset` to `0..216`, returning non-bio showcase DTOs (up to `3` pinned accolades + public custom-shelf count), and omitting `bio`, `preferences`, `id`, and `deletion_requested_at` (`STABLE SECURITY DEFINER`, `SET search_path = \'\'`, `REVOKE EXECUTE FROM PUBLIC`, granted to `anon, authenticated`).',
     },
     get_fellow_profiles: {
       targetTables: '`public.profiles`, `public.reader_circles`, `public.symposium_sessions`',
@@ -409,7 +415,7 @@ function extractNodeEcosystemCatalog(rootDirPath, totalSuites = 456) {
     '@types/react': 'TypeScript definitions for React 19 core primitives.',
     '@types/react-dom': 'TypeScript definitions for React DOM.',
     '@vitejs/plugin-react': 'Fast React transform plugin for Vitest test execution.',
-    '@vitest/coverage-v8': 'Native V8 code coverage provider enforcing tiered 95/95/92/85% test thresholds.',
+    '@vitest/coverage-v8': 'Native V8 code coverage provider enforcing tiered 96/96/93/86% test thresholds.',
     '@vitest/ui': 'Interactive graphical browser interface for Vitest execution.',
     concurrently: 'Parallel task orchestration for dev servers, watchers, and browser launchers.',
     eslint: 'Pluggable static analysis linter enforcing code quality and type safety.',
@@ -763,6 +769,12 @@ function extractNodeScriptsCatalog(
       name: 'eslint-rules/boundary-policy-and-test-rules.js',
       npmCommand: '_Internal ESLint Boundary, Policy & Test Rules Library_',
     },
+    'scripts/build-dictionary-shards.js': {
+      name: 'build-dictionary-shards.js',
+      npmCommand: '`node scripts/build-dictionary-shards.js --input=<file> [--out-dir=<dir>] [--upload]`',
+      responsibility:
+        'Zero-dependency offline CLI compiling public-domain Webster\'s 1913 (`#29765`) text or JSON seed lexicons into bounded 2-letter gzipped dictionary shards (`dict/en/<prefix>.json.gz`, max `3` definitions/word, max `240` chars/def, `<= 512 KiB` uncompressed/shard) with optional `--upload` over shared `scripts/lib/r2-sigv4.js` AWS SigV4 `PUT` at concurrency `8`.',
+    },
     'scripts/lib/catalog/rdf-csv-parsers.js': {
       name: 'lib/catalog/rdf-csv-parsers.js',
       npmCommand: '_Internal Catalog RDF/CSV Parsers Library_',
@@ -922,9 +934,9 @@ function extractWorkspaceConfigAndGovernanceCatalog(
     {
       name: 'vitest.config.mts',
       file: 'vitest.config.mts',
-      layer: 'Vitest Runner & Tiered V8 Coverage Gate (95/95/92/85)',
+      layer: 'Vitest Runner & Tiered V8 Coverage Gate (96/96/93/86)',
       responsibility:
-        `Configures dual-project Vitest 5 execution over a shared Vite server (\`node\` project for \`${nodeSuites}\` pure-domain/API/script suites via \`src/test/setup-node.ts\` + \`jsdom\` 31 project for \`${jsdomSuites}\` DOM/React suites via \`src/test/setup.ts\`), environment-aware \`maxWorkers\` (\`4\` in CI / capped at \`8\` locally), and hard V8 coverage thresholds (\`lines: 95%\`, \`statements: 95%\`, \`functions: 92%\`, \`branches: 85%\`).`,
+        `Configures dual-project Vitest 5 execution over a shared Vite server (\`node\` project for \`${nodeSuites}\` pure-domain/API/script suites via \`src/test/setup-node.ts\` + \`jsdom\` 31 project for \`${jsdomSuites}\` DOM/React suites via \`src/test/setup.ts\`), environment-aware \`maxWorkers\` (\`4\` in CI / capped at \`8\` locally), and hard V8 coverage thresholds (\`lines: 96%\`, \`statements: 96%\`, \`functions: 93%\`, \`branches: 86%\`).`,
     },
     {
       name: '.husky/pre-commit',
@@ -938,7 +950,7 @@ function extractWorkspaceConfigAndGovernanceCatalog(
       file: '.agents/AGENTS.md',
       layer: 'Enterprise Multi-Agent Governance Protocol',
       responsibility:
-        'Canonical specification of Rules 0–10 (Approval-First Execution, Living AST Docs Co-Evolution, Zero-Bloat AST Truth, 95/95/92/85 Co-Located Testing, Public Domain Integrity, Conventional Commits, 7-Gateway Engine, ADRs, Secret Prevention, Idempotent RLS Schema Co-Evolution, and Full-Stack Scalability).',
+        'Canonical specification of Rules 0–10 (Approval-First Execution, Living AST Docs Co-Evolution, Zero-Bloat AST Truth, 96/96/93/86 Co-Located Testing, Public Domain Integrity, Conventional Commits, 7-Gateway Engine, ADRs, Secret Prevention, Idempotent RLS Schema Co-Evolution, and Full-Stack Scalability).',
     },
     {
       name: '.agents/hooks.json',
@@ -959,7 +971,7 @@ function extractWorkspaceConfigAndGovernanceCatalog(
       file: '.github/pull_request_template.md',
       layer: 'GitHub Pull Request Verification Checklist',
       responsibility:
-        'Structured PR review template enforcing architectural summary, co-located Vitest coverage (`>= 95%`), and 7-Gateway Pass verification.',
+        'Structured PR review template enforcing architectural summary, co-located Vitest coverage (`96/96/93/86%`), and 7-Gateway Pass verification.',
     },
     {
       name: '.github/dependabot.yml',
@@ -987,7 +999,7 @@ function extractWorkspaceConfigAndGovernanceCatalog(
       file: '.github/ISSUE_TEMPLATE/good_first_issue.yml',
       layer: 'Contributor Onboarding Issue Template',
       responsibility:
-        'Curated starter-task template spanning UI, state, Supabase/API routes, tests, and docs while enforcing the `95%` V8 coverage floor.',
+        'Curated starter-task template spanning UI, state, Supabase/API routes, tests, and docs while enforcing the `96/96/93/86%` V8 coverage floor.',
     },
     {
       name: '.github/ISSUE_TEMPLATE/config.yml',
@@ -1212,8 +1224,10 @@ function generateMarkdown() {
       'Manual-only (`workflow_dispatch`, zero `npm ci`) GitHub Actions utility workflow (`concurrency: cache-purge`, `permissions: contents: read`) allowing operators to selectively invalidate Vercel Edge CDN cache tags (`purge_catalog`, `purge_quotes`, `purge_translations`, `purge_covers`, `purge_book_content`, `purge_book_og` defaulting unchecked with a fail-fast guard requiring at least one checkbox selected), choose `target` (`production` / `preview`), `hard_delete`, and run `dry_run` diagnostics via `scripts/purge-vercel-cache.js`.',
     'catalog-tag-sync.yml':
       'Lightweight (`run-name: Refresh catalog-cache Source Archives (<event> on <branch>)`, `on: push: branches: [master]` + `workflow_dispatch`, zero `npm ci`, zero checkout, `concurrency: catalog-cache-tag-sync`, top-level `permissions: contents: read` with `contents: write` scoped strictly to `sync_tag`) workflow that inspects `catalog-cache` with explicit `GH_REPO` / `--repo` binding (skipping only on `HTTP 404` / `release not found`) and advances `refs/tags/catalog-cache` in place (`PATCH` with `force: true`) so GitHub Release `Source code (zip)` and `(tar.gz)` stay aligned with `master` without touching `gutenberg-catalog-cache.json.gz` or `.sha256` snapshots.',
+    'supabase-keepalive.yml':
+      'Lightweight twice-weekly scheduled keep-alive & synthetic uptime probe (`cron: 13 4 * * 1,4` Mondays & Thursdays `04:13 UTC` + `workflow_dispatch`, zero checkout, zero `npm ci`, zero `service_role`, `concurrency: supabase-keepalive`, `permissions: contents: read`, `timeout-minutes: 5`) executing a read-only `GET /rest/v1/catalog_taxonomies?select=slug&limit=1` anon probe (preventing Supabase Free 7-day inactivity pauses) and `GET /api/books?limit=1` live-app JSON envelope verification.',
     'ci.yml':
-      'Continuous Integration pipeline (`concurrency: ci-<workflow>-<ref>`, PR-only `cancel-in-progress`, `timeout-minutes: 25`, SHA-pinned actions, `permissions: contents: read`) executing the 7-Gateway Quality Engine, ESLint zero-warning check, Vitest coverage, production build verification, and deterministic `git diff --exit-code` living-documentation sync enforcement on Node 24.',
+      'Continuous Integration pipeline (`concurrency: ci-<workflow>-<ref>`, PR-only `cancel-in-progress`, SHA-pinned actions, `permissions: contents: read`) running two parallel jobs: `validate` (`25m`, 7-Gateway Quality Engine, ESLint zero-warning check, Vitest coverage, production build verification, and deterministic `git diff --exit-code` living-documentation sync enforcement on Node 24) and `schema-verify` (`10m`, ephemeral `postgres:17-alpine` service with `supabase/verify/ci-auth-shim.sql`, 2× `supabase/schema.sql` idempotent apply without `-1`, and 9-group `supabase/verify/ci-schema-assertions.sql`).',
     'codeql.yml':
       'Automated CodeQL SAST workflow (`run-name: CodeQL SAST (<event> on <branch>)`, `push`/`pull_request` on `main`/`master`/`dev` + `cron: 30 1 * * 1`, SHA-pinned actions, `security-events: write`) scanning `javascript-typescript` and `actions` targets into GitHub Security alerts.',
     'dependency-review.yml':

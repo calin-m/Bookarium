@@ -8,11 +8,14 @@
 
 const fs = require('fs');
 const path = require('path');
-const parser = require('@babel/parser');
 const traverseModule = require('@babel/traverse');
 const traverse = traverseModule.default || traverseModule;
 const { compareCodepoint } = require('../cli-common');
-const { getAllSourceFiles, analyzeScriptsDependencyGraph } = require('./dependency-graph');
+const {
+  getAllSourceFiles,
+  analyzeScriptsDependencyGraph,
+  parseModuleAstCached,
+} = require('./dependency-graph');
 const { extractStoreCatalog } = require('./architecture-catalogs');
 
 function unwrapAstExpression(node) {
@@ -147,7 +150,7 @@ function extractCrossBoundaryCouplingCatalog(srcDir, rootDir) {
     const content = fs.readFileSync(abs, 'utf-8');
     let ast = null;
     try {
-      ast = parser.parse(content, {
+      ast = parseModuleAstCached(abs, content, {
         sourceType: 'module',
         plugins: ['typescript', 'jsx'],
       });

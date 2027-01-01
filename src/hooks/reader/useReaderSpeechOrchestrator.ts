@@ -1,9 +1,9 @@
 /**
  * @module src/hooks/reader/useReaderSpeechOrchestrator
  * @scope Focus Reader Read Aloud orchestration hook wrapping `useReaderSpeech`, open/close bar state, lazy viewport-metrics ref registration (`handleRegisterViewportMetricsGetter`), silk-bookmark-aware start sentence resolution (`resolveSpeechStartSentenceIndex`), remote `"Bookmark p. X"` jump-and-speak handoff (`pendingBookmarkSpeechRef`), and active highlight sentence derivation.
- * @invariant Keep `viewportMetricsGetterRef` and `pendingBookmarkSpeechRef` strictly inside callbacks/effects (zero render-phase `.current` reads/writes), trigger auto-start from `pendingBookmarkSpeechRef` only once the active chapter and page match the target bookmark coordinates, and retain `highlightedSentence` while paused whenever `speechHighlightEnabled` is active.
+ * @invariant Keep `viewportMetricsGetterRef` and `pendingBookmarkSpeechRef` strictly inside callbacks/effects (zero render-phase `.current` reads/writes), treat pinned bookmarks on either visible spread leaf (`currentChapterPage` or `visibleRightChapterPage`) as local, trigger auto-start from `pendingBookmarkSpeechRef` only once the active chapter and visible page pair match the target bookmark coordinates, and retain `highlightedSentence` while paused whenever `speechHighlightEnabled` is active.
  * @rationale Consolidating Read Aloud state, viewport-offset bridging, and remote bookmark jump sequencing in a focused hook removes ~160 lines of speech orchestration from `BookReaderClient` without altering Web Speech lifecycle guarantees.
- * @adr ADR-012, ADR-068, ADR-089
+ * @adr ADR-012, ADR-068, ADR-089, ADR-096
  */
 
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
@@ -35,6 +35,7 @@ export interface UseReaderSpeechOrchestratorOptions {
   isNextDisabled: boolean;
   activeChapterIndex: number;
   currentChapterPage: number;
+  visibleRightChapterPage?: number | null;
   bookmarkRow: number;
   bookmarkText?: string;
   resolvedPinnedBookmark: PinnedBookmarkCoord | null;
@@ -74,6 +75,7 @@ export function useReaderSpeechOrchestrator({
   isNextDisabled,
   activeChapterIndex,
   currentChapterPage,
+  visibleRightChapterPage = null,
   bookmarkRow,
   bookmarkText,
   resolvedPinnedBookmark,
@@ -163,16 +165,20 @@ export function useReaderSpeechOrchestrator({
     if (!resolvedPinnedBookmark || resolvedPinnedBookmark.bookmarkRow <= 0) {
       return undefined;
     }
+    const isVisibleOnCurrentSpread =
+      resolvedPinnedBookmark.chapterPage === currentChapterPage ||
+      (visibleRightChapterPage != null &&
+        resolvedPinnedBookmark.chapterPage === visibleRightChapterPage);
     const isRemote =
       resolvedPinnedBookmark.chapterIndex !== activeChapterIndex ||
-      (readingMode === 'paginated' &&
-        resolvedPinnedBookmark.chapterPage !== currentChapterPage);
+      (readingMode === 'paginated' && !isVisibleOnCurrentSpread);
     return isRemote ? resolvedPinnedBookmark.chapterPage : undefined;
   }, [
     resolvedPinnedBookmark,
     activeChapterIndex,
     readingMode,
     currentChapterPage,
+    visibleRightChapterPage,
   ]);
 
   const handleToggleSpeech = useCallback(() => {
@@ -227,10 +233,13 @@ export function useReaderSpeechOrchestrator({
   useEffect(() => {
     const pending = pendingBookmarkSpeechRef.current;
     if (!pending) return;
+    const isPendingPageVisible =
+      currentChapterPage === pending.chapterPage ||
+      (visibleRightChapterPage != null &&
+        visibleRightChapterPage === pending.chapterPage);
     if (
       activeChapterIndex !== pending.chapterIndex ||
-      (readingMode === 'paginated' &&
-        currentChapterPage !== pending.chapterPage)
+      (readingMode === 'paginated' && !isPendingPageVisible)
     ) {
       return;
     }
@@ -248,6 +257,7 @@ export function useReaderSpeechOrchestrator({
   }, [
     activeChapterIndex,
     currentChapterPage,
+    visibleRightChapterPage,
     readingMode,
     textToRead,
     speechSentenceSpans,

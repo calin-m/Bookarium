@@ -38,6 +38,7 @@ import { Footer } from '@/components/presentation/Footer';
 import { EditorialUnderlineTabs } from '@/components/ui/EditorialUnderlineTabs';
 import { AccountIdentityCard } from '@/components/account/AccountIdentityCard';
 import { AccountHabitsCard } from '@/components/account/AccountHabitsCard';
+import { SeasonalChallengesCard } from '@/components/account/SeasonalChallengesCard';
 import { AccountAccoladesCard } from '@/components/account/AccountAccoladesCard';
 import { AccountPublicProfileSection } from '@/components/account/AccountPublicProfileSection';
 import { AccountSymposiumSection } from '@/components/account/AccountSymposiumSection';
@@ -517,7 +518,11 @@ function AccountDashboardContent() {
                 profile={profile}
                 onUpdateProfile={updateProfile}
               />
-              <AccountSymposiumSection userId={user.id} />
+              <AccountSymposiumSection
+                userId={user.id}
+                ownerUsername={profile?.username}
+                ownerIsPublic={Boolean(profile?.is_public)}
+              />
             </section>
 
             {/* Tab Panel 2: Habits & Accolades (Stacked Un-Tabbed Flow) */}
@@ -537,6 +542,7 @@ function AccountDashboardContent() {
                 userId={user.id}
                 completedBooksCount={completedBooksCount}
               />
+              <SeasonalChallengesCard />
               <AccountAccoladesCard
                 userId={user.id}
                 activeCategory={accoladeCategory}

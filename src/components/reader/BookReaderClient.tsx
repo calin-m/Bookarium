@@ -2,10 +2,10 @@
 
 /**
  * @module src/components/reader/BookReaderClient
- * @scope Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, URL coordinate resolution, synced appearance/speech preferences, and delegation to `useReaderSpeechOrchestrator` (bookmark/viewport-aware Read Aloud) and `ReaderOverlaysHost` (lazy `next/dynamic` secondary drawer/modal orchestration + re-exported `preloadReaderDrawers`).
- * @invariant Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook` (gating SSR `initialBook`, `ssrTranslations`, hub links, and `relatedBooks` strictly on `initialBook?.id === numericId` and syncing `document.title` when an offline cached shell opens a different book ID), mount `key={readerKey}` cleanly across edition switches (post-mount preferring `pathnameBookId`), route `.epub`/`.html.zip` volumes (including unshelved offline IndexedDB `archiveBlob` records via `getOfflineBookRecord` format probing ahead of `useBookContent`) through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, flatten all chapter blocks and full `activeChapter.content` in `readingMode === 'scroll'` for rich editions, share one memoized `formatReaderDisplayContent` pass between plain-text `textToRead` and `canAdjustActivePopoverSelection` (using `rawPageText` in rich mode), mirror preference mutations locally before scheduling debounced cloud sync (`createSyncedPreferenceSetter` / `schedulePreferencesCloudSync`), delegate Read Aloud anchoring and remote `"Bookmark p. X"` jumps to `useReaderSpeechOrchestrator`, and delegate all 10 secondary `next/dynamic` drawers/modals (passing `isRichMode` to `ReaderControls`) with open-latch mounting to `ReaderOverlaysHost` while keeping `preloadReaderDrawers()` re-exported for online idle and offline download pre-warming.
- * @rationale Isolating stateful reader orchestration from static SSR metadata shells and delegating Read Aloud and secondary overlay trees keeps the primary reader workspace focused while preserving offline PWA drawer availability.
- * @adr ADR-012, ADR-016, ADR-018, ADR-058, ADR-068, ADR-089, ADR-090
+ * @scope Interactive unabridged book reader workspace (`BookReaderClient`) orchestrating plain-text (`useBookContent`) and `.epub`/`.html.zip` archive (`useRichBookArchive`) reading, optional responsive dual-page open-book spreads (`useSpreadViewport` >= `1024px`), URL coordinate resolution, synced appearance/speech preferences, and delegation to `useReaderSpeechOrchestrator` (bookmark/viewport-aware Read Aloud) and `ReaderOverlaysHost` (lazy `next/dynamic` secondary drawer/modal orchestration + re-exported `preloadReaderDrawers`).
+ * @invariant Guard persisted store hydration behind `useHasMounted` for zero SSR mismatch, derive numeric book IDs deterministically from URL path/params or `initialBook` (gating SSR `initialBook`, `ssrTranslations`, hub links, and `relatedBooks` strictly on `initialBook?.id === numericId` and syncing `document.title` when an offline cached shell opens a different book ID), mount `key={readerKey}` cleanly across edition switches (post-mount preferring `pathnameBookId`), route `.epub`/`.html.zip` volumes (including unshelved offline IndexedDB `archiveBlob` records via `getOfflineBookRecord` format probing ahead of `useBookContent`) through `useRichBookArchive` + `buildPaginatedRichChapters` synchronous typography pagination, flatten all chapter blocks and full `activeChapter.content` in `readingMode === 'scroll'` for rich editions, activate `isSpreadActive` strictly when `hasMounted && readingMode === 'paginated' && pageLayout === 'spread' && isSpreadViewport` without mutating stored `pageLayout` on narrow viewports, share memoized `formatReaderDisplayContent` passes across plain-text `textToRead`, spread TTS offset splitting, and `canAdjustActivePopoverSelection` (checking left or right visible leaf), mirror preference mutations locally before scheduling debounced cloud sync (`createSyncedPreferenceSetter` / `schedulePreferencesCloudSync`), delegate Read Aloud anchoring and remote `"Bookmark p. X"` jumps to `useReaderSpeechOrchestrator`, and delegate all 11 secondary `next/dynamic` drawers/modals (passing `isRichMode`, `pageLayout`, `isSpreadViewport`, and `isSpreadActive` to `ReaderControls`) with open-latch mounting to `ReaderOverlaysHost` while keeping `preloadReaderDrawers()` re-exported for online idle and offline download pre-warming.
+ * @rationale Isolating stateful reader orchestration from static SSR metadata shells and delegating Read Aloud and secondary overlay trees keeps the primary reader workspace focused while preserving offline PWA drawer availability and dual-page spread coordinate parity.
+ * @adr ADR-012, ADR-016, ADR-018, ADR-058, ADR-068, ADR-089, ADR-090, ADR-096
  */
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -63,6 +63,7 @@ import { useReaderBookIdentity } from '@/hooks/reader/useReaderBookIdentity';
 import { useReaderCloudSync } from '@/hooks/reader/useReaderCloudSync';
 import { useReaderKeyboardShortcuts } from '@/hooks/reader/useReaderKeyboardShortcuts';
 import { useReaderSurfaceAnnotations } from '@/hooks/reader/useReaderSurfaceAnnotations';
+import { useSpreadViewport } from '@/hooks/reader/useSpreadViewport';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { usePerformanceTier } from '@/hooks/usePerformanceTier';
 import { useShallow } from 'zustand/react/shallow';
@@ -187,6 +188,7 @@ function BookReaderContent({
     readingMode,
     columnWidth,
     pageTransition,
+    pageLayout,
     setFontSize,
     setLineHeight,
     setFontFamily,
@@ -195,7 +197,14 @@ function BookReaderContent({
     setReadingMode,
     setColumnWidth,
     setPageTransition,
+    setPageLayout,
   } = useHydratedReaderAppearance();
+  const isSpreadViewport = useSpreadViewport();
+  const isSpreadActive =
+    hasMounted &&
+    readingMode === 'paginated' &&
+    pageLayout === 'spread' &&
+    isSpreadViewport;
 
   // Persistent User Preferences
   const {
@@ -248,9 +257,20 @@ function BookReaderContent({
       brightness,
       readingMode,
       columnWidth,
+      pageLayout,
       pageTransition,
     }),
-    [theme, fontFamily, fontSize, lineHeight, brightness, readingMode, columnWidth, pageTransition]
+    [
+      theme,
+      fontFamily,
+      fontSize,
+      lineHeight,
+      brightness,
+      readingMode,
+      columnWidth,
+      pageLayout,
+      pageTransition,
+    ]
   );
 
   const isAtReaderFactoryDefaults = useMemo(
@@ -648,10 +668,15 @@ function BookReaderContent({
     setBookmarkRow,
     activeChapter,
     activeChapterPageCount,
+    spreadLeftPage,
+    spreadRightPage,
     currentPageText,
+    rightPageText,
+    bookmarkSide,
     prevPagePreview,
     nextPagePreview,
     currentGlobalPage,
+    currentGlobalRightPage,
     volumeProgress,
     resumeNotice,
     dismissResumeNotice,
@@ -670,6 +695,7 @@ function BookReaderContent({
     totalVolumePages,
     fontSize,
     readingMode,
+    isSpreadActive,
     readingStatus,
     initialPosition,
     bookMetadata: positionBookMetadata,
@@ -691,7 +717,8 @@ function BookReaderContent({
     bookFellowAnnotations,
     spoilerShieldEnabled,
     activeChapterIndex,
-    currentChapterPage,
+    currentChapterPage: spreadLeftPage,
+    spreadRightChapterPage: isSpreadActive ? spreadRightPage : null,
     furthestReadPosition,
     prevPagePreview,
     nextPagePreview,
@@ -726,7 +753,8 @@ function BookReaderContent({
     bookAuthor: resolvedIdentity.author,
     userId: user?.id,
     activeChapterIndex,
-    currentChapterPage,
+    currentChapterPage: spreadLeftPage,
+    visibleRightChapterPage: isSpreadActive ? spreadRightPage : null,
     activeChapterAnnotations,
     activeChapterFellowAnnotations,
     addAnnotation,
@@ -743,7 +771,7 @@ function BookReaderContent({
         rawPageText,
         activeChapter,
         activeChapterIndex,
-        currentChapterPage,
+        spreadLeftPage,
         readingMode,
         hasTitleOrAuthor
       ),
@@ -751,7 +779,30 @@ function BookReaderContent({
       rawPageText,
       activeChapter,
       activeChapterIndex,
-      currentChapterPage,
+      spreadLeftPage,
+      readingMode,
+      hasTitleOrAuthor,
+    ]
+  );
+
+  const formattedRightPlainText = useMemo(
+    () =>
+      !isSpreadActive || spreadRightPage === null || !rightPageText
+        ? ''
+        : formatReaderDisplayContent(
+            rightPageText,
+            activeChapter,
+            activeChapterIndex,
+            spreadRightPage,
+            readingMode,
+            hasTitleOrAuthor
+          ),
+    [
+      isSpreadActive,
+      spreadRightPage,
+      rightPageText,
+      activeChapter,
+      activeChapterIndex,
       readingMode,
       hasTitleOrAuthor,
     ]
@@ -762,19 +813,35 @@ function BookReaderContent({
     if (!selectionPopover.activeAnnotation || selectionPopover.isFellowOnly) {
       return false;
     }
-    const visibleText = isRichMode ? rawPageText : formattedPlainText;
-    return Boolean(
+    const visibleLeftText = isRichMode ? rawPageText : formattedPlainText;
+    if (
       resolveInitialSelectionOffsets(
-        visibleText,
+        visibleLeftText,
         selectionPopover.activeAnnotation.selectedText
       )
-    );
+    ) {
+      return true;
+    }
+    if (isSpreadActive && spreadRightPage !== null) {
+      const visibleRightText = isRichMode ? rightPageText : formattedRightPlainText;
+      return Boolean(
+        resolveInitialSelectionOffsets(
+          visibleRightText,
+          selectionPopover.activeAnnotation.selectedText
+        )
+      );
+    }
+    return false;
   }, [
     selectionPopover.activeAnnotation,
     selectionPopover.isFellowOnly,
     isRichMode,
     rawPageText,
     formattedPlainText,
+    isSpreadActive,
+    spreadRightPage,
+    rightPageText,
+    formattedRightPlainText,
   ]);
 
   // Dismiss floating text selection popover and selection adjust overlay whenever a reader drawer is toggled
@@ -873,11 +940,13 @@ function BookReaderContent({
     [richPagination, richArchive, activeChapterIndex, dismissAnnotationTarget, jumpTo]
   );
 
-  const isPrevDisabled = activeChapterIndex === 0 && currentChapterPage === 1;
+  const isPrevDisabled = activeChapterIndex === 0 && spreadLeftPage === 1;
   const isNextDisabled =
     chaptersWithPagination.length > 0 &&
     activeChapterIndex === chaptersWithPagination.length - 1 &&
-    currentChapterPage === activeChapterPageCount;
+    (isSpreadActive
+      ? spreadLeftPage + 1 >= activeChapterPageCount
+      : currentChapterPage === activeChapterPageCount);
 
   const isAtEnd = isNextDisabled && chaptersWithPagination.length > 0;
 
@@ -891,19 +960,26 @@ function BookReaderContent({
       );
     }
     return richPagination?.richPagesByChapter[activeChapterIndex]?.[
-      Math.max(0, currentChapterPage - 1)
+      Math.max(0, spreadLeftPage - 1)
     ];
-  }, [isRichMode, readingMode, richArchive, richPagination, activeChapterIndex, currentChapterPage]);
+  }, [isRichMode, readingMode, richArchive, richPagination, activeChapterIndex, spreadLeftPage]);
+
+  const activeRightRichNodes = useMemo(() => {
+    if (!isRichMode || !isSpreadActive || spreadRightPage === null) return undefined;
+    return richPagination?.richPagesByChapter[activeChapterIndex]?.[
+      Math.max(0, spreadRightPage - 1)
+    ];
+  }, [isRichMode, isSpreadActive, spreadRightPage, richPagination, activeChapterIndex]);
 
   // Active reading content aligned 1:1 with ReaderSurface display prose
-  const textToRead = useMemo(() => {
+  const leftDisplayText = useMemo(() => {
     if (isRichMode) {
       if (readingMode === 'scroll') {
         return activeChapter?.content ?? rawPageText;
       }
       return (
         richPagination?.chaptersWithPagination[activeChapterIndex]?.pages?.[
-          Math.max(0, currentChapterPage - 1)
+          Math.max(0, spreadLeftPage - 1)
         ] ?? rawPageText
       );
     }
@@ -914,10 +990,37 @@ function BookReaderContent({
     activeChapter,
     richPagination,
     activeChapterIndex,
-    currentChapterPage,
+    spreadLeftPage,
     rawPageText,
     formattedPlainText,
   ]);
+
+  const rightDisplayText = useMemo(() => {
+    if (!isSpreadActive || spreadRightPage === null) return '';
+    if (isRichMode) {
+      return (
+        richPagination?.chaptersWithPagination[activeChapterIndex]?.pages?.[
+          Math.max(0, spreadRightPage - 1)
+        ] ?? rightPageText
+      );
+    }
+    return formattedRightPlainText;
+  }, [
+    isSpreadActive,
+    spreadRightPage,
+    isRichMode,
+    richPagination,
+    activeChapterIndex,
+    rightPageText,
+    formattedRightPlainText,
+  ]);
+
+  const textToRead = useMemo(() => {
+    if (isSpreadActive && rightDisplayText) {
+      return `${leftDisplayText}\n\n${rightDisplayText}`;
+    }
+    return leftDisplayText;
+  }, [isSpreadActive, leftDisplayText, rightDisplayText]);
   const speechLanguage = resolvedIdentity.languages?.[0] || 'en';
 
   const handleFontSizeChange = useMemo(
@@ -951,6 +1054,10 @@ function BookReaderContent({
   const handlePageTransitionChange = useMemo(
     () => createSyncedPreferenceSetter(setPageTransition),
     [setPageTransition]
+  );
+  const handlePageLayoutChange = useMemo(
+    () => createSyncedPreferenceSetter(setPageLayout),
+    [setPageLayout]
   );
   const handleSpeechRateChange = useMemo(
     () => createSyncedPreferenceSetter(setSpeechRate),
@@ -1001,7 +1108,8 @@ function BookReaderContent({
     isRichMode,
     isNextDisabled,
     activeChapterIndex,
-    currentChapterPage,
+    currentChapterPage: spreadLeftPage,
+    visibleRightChapterPage: isSpreadActive ? spreadRightPage : null,
     bookmarkRow,
     bookmarkText,
     resolvedPinnedBookmark,
@@ -1014,6 +1122,25 @@ function BookReaderContent({
     onOpenSpeech: handleOpenSpeech,
     onBookmarkJump: handleBookmarkJump,
   });
+
+  const isSpeechOnRightLeaf = Boolean(
+    isSpreadActive &&
+      rightDisplayText &&
+      highlightedSentence &&
+      speech.currentSentenceSpan &&
+      speech.currentSentenceSpan.start >= leftDisplayText.length + 2
+  );
+  const leftHighlightedSentence = isSpeechOnRightLeaf ? undefined : highlightedSentence;
+  const rightHighlightedSentence = isSpeechOnRightLeaf ? highlightedSentence : undefined;
+  const leftHighlightedSentenceOffsetRatio = !isSpeechOnRightLeaf && highlightedSentence
+    ? isSpreadActive && rightDisplayText && speech.currentSentenceSpan
+      ? speech.currentSentenceSpan.start / Math.max(1, leftDisplayText.length)
+      : speech.currentSentenceOffsetRatio
+    : undefined;
+  const rightHighlightedSentenceOffsetRatio = isSpeechOnRightLeaf && speech.currentSentenceSpan
+    ? Math.max(0, speech.currentSentenceSpan.start - (leftDisplayText.length + 2)) /
+      Math.max(1, rightDisplayText.length)
+    : undefined;
 
   const areBarsHidden =
     isImmersiveBarsHidden && !activeDrawer && !isSpeechOpen && !selectionPopover.isOpen;
@@ -1177,17 +1304,23 @@ function BookReaderContent({
         lineHeight={lineHeight}
         columnWidth={columnWidth}
         readingMode={readingMode}
+        isSpreadActive={isSpreadActive}
         pageTransition={pageTransition}
         pageTurnDirection={pageTurnDirection}
         pageTurnCount={pageTurnCount}
         chapter={activeChapter}
         currentPageText={currentPageText}
+        rightPageText={isSpreadActive ? rightPageText : ''}
+        rightChapterPage={isSpreadActive ? spreadRightPage : null}
+        leftGlobalPage={currentGlobalPage}
+        rightGlobalPage={isSpreadActive ? currentGlobalRightPage : null}
+        bookmarkSide={bookmarkSide}
         prevPagePreview={prevPagePreview}
         nextPagePreview={nextPagePreview}
         prevPageAnnotations={prevPageAnnotations}
         nextPageAnnotations={nextPageAnnotations}
         prevPageBookmarkRow={prevPageBookmarkRow}
-        chapterPage={currentChapterPage}
+        chapterPage={spreadLeftPage}
         bookmarkRow={bookmarkRow}
         bookmarkText={bookmarkText}
         onBookmarkRowChange={setBookmarkRow}
@@ -1202,6 +1335,7 @@ function BookReaderContent({
         bookId={numericId}
         contentFormat={resolvedEffectiveFormat}
         richPageNodes={activeRichNodes}
+        rightRichPageNodes={activeRightRichNodes}
         richCurrentDocPath={richArchive?.chapters[activeChapterIndex]?.sourceDocPath}
         onNavigateFragment={handleNavigateFragment}
         pendingFragmentTarget={pendingFragmentTarget}
@@ -1209,7 +1343,7 @@ function BookReaderContent({
         suppressChapterBanner={
           isRichMode &&
           Boolean(richArchive?.chapters[activeChapterIndex]?.startsWithHeading) &&
-          (readingMode === 'scroll' || currentChapterPage === 1)
+          (readingMode === 'scroll' || spreadLeftPage === 1)
         }
         bookSubjects={loadingSubjects}
         openingHook={loadingOpeningHook}
@@ -1223,10 +1357,13 @@ function BookReaderContent({
         onFontSizeChange={handleFontSizeChange}
         onTapSurface={handleTapReaderSurface}
         isSpeechOpen={isSpeechOpen}
-        highlightedSentence={highlightedSentence}
-        highlightedSentenceOffsetRatio={speech.currentSentenceOffsetRatio}
+        highlightedSentence={leftHighlightedSentence}
+        highlightedSentenceOffsetRatio={leftHighlightedSentenceOffsetRatio}
+        rightHighlightedSentence={rightHighlightedSentence}
+        rightHighlightedSentenceOffsetRatio={rightHighlightedSentenceOffsetRatio}
         onRegisterViewportMetricsGetter={handleRegisterViewportMetricsGetter}
         annotations={activeSurfaceAnnotations}
+        rightAnnotations={activeSurfaceAnnotations}
         targetAnnotationId={targetAnnotationId}
         bookmarkJumpNonce={bookmarkJumpNonce}
         onSelectAnnotation={handleSelectAnnotation}
@@ -1239,9 +1376,11 @@ function BookReaderContent({
       {/* Fixed Sticky 0-CLS Bottom Pagination Footer */}
       <ReaderFooter
         globalPage={currentGlobalPage}
+        spreadRightGlobalPage={isSpreadActive ? currentGlobalRightPage : null}
         totalBookPages={totalVolumePages}
         chapterTitle={activeChapter?.displayTitle || activeChapter?.title || 'Volume'}
-        chapterPage={currentChapterPage}
+        chapterPage={spreadLeftPage}
+        spreadRightChapterPage={isSpreadActive ? spreadRightPage : null}
         chapterPageCount={activeChapterPageCount}
         onPrevPage={handlePrevPageWithTargetDismiss}
         onNextPage={handleNextPageWithTargetDismiss}
@@ -1291,7 +1430,11 @@ function BookReaderContent({
         readingMode={readingMode}
         columnWidth={columnWidth}
         pageTransition={pageTransition}
+        pageLayout={pageLayout}
+        isSpreadViewport={isSpreadViewport}
+        isSpreadActive={isSpreadActive}
         isRichMode={isRichMode}
+        bookLanguage={speechLanguage}
         onFontSizeChange={handleFontSizeChange}
         onLineHeightChange={handleLineHeightChange}
         onFontFamilyChange={handleFontFamilyChange}
@@ -1300,6 +1443,7 @@ function BookReaderContent({
         onReadingModeChange={handleReadingModeChange}
         onColumnWidthChange={handleColumnWidthChange}
         onPageTransitionChange={handlePageTransitionChange}
+        onPageLayoutChange={handlePageLayoutChange}
         hasCustomDefaults={Boolean(customDefaults)}
         isAtReaderCustomDefaults={isAtReaderCustomDefaults}
         isAtReaderFactoryDefaults={isAtReaderFactoryDefaults}
@@ -1409,7 +1553,9 @@ function BookReaderContent({
         data-testid="reader-page-live-status"
       >
         {readingMode === 'paginated' && activeChapter
-          ? `${activeChapter.title || `Section ${activeChapterIndex + 1}`}, Page ${currentChapterPage} of ${activeChapterPageCount}`
+          ? isSpreadActive && spreadRightPage !== null
+            ? `${activeChapter.title || `Section ${activeChapterIndex + 1}`}, Pages ${spreadLeftPage}–${spreadRightPage} of ${activeChapterPageCount}`
+            : `${activeChapter.title || `Section ${activeChapterIndex + 1}`}, Page ${spreadLeftPage} of ${activeChapterPageCount}`
           : ''}
       </span>
 

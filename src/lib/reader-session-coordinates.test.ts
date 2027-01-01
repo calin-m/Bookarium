@@ -7,6 +7,8 @@ import {
   shouldAdoptIncomingReadingPosition,
   resolveChapterPages,
   resolveAdjacentPagePreviews,
+  alignPageToSpreadStart,
+  resolveSpreadPair,
   computeVolumeProgress,
   computeNextPinnedBookmark,
   computePageTurnDirection,
@@ -117,6 +119,51 @@ describe('reader-session-coordinates', () => {
       chapterIndex: 1,
       chapterPage: 1,
       text: 'Chapter two page one.',
+    });
+  });
+
+  it('aligns dual-page spread coordinates to chapter-aligned odd/even pairs', () => {
+    expect(alignPageToSpreadStart(1, 5)).toBe(1);
+    expect(alignPageToSpreadStart(2, 5)).toBe(1);
+    expect(alignPageToSpreadStart(4, 5)).toBe(3);
+    expect(alignPageToSpreadStart(5, 5)).toBe(5);
+    expect(alignPageToSpreadStart(99, 5)).toBe(5);
+
+    expect(resolveSpreadPair(2, 5, false)).toEqual({
+      leftPage: 2,
+      rightPage: null,
+      maxVisiblePage: 2,
+    });
+    expect(resolveSpreadPair(2, 5, true)).toEqual({
+      leftPage: 1,
+      rightPage: 2,
+      maxVisiblePage: 2,
+    });
+    expect(resolveSpreadPair(5, 5, true)).toEqual({
+      leftPage: 5,
+      rightPage: null,
+      maxVisiblePage: 5,
+    });
+  });
+
+  it('persists right-leaf targetChapterPage and targetGlobalPage when pinning bookmarks', () => {
+    const res = computeNextPinnedBookmark({
+      prev: null,
+      restored: null,
+      row: 4,
+      nextBookmarkText: 'Right leaf sentence',
+      activeChapterIndex: 0,
+      currentChapterPage: 1,
+      currentGlobalPage: 1,
+      targetChapterPage: 2,
+      targetGlobalPage: 2,
+    });
+    expect(res.nextPinned).toMatchObject({
+      chapterIndex: 0,
+      chapterPage: 2,
+      globalPage: 2,
+      bookmarkRow: 4,
+      bookmarkText: 'Right leaf sentence',
     });
   });
 

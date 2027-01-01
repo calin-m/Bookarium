@@ -386,7 +386,7 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: '9-Rule `bookarium-security` AST Request-Taint Engine, OWASP Account Security, Rule 9 Account Deletion Parity & 4-Wave Modular Decomposition (`bookarium-security.js` & `verify-build.js`)',
-        description: `Custom 9-rule ESLint & Babel AST security and intra-procedural request-taint plugin (\`scripts/eslint-rules/bookarium-security.js\`), OWASP current-password re-authentication & inline recovery (\`useAccountSecurityActions.ts\`, \`AccountSecuritySection.tsx\`), atomic 12-table + \`storage.objects\` server-side erasure (\`public.delete_current_user()\`) with automated \`Pass 0.75\` Rule 9 Account Deletion Parity enforcement, modular component/hook/cloud-sync decomposition, and \`100%\` 1:1 co-located test coverage across \`${totalSuitesCount}\` suites (\`95/95/92/85\` V8 coverage floor).`,
+        description: `Custom 9-rule ESLint & Babel AST security and intra-procedural request-taint plugin (\`scripts/eslint-rules/bookarium-security.js\`), OWASP current-password re-authentication & inline recovery (\`useAccountSecurityActions.ts\`, \`AccountSecuritySection.tsx\`), atomic 12-table + \`storage.objects\` server-side erasure (\`public.delete_current_user()\`) with automated \`Pass 0.75\` Rule 9 Account Deletion Parity enforcement, modular component/hook/cloud-sync decomposition, and \`100%\` 1:1 co-located test coverage across \`${totalSuitesCount}\` suites (\`96/96/93/86\` V8 coverage floor).`,
         check: () =>
           fileExists('scripts/eslint-rules/bookarium-security.js') &&
           fileExists('src/hooks/useAccountSecurityActions.ts') &&
@@ -442,9 +442,9 @@ const ROADMAP_MILESTONES = [
   {
     id: 'm11',
     title: 'Milestone 11: Literary Compendium Atlas, Persistent App Shell & Resilient Scholar Preferences',
-    version: 'Completed — v2.9.x',
+    version: 'Completed — v2.9.x–v2.10.0',
     badge: 'https://img.shields.io/badge/Milestone-Completed-teal?style=flat-square',
-    description: 'Interactive `/compendium` Reference Atlas with persistent app-shell navigation chrome and cross-surface deep-linking, paired with unified 19-key cloud/guest preferences, cross-tab sync, and surgical public profile cache revalidation.',
+    description: 'Interactive `/compendium` Reference Atlas with persistent app-shell navigation chrome and cross-surface deep-linking, paired with unified 19-key cloud/guest preferences, cross-tab sync, surgical public profile cache revalidation, and AI discoverability/cache/security hardening.',
     features: [
       {
         title: '[v2.9.198] Literary Compendium Reference Atlas (`/compendium`), Collection & Author Statistics, Timeline Histogram & Persistent App Shell',
@@ -462,6 +462,15 @@ const ROADMAP_MILESTONES = [
           fileExists('src/components/account/AccountLibraryDefaultsSubPanel.tsx') &&
           fileExists('src/lib/preferences-cross-tab.ts') &&
           fileExists('src/app/api/profiles/revalidate/route.ts'),
+      },
+      {
+        title: '[v2.10.0] AI Discoverability, Trust Anchors & Multi-Layer Cache/Security Hardening',
+        description: 'Static Edge-cached `public/llms.txt`, build-time `(public)` `/about` and `/contact` trust-anchor pages, scoped RFC 9110 `Accept: text/markdown` negotiation (`src/lib/markdown-negotiation.ts`), `7d` ISR/CDN cache coherency, streaming EPUB archive/SW hardening, and 4-batch cybersecurity hardening across PostgreSQL RPCs, Edge routes, and CI supply chains.',
+        check: () =>
+          fileExists('public/llms.txt') &&
+          fileExists('src/app/(public)/about/page.tsx') &&
+          fileExists('src/app/(public)/contact/page.tsx') &&
+          fileExists('src/lib/markdown-negotiation.ts'),
       },
     ],
   },
@@ -481,10 +490,10 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: '[Next] Dual-Page Spread Reader Mode for Horizontal Screens (Tablets, Laptops & Desktops)',
-        description: 'Responsive side-by-side two-page open-book spread layout for horizontal viewports (landscape tablets, laptops, and desktop monitors >= 1024px) in `ReaderSurface.tsx` with dynamic gutter center-crease shading, simultaneous dual-page pagination indexing (pages 2N / 2N+1), independent column text-flow, and seamless 1-page/2-page toggle options in `ReaderControls.tsx`.',
+        description: 'Responsive side-by-side two-page open-book spread layout for horizontal viewports (landscape tablets, laptops, and desktop monitors >= 1024px) in `ReaderSurface.tsx` with dynamic gutter center-crease shading, dual sibling DOM containers preserving monotonic `Y` bookmark geometry, chapter-aligned odd/even spread stepping, `3d -> fade` coercion, spread-aware highlights/Spoiler Shield/TTS, and 1-page/2-page toggle options in `ReaderControls.tsx` and Account Studio.',
         check: () =>
-          fileContains('src/stores/useReaderStore.ts', 'spreadMode') &&
-          fileContains('src/components/reader/ReaderSurface.tsx', 'spreadMode'),
+          fileContains('src/stores/useReaderStore.ts', 'pageLayout') &&
+          fileContains('src/components/reader/ReaderSurface.tsx', 'isSpreadActive'),
       },
       {
         title: '[Next] Phase-2 Keyset-Sharded `78,000+`-Catalog Sitemaps & Cohort SEO Scaling (Post-GSC Validation)',
@@ -518,10 +527,10 @@ const ROADMAP_MILESTONES = [
       },
       {
         title: '[Later] Community Reading Challenges & Seasonal Anthologies',
-        description: 'Collective seasonal reading events (e.g., Gothic Autumn, Antiquity Odyssey) with shared community progress meters and commemorative participation badges.',
+        description: 'Zero-UGC curated seasonal reading anthologies (Winter, Spring, Summer, Autumn) with local offline progress meters and the Seasonal Anthologist Ex-Libris bookplate.',
         check: () =>
-          fileExists('src/components/community/CommunityChallengeCard.tsx') ||
-          fileExists('src/stores/useCommunityStore.ts'),
+          fileExists('src/config/challenges-config.ts') &&
+          fileExists('src/components/account/SeasonalChallengesCard.tsx'),
       },
     ],
   },

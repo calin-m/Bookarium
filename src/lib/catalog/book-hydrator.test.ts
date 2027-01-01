@@ -52,6 +52,7 @@ describe('book-hydrator', () => {
   });
 
   it('resolves localMap and LRU cache hits ahead of /api/books Edge CDN chunks and falls back cleanly on error', async () => {
+    vi.stubGlobal('window', {});
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce({

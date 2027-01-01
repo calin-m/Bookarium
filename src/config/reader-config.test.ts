@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   READER_FONT_CONFIG,
   READER_GESTURE_CONFIG,
+  READER_PAGE_LAYOUT_CONFIG,
   READER_PAGE_TRANSITION_CONFIG,
+  isSpreadLayoutEligible,
   resolveDefaultReaderFontSize,
   resolveDefaultPageTransition,
   resolveInteractiveCurlSpanPx,
@@ -57,6 +59,18 @@ describe('reader-config', () => {
     expect(resolveDefaultPageTransition('medium')).toBe('3d');
     expect(resolveDefaultPageTransition('low')).toBe('fade');
     expect(resolveDefaultPageTransition()).toBe('3d');
+  });
+
+  it('defines dual-page spread config and breakpoint eligibility (>= 1024px)', () => {
+    expect(READER_PAGE_LAYOUT_CONFIG.DEFAULT_LAYOUT).toBe('single');
+    expect(READER_PAGE_LAYOUT_CONFIG.SPREAD_MIN_VIEWPORT_WIDTH).toBe(1024);
+    expect(READER_PAGE_LAYOUT_CONFIG.OPTIONS).toEqual(['single', 'spread']);
+
+    expect(isSpreadLayoutEligible()).toBe(false);
+    expect(isSpreadLayoutEligible(Number.NaN)).toBe(false);
+    expect(isSpreadLayoutEligible(1023)).toBe(false);
+    expect(isSpreadLayoutEligible(1024)).toBe(true);
+    expect(isSpreadLayoutEligible(1440)).toBe(true);
   });
 
   it('computes tactile interactive curl spans, flick commit decisions, and settle durations', () => {

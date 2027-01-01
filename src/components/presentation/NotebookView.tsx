@@ -1,16 +1,18 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Highlighter,
   Trash2,
+  Download,
   Layers,
   Clock,
 } from 'lucide-react';
 import { NotebookQuoteCard } from './NotebookQuoteCard';
 import { NotebookFilterStrip } from './notebook/NotebookFilterStrip';
 import { NotebookVolumeGroup } from './notebook/NotebookVolumeGroup';
+import { NotebookExportModal } from './notebook/NotebookExportModal';
 import { CollectionEmptyState } from './CollectionEmptyState';
 import { CollectionToolbar } from './CollectionToolbar';
 import { CollectionBottomDock } from './CollectionBottomDock';
@@ -108,6 +110,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
     handleNotebookBaseSortChange,
     pairedAllAnnotations,
     sourceFilteredAnnotations,
+    filteredAnnotations,
     sortedAnnotations,
     sortedGroupedByVolume,
     paginatedAnnotations,
@@ -123,6 +126,8 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
     handleJumpToReader,
     handleConfirmClearAll,
   } = useNotebookViewController();
+
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   // Single-column mobile scroll focus zone (< 1024px) and tactile dismissal
   useMobileViewportCardFocus<string>({
@@ -147,17 +152,29 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
               : 'You have 0 highlights saved in your Notebook'
           }
         >
-          {annotations.length > 0 && (
-            <div className="pt-2">
+          {(annotations.length > 0 || fellowAnnotations.length > 0) && (
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setIsConfirmClearOpen(true)}
-                className="text-destructive border-border hover:border-destructive hover:bg-destructive/10 gap-1.5 text-xs font-mono uppercase"
+                onClick={() => setIsExportModalOpen(true)}
+                data-testid="notebook-export-open-btn"
+                className="gap-1.5 text-xs font-mono uppercase"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                Clear All Highlights
+                <Download className="w-3.5 h-3.5" />
+                Export Notebook
               </Button>
+              {annotations.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsConfirmClearOpen(true)}
+                  className="text-destructive border-border hover:border-destructive hover:bg-destructive/10 gap-1.5 text-xs font-mono uppercase"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Clear All Highlights
+                </Button>
+              )}
             </div>
           )}
         </SectionHeader>
@@ -342,6 +359,17 @@ export const NotebookView: React.FC<NotebookViewProps> = ({ onBrowseCatalog }) =
           />
         </div>
       )}
+
+      {/* Commonplace Notebook Export Modal */}
+      <NotebookExportModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        annotations={annotations}
+        fellowAnnotations={fellowAnnotations}
+        filteredAnnotations={filteredAnnotations}
+        hasActiveFilters={activeFilterCount > 0}
+        resolveBookDetails={resolveBookDetails}
+      />
 
       {/* Clear All Confirmation Modal */}
       <ConfirmActionModal

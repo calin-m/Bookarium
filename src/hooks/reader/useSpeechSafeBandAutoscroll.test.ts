@@ -56,6 +56,7 @@ describe('useSpeechSafeBandAutoscroll', () => {
     mark.getBoundingClientRect = () =>
       ({ top: 520, bottom: 560, left: 10, right: 200, width: 190, height: 40 } as DOMRect);
     contentEl.appendChild(mark);
+    mainEl.appendChild(contentEl);
 
     const { rerender } = renderHook(
       ({ isFlipping3d, prefersReducedMotion }) =>

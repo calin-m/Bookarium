@@ -388,4 +388,81 @@ describe('POST /api/profiles/revalidate', () => {
     );
     expect(userLimitRes.status).toBe(429);
   });
+
+  it('handles invalid JSON, non-object JSON, ownership RPC throw, request.text fallback, and unhandled 503 catch', async () => {
+    vi.spyOn(profileLayoutUtils, 'evictServerProfileCache').mockImplementation(() => {});
+
+    // 1. Invalid JSON & array JSON payloads both fall back safely to own handle only
+    vi.spyOn(supabaseServer, 'createClient').mockResolvedValue({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u-json' } }, error: null }),
+      },
+      rpc: vi.fn().mockImplementation(async (name: string) => {
+        if (name === 'get_own_profile') return { data: [{ username: 'json_user' }], error: null };
+        throw new Error('ownership RPC exploded');
+      }),
+    } as unknown as Awaited<ReturnType<typeof supabaseServer.createClient>>);
+
+    const badJsonRes = await POST(
+      new NextRequest('http://localhost:3000/api/profiles/revalidate', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: '{not-json',
+      })
+    );
+    expect(badJsonRes.status).toBe(200);
+    expect(((await badJsonRes.json()) as { revalidated: string[] }).revalidated).toEqual([
+      'json_user',
+    ]);
+
+    const arrJsonRes = await POST(
+      new NextRequest('http://localhost:3000/api/profiles/revalidate', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: '["not-an-object"]',
+      })
+    );
+    expect(arrJsonRes.status).toBe(200);
+
+    // 2. Ownership RPC throw fails closed without returning 500
+    const throwOwnershipRes = await POST(
+      new NextRequest('http://localhost:3000/api/profiles/revalidate', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ previousUsername: 'other_user' }),
+      })
+    );
+    expect(throwOwnershipRes.status).toBe(200);
+    expect(((await throwOwnershipRes.json()) as { revalidated: string[] }).revalidated).toEqual([
+      'json_user',
+    ]);
+
+    // 3. Outer unhandled error returns 503 no-store
+    vi.spyOn(supabaseServer, 'createClient').mockRejectedValueOnce(new Error('auth outage'));
+    const outageRes = await POST(
+      new NextRequest('http://localhost:3000/api/profiles/revalidate', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:3000',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: '{}',
+      })
+    );
+    expect(outageRes.status).toBe(503);
+    expect(outageRes.headers.get('Cache-Control')).toBe('no-store, max-age=0');
+  });
 });

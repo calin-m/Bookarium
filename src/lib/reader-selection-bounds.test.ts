@@ -121,5 +121,26 @@ describe('reader-selection-bounds', () => {
     it('returns original bounds on empty text', () => {
       expect(expandSpanToParagraphBounds('', 0, 0)).toEqual({ start: 0, end: 0 });
     });
+
+    it('steps start boundary backward/forward and clamps single-word & short selections cleanly', () => {
+      const sample = 'Alpha beta gamma delta epsilon.';
+      // Step start backward and forward
+      const expandedStart = stepSelectionBoundaryByWord(sample, sample.indexOf('gamma'), sample.indexOf('delta') + 5, 'start', -1);
+      expect(sample.slice(expandedStart.start, expandedStart.end)).toContain('beta');
+
+      const shrunkStart = stepSelectionBoundaryByWord(sample, sample.indexOf('beta'), sample.indexOf('delta') + 5, 'start', 1);
+      expect(sample.slice(shrunkStart.start, shrunkStart.end)).toContain('gamma');
+
+      // Step end backward
+      const shrunkEnd = stepSelectionBoundaryByWord(sample, sample.indexOf('Alpha'), sample.indexOf('delta') + 5, 'end', -1);
+      expect(sample.slice(shrunkEnd.start, shrunkEnd.end)).toContain('gamma');
+
+      // Sentence bounds on empty text and single paragraph with no breaks
+      expect(expandSpanToSentenceBounds('', 0, 0)).toEqual({ start: 0, end: 0 });
+      const single = 'Just one continuous phrase without any terminal mark';
+      const sent = expandSpanToSentenceBounds(single, 5, 8);
+      expect(sent.start).toBe(0);
+      expect(sent.end).toBe(single.length);
+    });
   });
 });

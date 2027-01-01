@@ -28,8 +28,8 @@ describe('src/config/accolades-config', () => {
     ]);
   });
 
-  it('evaluates all 14 bookplate accolades accurately across empty and populated contexts', () => {
-    expect(ACCOLADES_CATALOG).toHaveLength(14);
+  it('evaluates all 15 bookplate accolades accurately across empty and populated contexts', () => {
+    expect(ACCOLADES_CATALOG).toHaveLength(15);
 
     for (const def of ACCOLADES_CATALOG) {
       expect(def.evaluate({})).toBe(0);
@@ -45,6 +45,7 @@ describe('src/config/accolades-config', () => {
       totalAnnotationsCount: 18,
       highlightColorsUsed: ['canary', 'amber', 'mint', 'rose', 'canary'],
       completedSymposiumsCount: 2,
+      completedSeasonalChallengesCount: 1,
       completedBooksCount: 55,
     };
 
@@ -59,6 +60,7 @@ describe('src/config/accolades-config', () => {
     expect(byId['audio-ascetic']).toBe(6);
     expect(byId['ancient-antiquarian']).toBe(1);
     expect(byId['century-voyager']).toBe(4);
+    expect(byId['seasonal-anthologist']).toBe(1);
     expect(byId['commonplace-scholar']).toBe(18);
     expect(byId['palette-virtuoso']).toBe(4);
     const paletteAccolade = ACCOLADES_CATALOG.find((d) => d.id === 'palette-virtuoso');

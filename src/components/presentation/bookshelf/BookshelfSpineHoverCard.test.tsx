@@ -190,4 +190,74 @@ describe('BookshelfSpineHoverCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove from favorites' }));
     expect(onRequestRemoval).toHaveBeenCalledWith('favorite');
   });
+
+  it('triggers hover enter/leave tooltip states on quick actions and offline download toggle', () => {
+    const onToggleOffline = vi.fn();
+    const onBookClick = vi.fn();
+    const onDownloadClick = vi.fn();
+    const onInviteSymposiumClick = vi.fn();
+    const onToggleSave = vi.fn();
+    const onToggleFavorite = vi.fn();
+
+    render(
+      <BookshelfSpineHoverCard
+        book={sampleBook}
+        fallbackAuthorName="Austen"
+        horizontalPositionClass="left-0 translate-x-0"
+        progressPercent={15}
+        rating={null}
+        readingStatus={null}
+        country="US"
+        isRestricted={false}
+        ruleDescription="US Public Domain"
+        isOffline={false}
+        isDownloadingOffline={false}
+        isUnavailableOffline={false}
+        isNetworkOffline={false}
+        isSaved={false}
+        isFavorite={false}
+        hasSymposium={true}
+        hasActiveSymposium={true}
+        hasPendingSymposium={false}
+        symCompanionLabel="@jane"
+        hasPreviewActivated={true}
+        cloudBookshelves={[]}
+        cloudBookshelfItems={[]}
+        onSetBookRating={vi.fn()}
+        onBookClick={onBookClick}
+        onDownloadClick={onDownloadClick}
+        onInviteSymposiumClick={onInviteSymposiumClick}
+        onToggleOffline={onToggleOffline}
+        onToggleSave={onToggleSave}
+        onToggleFavorite={onToggleFavorite}
+        onRequestRemoval={vi.fn()}
+      />
+    );
+
+    const card = screen.getByTestId('spine-hover-card-1342');
+    fireEvent.click(card);
+    fireEvent.click(screen.getByRole('button', { name: 'Open reader for Pride and Prejudice' }));
+    expect(onBookClick).toHaveBeenCalledWith(sampleBook);
+    const symBtn = screen.getByTestId('spine-hover-symposium-btn-1342');
+    fireEvent.mouseEnter(symBtn);
+    fireEvent.mouseLeave(symBtn);
+    fireEvent.click(symBtn);
+    expect(onInviteSymposiumClick).toHaveBeenCalledWith(sampleBook);
+
+    const saveBtn = screen.getByRole('button', { name: 'Save to bookshelf' });
+    fireEvent.mouseEnter(saveBtn);
+    fireEvent.mouseLeave(saveBtn);
+
+    const favBtn = screen.getByRole('button', { name: 'Add to favorites' });
+    fireEvent.mouseEnter(favBtn);
+    fireEvent.mouseLeave(favBtn);
+
+    const offlineBtn = screen.queryByRole('button', { name: /offline/i });
+    if (offlineBtn) {
+      fireEvent.mouseEnter(offlineBtn);
+      fireEvent.mouseLeave(offlineBtn);
+      fireEvent.click(offlineBtn);
+      expect(onToggleOffline).toHaveBeenCalled();
+    }
+  });
 });

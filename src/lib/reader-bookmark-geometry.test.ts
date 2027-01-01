@@ -222,6 +222,41 @@ describe('reader-bookmark-geometry', () => {
       expect(measureCharRect(collectContentTextSegments(root), 0)).toBeNull();
     });
 
+    it('hits exact 0-hit source-to-DOM whitespace/mismatch alignment, null-rect binary search abort, and rightward neighbor fallback', () => {
+      const root = document.createElement('div');
+      // DOM has extra space and a changed character vs. sourceText (hits L306-313)
+      root.textContent = 'abc  xef';
+      const segs = collectContentTextSegments(root);
+      const map = buildSourceToDomOffsetMap('abc def', segs);
+      expect(map.domTotalChars).toBe(8);
+      expect(map.sourceToDom[0]).toBe(0);
+
+      // Binary search returns undefined when midpoint rect is null (hits L146, L161)
+      let callCount = 0;
+      Range.prototype.getBoundingClientRect = vi.fn(function (this: Range) {
+        callCount += 1;
+        // First probe (index 0) returns valid rect; subsequent probes return zero rect
+        if (callCount <= 1) {
+          return { top: 20, bottom: 40, left: 0, right: 10, width: 10, height: 20, x: 0, y: 20, toJSON: () => ({}) } as DOMRect;
+        }
+        return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      });
+      expect(
+        extractRowTextFromElement(root, 'abc  xef', 2, (y) => Math.floor(y / 28))
+      ).toBeUndefined();
+
+      // Rightward neighbor fallback inside measureNearestCharRect (hits L342)
+      Range.prototype.getBoundingClientRect = vi.fn(function (this: Range) {
+        if (this.startOffset === 0) {
+          return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+        }
+        return { top: 28, bottom: 48, left: 10, right: 20, width: 10, height: 20, x: 10, y: 28, toJSON: () => ({}) } as DOMRect;
+      });
+      expect(
+        extractRowTextFromElement(root, 'abc  xef', 1, (y) => Math.floor(y / 28))
+      ).toBeDefined();
+    });
+
     it('resolves row-snapped DOM client points, steps vertically by row, and aligns source-to-DOM endpoint rects around fellow badges', () => {
       const root = document.createElement('div');
       const row1Text = 'Alpha beta gamma ';
@@ -454,6 +489,139 @@ describe('reader-bookmark-geometry', () => {
 
       const resolved = resolveFirstVisibleSourceOffset(mainEl, contentEl, sourceText);
       expect(resolved).toBe(sourceText.indexOf('Middle visible'));
+    });
+
+    it('handles empty segments, out-of-range offsets, and throwing Range.getBoundingClientRect gracefully', () => {
+      const empty = document.createElement('div');
+      expect(collectContentTextSegments(empty)).toEqual([]);
+      expect(measureCharRect([], 0)).toBeNull();
+      expect(extractRowTextFromElement(null, 'text', 1, () => 1)).toBeUndefined();
+
+      const node = document.createElement('div');
+      node.textContent = 'abc';
+      const segs = collectContentTextSegments(node);
+      expect(measureCharRect(segs, 99)).toBeNull();
+
+      Range.prototype.getBoundingClientRect = vi.fn(() => {
+        throw new Error('layout unavailable');
+      });
+      expect(measureCharRect(segs, 0)).toBeNull();
+    });
+
+    it('covers missing TreeWalker/createRange guards, empty row span, whitespace row slice, leftward neighbor fallback, and caretRangeFromPoint', () => {
+      const root = document.createElement('div');
+      root.textContent = '   ';
+      const empty = document.createElement('div');
+
+      // L212: empty element returns null for resolveTextRowSpanInElement
+      expect(
+        resolveTextRowSpanInElement(empty, 'Sample', 'Sample', 1, 5, () => 1)
+      ).toBeNull();
+
+      // L191: whitespace-only row text returns undefined from extractRowTextFromElement
+      Range.prototype.getBoundingClientRect = vi.fn(function (this: Range) {
+        return {
+          top: 28,
+          bottom: 48,
+          left: this.startOffset * 8,
+          right: this.startOffset * 8 + 8,
+          width: 8,
+          height: 20,
+          x: this.startOffset * 8,
+          y: 28,
+          toJSON: () => ({}),
+        } as DOMRect;
+      });
+      expect(extractRowTextFromElement(root, '   ', 1, (y) => Math.floor(y / 28))).toBeUndefined();
+
+      // L346: measureNearestCharRect falls back leftward when last char rect is null
+      const neighborRoot = document.createElement('div');
+      neighborRoot.textContent = 'ab';
+      Range.prototype.getBoundingClientRect = vi.fn(function (this: Range) {
+        if (this.startOffset === 1) {
+          return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+        }
+        return { top: 28, bottom: 48, left: 0, right: 10, width: 10, height: 20, x: 0, y: 28, toJSON: () => ({}) } as DOMRect;
+      });
+      expect(
+        resolveTextRowSpanInElement(neighborRoot, 'ab', 'b', 1, 5, (y) => Math.floor(y / 28))
+      ).toEqual({ startRow: 1, endRow: 1 });
+
+      // L161: second binary search returns undefined when a probe flips to null mid-search
+      const multiRoot = document.createElement('div');
+      multiRoot.textContent = 'abcdef';
+      let probeCalls = 0;
+      Range.prototype.getBoundingClientRect = vi.fn(function (this: Range) {
+        probeCalls += 1;
+        // First call (getCharRow(0)) and first binary search pass (<= 4 calls) succeed;
+        // second binary search pass returns null rects for all probe radii.
+        if (probeCalls <= 4) {
+          return { top: 28, bottom: 48, left: 0, right: 10, width: 10, height: 20, x: 0, y: 28, toJSON: () => ({}) } as DOMRect;
+        }
+        return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      });
+      expect(
+        extractRowTextFromElement(multiRoot, 'abcdef', 1, (y) => Math.floor(y / 28))
+      ).toBeUndefined();
+
+      // L442-443: resolveTextOffsetFromClientPoint uses caretRangeFromPoint when caretPositionFromPoint is absent
+      const segRoot = document.createElement('div');
+      segRoot.textContent = 'Hello world';
+      const segs = collectContentTextSegments(segRoot);
+      Range.prototype.getBoundingClientRect = vi.fn(
+        () => ({ top: 20, bottom: 40, left: 10, right: 20, width: 10, height: 20, x: 10, y: 20, toJSON: () => ({}) }) as DOMRect
+      );
+      const docCaret = document as Document & {
+        caretPositionFromPoint?: (x: number, y: number) => CaretPosition | null;
+        caretRangeFromPoint?: (x: number, y: number) => Range | null;
+      };
+      const origPos = Object.getOwnPropertyDescriptor(docCaret, 'caretPositionFromPoint');
+      const origRange = Object.getOwnPropertyDescriptor(docCaret, 'caretRangeFromPoint');
+      Object.defineProperty(docCaret, 'caretPositionFromPoint', { value: undefined, configurable: true });
+      Object.defineProperty(docCaret, 'caretRangeFromPoint', {
+        value: vi.fn(() => {
+          const r = document.createRange();
+          r.setStart(segs[0].node, 3);
+          r.setEnd(segs[0].node, 3);
+          return r;
+        }),
+        configurable: true,
+      });
+      try {
+        expect(resolveTextOffsetFromClientPoint(segRoot, 14, 28)).toBe(3);
+      } finally {
+        if (origPos) {
+          Object.defineProperty(docCaret, 'caretPositionFromPoint', origPos);
+        } else {
+          delete (docCaret as { caretPositionFromPoint?: unknown }).caretPositionFromPoint;
+        }
+        if (origRange) {
+          Object.defineProperty(docCaret, 'caretRangeFromPoint', origRange);
+        } else {
+          delete (docCaret as { caretRangeFromPoint?: unknown }).caretRangeFromPoint;
+        }
+      }
+
+      // L24 & L61: missing createTreeWalker / createRange return [] and null safely
+      const origWalker = Object.getOwnPropertyDescriptor(document, 'createTreeWalker');
+      const origCreateRange = Object.getOwnPropertyDescriptor(document, 'createRange');
+      Object.defineProperty(document, 'createTreeWalker', { value: undefined, configurable: true });
+      Object.defineProperty(document, 'createRange', { value: undefined, configurable: true });
+      try {
+        expect(collectContentTextSegments(segRoot)).toEqual([]);
+        expect(measureCharRect(segs, 0)).toBeNull();
+      } finally {
+        if (origWalker) {
+          Object.defineProperty(document, 'createTreeWalker', origWalker);
+        } else {
+          delete (document as Partial<Document>).createTreeWalker;
+        }
+        if (origCreateRange) {
+          Object.defineProperty(document, 'createRange', origCreateRange);
+        } else {
+          delete (document as Partial<Document>).createRange;
+        }
+      }
     });
   });
 });

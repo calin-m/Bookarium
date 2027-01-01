@@ -17,9 +17,9 @@
 [![Vercel](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel)](https://vercel.com/)
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/calin-m/Bookarium/ci.yml?branch=master&style=flat-square&logo=githubactions&logoColor=white&label=CI%20Pipeline)](https://github.com/calin-m/Bookarium/actions/workflows/ci.yml)
 [![Quality Gateways](https://img.shields.io/badge/7--Gateway-100%25%20Verified-success?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
-[![Vitest](https://img.shields.io/badge/Vitest-476%20Suites%20%7C%204036%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
+[![Vitest](https://img.shields.io/badge/Vitest-494%20Suites%20%7C%204175%20Tests-729B1B?style=flat-square&logo=vitest)](docs/QUALITY_AUDIT_REPORT.md)
 [![MSW](https://img.shields.io/badge/MSW-3.0.11-FF6A33?style=flat-square&logo=mockserviceworker&logoColor=white)](https://mswjs.io/)
-[![Code Coverage](https://img.shields.io/badge/Coverage-96.51%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
+[![Code Coverage](https://img.shields.io/badge/Coverage-97.3%25-brightgreen?style=flat-square)](docs/QUALITY_AUDIT_REPORT.md)
 [![Roadmap](https://img.shields.io/badge/Roadmap-Living%20AST-blueviolet?style=flat-square)](ROADMAP.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
@@ -77,12 +77,12 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 
 | Document / Artifact | Scope & Verification Status | Live Resource Link |
 |---|---|---|
-| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 4036 tests across 476 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
+| 📋 **Quality Audit & Test Suite Catalog** | 7-Gateway status summary, live coverage metrics, and complete index of all 4175 tests across 494 test suites. | [`docs/QUALITY_AUDIT_REPORT.md`](docs/QUALITY_AUDIT_REPORT.md) |
 | 📊 **CI/CD Quality Telemetry** | Machine-readable JSON summary of build metrics, test suites, and coverage passes. | [`docs/quality-audit-results.json`](docs/quality-audit-results.json) |
 | 🏛️ **Living Architecture Matrix (C4)** | Hub overview (`Diagram 1`) and 7 modular `docs/architecture/` subsystem specs (`Diagrams 2–20`, component/store/hook/DB/AST inventories). | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | 🧭 **Codebase Map & Subsystem Routing Index** | Compact 1-page lookup mapping all 12 core subsystems to entrypoints, core modules, DB tables/RPCs, diagrams, active ADRs, primary tests, and live AST inventory counts. | [`docs/CODEBASE_MAP.md`](docs/CODEBASE_MAP.md) |
 | 📖 **Gutenberg Parser & Segmentation Reference** | AST-compiled specification of the Gutenberg parser subsystem, heuristic regex contracts, pagination limits, and subtitle extraction rules. | [`docs/GUTENBERG_PARSER.md`](docs/GUTENBERG_PARSER.md) |
-| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled Hub + `6` modular `docs/contracts/` layer slices covering `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`315` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
+| 🛡️ **System Contracts & Behavioral Invariants** | AST-compiled Hub + `6` modular `docs/contracts/` layer slices covering `@scope`, `@invariant`, `@rationale`, `@adr` links, blast radius, and priority contract queue across `src/`, CLI modules, `next.config.ts`, & `public/sw.js` (`320` Tier-1..Tier-4 protected). | [`docs/SYSTEM_CONTRACTS.md`](docs/SYSTEM_CONTRACTS.md) |
 | 🗺️ **Living Product Roadmap** | AST-verified roadmap with 0% drift, feature milestone tracking, and live progress metrics. | [`ROADMAP.md`](ROADMAP.md) |
 | 📜 **Living Changelog** | Keep a Changelog 1.0.0 & SemVer release history across all milestones. | [`CHANGELOG.md`](CHANGELOG.md) |
 | ⚖️ **Architecture Decision Records (ADRs)** | 93 validated ADRs (`51` active in `docs/decisions/*.md` + `42` archived in `docs/decisions/archive/*.md`, `ADR-001` through `ADR-093`) governing end-user keyless reading, self-hosted Cloudflare R2 delivery (`txt.gz`, `.epub`, `.html.zip`), 10-store offline-first (`9` persistent + session `useJurisdictionStore`) & 7-store Supabase cloud sync, multi-jurisdiction copyright compliance, 3D & pure-JSX rich readers, OWASP/AST security gates, dual `(app)`/`(public)` Edge ISR & multi-tier CDN caching, `rsync`-only Gutenberg ingestion, `/compendium` reference atlas, and AST-compiled code contracts. | [`docs/DECISIONS.md`](docs/DECISIONS.md) |
@@ -90,7 +90,7 @@ Bookarium's visual identity and tactile layout are deeply inspired by classical 
 | 🤝 **Contributor Guidelines** | Onboarding guide, local development quickstart, testing protocols, and conventional commits. | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | 🕊️ **Code of Conduct** | Contributor Covenant v2.1 standards for an inclusive, welcoming community. | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) |
 | 🚀 **CI/CD Pipeline Guide** | Developer runbook and pipeline execution workflows. | [`docs/PIPELINE_GUIDE.md`](docs/PIPELINE_GUIDE.md) |
-| ⚡ **GitHub Actions Operator Runbook** | Complete triggers, schedules, secrets, `workflow_dispatch` inputs, SHA pins, and local CLI parity for all 11 workflows. | [`docs/GITHUB_ACTIONS.md`](docs/GITHUB_ACTIONS.md) |
+| ⚡ **GitHub Actions Operator Runbook** | Complete triggers, schedules, secrets, `workflow_dispatch` inputs, SHA pins, and local CLI parity for all 12 workflows. | [`docs/GITHUB_ACTIONS.md`](docs/GITHUB_ACTIONS.md) |
 | 🏗️ **Infrastructure & Hosting Tiers** | Mode 0–2 deployment profiles, approximate Free vs. Paid provider quotas, and hard platform coding guardrails. | [`docs/INFRASTRUCTURE.md`](docs/INFRASTRUCTURE.md) |
 | 🛠️ **Developer Maintenance Hub** | Local setup, environment configuration, and contributor commands. | [`DEVELOPMENT.md`](DEVELOPMENT.md) |
 
@@ -108,7 +108,7 @@ The repository enforces a closed-loop quality verification engine before any rel
 | Pass 0.75 | 7-Pillar SAST/OWASP | Single-pass `npm audit --json` & 9-rule |
 | Pass 1    | TypeScript Engine   | Strict typecheck with 0 compile errors    |
 | Pass 2    | Vitest MSW & Query  | Verified from Pass 3 `test-results.json`  |
-| Pass 3    | Vitest Full Suite   | All 476 suites & coverage (95/95/92/85)   |
+| Pass 3    | Vitest Full Suite   | All 494 suites & coverage (96/96/93/86)   |
 | Pass 4    | Living Docs Sync    | Auto-updates ARCHITECTURE, SECURITY & CHG |
 | Pass 5    | ADR & Parity Gate   | ADRs, SECURITY, SQL<->TS & 1:1 test parity|
 | Pass 6    | Quality & Dead Code | ESLint (--max-warnings 0) and Knip audit  |
@@ -121,11 +121,14 @@ The repository enforces a closed-loop quality verification engine before any rel
 ---
 
 <!-- BEGIN:latest-release -->
-## 🛠️ Latest Improvements (v2.9.205)
+## 🛠️ Latest Improvements (v2.10.0)
 
-- **Add authenticated, same-origin `POST /api/profiles/revalidate` (`ROUTES.API_PROFILE_REVALIDATE`, `profileRevalidateRateLimiter`**: `20 req/min`, CSRF-checked, deriving caller handle via `get_own_profile()` + optional validated `previousUsername`) to surgically evict `serverProfileCache` (`evictServerProfileCache`), `scholar-profile:<handle>` / `scholar-card:<handle>` Data Cache tags (`{ expire: 0 }`), and `/u/<handle>` layout caches; add zero-network cross-tab `storage` preference sync (`src/lib/preferences-cross-tab.ts`, mounted in `src/app/providers.tsx`); and add `<AccountLibraryDefaultsSubPanel />` exposing cloud-synced Catalog (`grid`/`shelf`, `6`/`12`/`24`), Bookshelf (`shelf`/`grid`), and Compendium (`pagination`/`load_more`, `12`/`24`/`48`) defaults inside `/account` (`ADR-022`, `ADR-033`, `ADR-080`, `ADR-086`, `ADR-093`).
-- Lower `/api/profiles/card` public Edge TTL from `24h` to `5m` (`max-age=300, s-maxage=300, stale-while-revalidate=3600`, `Vercel-Cache-Tag: scholar-card,scholar-card:<handle>`) while retaining `24h` Edge shielding on neutral/private fallbacks; expand `ScholarPreferencesSnapshot` to `19` cloud-synced keys (`bookshelfViewMode`, `catalogViewMode`, `catalogPageSize`, `compendiumBrowseMode`, `compendiumPageSize`) while keeping `speechVoiceURI` strictly device-local across `usePreferencesStore`, `preferences-sync.ts`, `ConnectedAccountPreferencesSection.tsx`, and `BookReaderClient.tsx`; and expose the Guest Preferences & Local Habits workspace (`guest-online-workspace` + bottom dock) to online guests in `AccountGuestWorkspace.tsx` and `account/page.tsx` without duplicating `OfflineStorageLimitCard` (`ADR-033`, `ADR-069`, `ADR-072`, `ADR-080`, `ADR-086`).
-- Wire `clearPublicScholarProfileCache()` into `auth-profile-sync.ts` public/visibility mutations and `useAuthStore.ts` `clearLocalUserStores()`, and enqueue transient online preferences-only write failures (`isPreferencesOnlyPayload`) into `pendingProfileUpdates` with `profileSyncController.invalidateCooldown(user.id)` so reconnect and visibility syncs recover cleanly (`ADR-033`, `ADR-072`, `ADR-086`).
+- **Compendium Inline Collection SPA View Batch D (`COMP-12`: `CompendiumCollectionView`, `ROUTES.COMPENDIUM_COLLECTION`, `robots.ts`)**: Add inline `/compendium?collection=<slug>` browsing (`464` → `465` suites) keeping Reading List and Category clicks inside the persistent `/compendium` app shell with live visitor jurisdiction filtering, sibling collection pills, `limit: 48` sort controls, capped-48 disclosure, and inline Book Dossier drill-down while disallowing `/*?*collection=*` in `robots.ts` to protect canonical `/collections/[slug]` SEO authority; align `AppShellChromeProvider.test.tsx` with Batch B's `120ms` focus/hover prefetch debounce (`ADR-080`, `ADR-093`).
+- **Compendium Statistics Batch 1 (`STAT-01`–`STAT-03`, `STAT-05`)**: Add zero-schema inline `Volumes | Statistics` analytics for all Reading Lists & Categories (`CompendiumCollectionStats`, `useCollectionStats`, `taxonomy-aggregator.js` Pass 2 populating existing `catalog_taxonomies.stats JSONB` + uncapped `distinctLanguages` on authors), extract shared zero-dep primitives (`compendium-stats-helpers.ts`, `compendium-collection-stats.ts`, `CompendiumChartPrimitives.tsx`, `465` → `469` suites), add clickable `Archive Shelves` -> `?collection=` and unblocked cached `fullStats`, add a zero-network `Timeline` 7-century `Authors | Volumes` histogram (`CompendiumArchivePanels`), and upgrade populated `/api/books/taxonomies` responses to `7d` `Vercel-CDN-Cache-Control: s-maxage=604800` with `Vercel-Cache-Tag: catalog,taxonomies` (`ADR-036`, `ADR-080`, `ADR-093`).
+- **Compendium Statistics Batch 2 (`STAT-04`, `[RUN BEFORE PUSH]`)**: Expand `public.catalog_taxonomies.kind` `CHECK` (`chk_catalog_taxonomies_kind_valid`) to include `genre`, `language`, and `era` (`+58` fixed hub rows, `~6 KB`, `stats: null`) aggregated weekly via `HUB_GENRE_DEFS`/`HUB_LANGUAGE_DEFS`/`HUB_ERA_DEFS` matching `GENRE_FACETS`, `CATALOG_LANGUAGES`, and `LITERARY_ERAS` 1:1; widen `TaxonomyKind`, `/api/books/taxonomies`, `useCatalogTaxonomies`, `seo-hub-data.ts`, and `CompendiumPage` SSR hydration across all `6` kinds; enable `Most Volumes` / `A–Z` sorting on `/compendium` `Genres` & `Languages`; and add compact CSS Language Distribution Share and 6-Era Corpus strips with in-RAM verified author count fallback pre-sync (`ADR-080`, `ADR-090`, `ADR-091`, `ADR-093`).
+- **Compendium Statistics Batch 3 (`STAT-08`, `[RUN BEFORE PUSH]`)**: Add lazy macro Archive Observatory 8th tab (`?tab=observatory`, `CompendiumArchiveObservatory`, `compendium-corpus-stats.ts`, `469` → `471` suites) summarizing all indexed public-domain volumes across 4 KPIs and 4 views (`Overview & Clearance`, `Centuries & Subjects`, `Most-Read Classics`, `Top Authors`) backed by `1` weekly `kind = 'corpus', slug = 'global'` snapshot row (`~2.5 KB` JSONB) in `public.catalog_taxonomies`, `?corpus_stats=1` (`1`-entry `__bookariumCorpusStatsCache`, `7d` Edge CDN `catalog,taxonomies` / `5m` pending), `useCorpusStats`, and instant directory-index fallback offline/pre-sync (`ADR-036`, `ADR-080`, `ADR-093`).
+- **AI Discoverability & Trust Anchors Batch A (`AID-02`, `AID-03`, `AID-04`, `AID-06`)**: Add static Edge-cached `public/llms.txt` (`llmstxt.org` when-to-use guide & canonical URL map, excluded from `src/proxy.ts` and allowed in `robots.ts`), add build-time static `(public)` `/about` and `/contact` pages (`revalidate = false`, expanding `publicIsrPrefixes` / `allowedPublicIsrSources` from `9` → `11`, `471` → `475` suites, linked from Footer `About & Legal`, `robots.ts`, and `sitemap.ts`), enrich `Organization` JSON-LD with `sameAs` + `contactPoint` on both root layouts, and fix homepage sequential `H1 → H2 → H3` heading hierarchy across `HeroFeaturedBook3D`, `HeroSearch`, `HomeClient`, `BookCard`, and `EditorialQuoteSection` with zero visual change (`ADR-016`, `ADR-090`, `ADR-092`).
+- **AI Discoverability Scoped Markdown Negotiation Batch B (`AID-05`)**: Add pure RFC 9110 `Accept: text/markdown` negotiation helper (`src/lib/markdown-negotiation.ts` + pure-Node suite, `475` → `476` suites) and wire it strictly into `src/proxy.ts` for `GET`/`HEAD` `/` (`200`, `s-maxage=86400`, `Vary: Accept`) and unknown non-app `404` paths (`404 no-store`, `Vary: Accept`) ahead of SSR while appending `Accept` to `Vary` on `/` HTML responses (leaving `(public)` `7d` ISR hubs untouched and scanner/bot guards fail-closed), plus 3 `Pass 7` loopback assertions in `scripts/lib/verify/live-server-probe.js` (`ADR-016`, `ADR-092`).
 
 > 📖 **Complete Historical Ledger**: For full chronological release notes, breaking changes, and migration details across all versions, see [**`CHANGELOG.md`**](CHANGELOG.md).
 <!-- END:latest-release -->
@@ -210,7 +213,7 @@ flowchart TD
         CatalogViews["📚 Catalog, Compendium, Discovery Hubs, Shelves, Bookmarks, Notebook & Sanctuary\n(/ • /compendium • /genres* • /collections* • /authors* • /eras* • /popular* • /languages/* • /bookshelf • /bookmarks • /notebook • /u/[username])"]
         ReaderRuntime["📖 Focus Reader, Web Speech & Drawers\n(/read/[id] • Worker Plain-Text AST • Pure-JSX EPUB/HTML-ZIP • Export)"]
         AccountLegal["🔐 Account Hub & Legal Governance\n(/account • Turnstile Auth • Privacy • Terms • Copyright)"]
-        Stores["⚡ 10 Zustand Stores & Cloud Outbox\n(9 LocalStorage + Jurisdiction • 19-Key Prefs • 7-Store RLS Sync)"]
+        Stores["⚡ 10 Zustand Stores & Cloud Outbox\n(9 LocalStorage + Jurisdiction • 20-Key Prefs • 7-Store RLS Sync)"]
         OfflineIDB[("📦 IndexedDB Offline Cache (BookariumOfflineDB)\n(.txt & binary archiveBlob capped at 250 MiB default • 300 covers)")]
         TanStack["🔄 TanStack Query v5 Layer\n(useBooks SSR initialData • useBookContent • useRichBookArchive • useBookTranslations)"]
     end
@@ -224,7 +227,7 @@ flowchart TD
     end
 
     subgraph InfraAndOps ["Cloud Persistence, Private R2 & Autonomous CLI Ops"]
-        SupabaseCloud[("🗄️ Supabase PostgreSQL + Auth (16 RLS Tables • 24 Indexes)\n(78k+ books • FRBR translations • profiles • shelves • progress • habits)")]
+        SupabaseCloud[("🗄️ Supabase PostgreSQL + Auth (16 RLS Tables • 25 Indexes)\n(78k+ books • FRBR translations • profiles • shelves • progress • habits)")]
         CloudflareR2[("☁️ Cloudflare R2 Private Bucket\n(covers/*.jpg • books/*.txt.gz • *.epub • *.html.zip • _meta state)")]
         OpsPipelines["🔄 GitHub Actions & CLI Sync Engines\n(catalog-sync + Fault-Isolated R2/Trans/Quotes • Purge • 7-Gateway CI)"]
         ExternalSources["🏛️ Official PG rsync & Wikidata CC0\n(ftp.ibiblio.org ↔ aleph • SPARQL • CLI Only)"]
@@ -358,7 +361,7 @@ DEV_COUNTRY=
 ### Step 2: Run Database Schema Script
 1. In your Supabase Dashboard, open the **SQL Editor** from the left sidebar.
 2. Click **New Query**, copy and paste the contents of [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.
-3. The script is **100% idempotent** and safely provisions all `16` RLS-enabled database tables (`15` `public.*` + `supabase_migrations.schema_migrations`), `48` consolidated `(select auth.uid())` Row Level Security (RLS) policies, `24` explicit indexes, and `20` stored RPC/trigger functions (`20` table triggers: `11` row + `9` statement) plus `1` conditional `rls_auto_enable()` hardening guard:
+3. The script is **100% idempotent** and safely provisions all `16` RLS-enabled database tables (`15` `public.*` + `supabase_migrations.schema_migrations`), `48` consolidated `(select auth.uid())` Row Level Security (RLS) policies, `25` explicit indexes, and `21` stored RPC/trigger functions (`20` table triggers: `11` row + `9` statement) plus `1` conditional `rls_auto_enable()` hardening guard:
 
 | Database Object | Type | Purpose & Security Governance |
 |---|---|---|
@@ -401,7 +404,7 @@ DEV_COUNTRY=
 | `public.rls_auto_enable()` | Conditional Hardening Guard | Conditional hardening block applied when Supabase has already provisioned `public.rls_auto_enable()` on the target DB (`REVOKE EXECUTE` + `SET search_path = ''`, not installed by `schema.sql` directly). |
 
 ### Step 3: Populate Public Domain Catalog & Private Cloudflare R2 Storage
-To activate the dedicated PostgreSQL book catalog, pre-seed private Cloudflare R2 assets (`books/<id>.txt.gz`, `books/<id>.epub`, `books/<id>.html.zip`, `covers/<id>.jpg`), and bypass third-party rate limits, run the ingestion pipelines below (see [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md) for all 11 workflow triggers, secrets, `workflow_dispatch` inputs, `catalog-cache` setup, security scans, and manual tag purging, plus [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md#-autonomous-ingestion-pipelines--telemetry-reference) for console telemetry banners and run-report formats):
+To activate the dedicated PostgreSQL book catalog, pre-seed private Cloudflare R2 assets (`books/<id>.txt.gz`, `books/<id>.epub`, `books/<id>.html.zip`, `covers/<id>.jpg`), and bypass third-party rate limits, run the ingestion pipelines below (see [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md) for all 12 workflow triggers, secrets, `workflow_dispatch` inputs, `catalog-cache` setup, security scans, and manual tag purging, plus [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md#-autonomous-ingestion-pipelines--telemetry-reference) for console telemetry banners and run-report formats):
 
 #### Option A: Autonomous Full-Catalog Sync (78,000+ Titles — Recommended)
 ```bash
@@ -414,7 +417,7 @@ npm run catalog:sync -- --cache-file=gutenberg-catalog-cache.json.gz --diff-outp
 > [!TIP]
 > **Hands-Free Weekly Sync & GitHub Actions Automation**: Configure `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional `R2_*` / `R2_READ_*` secrets, `GUTENBERG_CONTACT_EMAIL`, and optional `VERCEL_*` edge-purge tokens in **GitHub Secrets** (`Settings -> Secrets and variables -> Actions`).
 > - **Unified Sunday Pipeline ([`.github/workflows/catalog-sync.yml`](.github/workflows/catalog-sync.yml))**: Runs every Sunday at `02:17 UTC` pulling the 2 official weekly PG catalog archives via `https://www.gutenberg.org/cache/epub/feeds/` HTTPS primary with `::gutenberg-epub/feeds/` `rsync` failover (`ftp.ibiblio.org` $\leftrightarrow$ `aleph.gutenberg.org` + `30s` CI progress heartbeats), restores/verifies the `.sha256`-pinned `catalog-cache` snapshot (`>= 50,000`-row safety floor), syncs `public.catalog_taxonomies`, runs fault-isolated `r2:sync` (plus `--reconcile-formats` for `.epub`/`.html.zip` fallbacks), `translations:sync`, and strict R2-only `quotes:sync`, purges Vercel Edge cache tags, and publishes updated snapshots via the secret-free `publish-cache` job (`contents: write`).
-> - **Manual & Snapshot Utility Workflows**: Trigger [`r2-sync.yml`](.github/workflows/r2-sync.yml), [`r2-content-scan.yml`](.github/workflows/r2-content-scan.yml), [`translations-sync.yml`](.github/workflows/translations-sync.yml), [`quotes-sync.yml`](.github/workflows/quotes-sync.yml), and [`cache-purge.yml`](.github/workflows/cache-purge.yml) on demand, while [`catalog-tag-sync.yml`](.github/workflows/catalog-tag-sync.yml) keeps `refs/tags/catalog-cache` current on `master` pushes. See [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md) and [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md) for triggers, secrets, and CLI flags across all 11 workflows.
+> - **Manual & Snapshot Utility Workflows**: Trigger [`r2-sync.yml`](.github/workflows/r2-sync.yml), [`r2-content-scan.yml`](.github/workflows/r2-content-scan.yml), [`translations-sync.yml`](.github/workflows/translations-sync.yml), [`quotes-sync.yml`](.github/workflows/quotes-sync.yml), and [`cache-purge.yml`](.github/workflows/cache-purge.yml) on demand, while [`catalog-tag-sync.yml`](.github/workflows/catalog-tag-sync.yml) keeps `refs/tags/catalog-cache` current on `master` pushes. See [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md) and [**`docs/PIPELINE_GUIDE.md`**](docs/PIPELINE_GUIDE.md) for triggers, secrets, and CLI flags across all 12 workflows.
 
 #### Option B: Curated Masterworks Starter Seed (10 Books Metadata Only)
 ```bash
@@ -531,7 +534,7 @@ Bookarium enforces an automated 7-Pillar SAST & OWASP defense-in-depth model acr
 | `npm run quotes:sync` | Maintains the Two-Tier bounded quote pool in `public.books.quotes` strictly reading private R2 `.txt.gz` (`0s` external mirror delay, non-sentinel `r2-miss` skips) with CI Run Reports ([Pipeline Guide](docs/PIPELINE_GUIDE.md)) |
 | `npm run build` / `npm start` | Compiles optimized Next.js 16 production bundle and serves production build locally |
 
-> ⚡ **Running in GitHub Actions?** See [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md) for how these commands and security checks execute across all **11** workflows (`.github/workflows/catalog-sync.yml`, `catalog-tag-sync.yml`, `r2-sync.yml`, `r2-content-scan.yml`, `quotes-sync.yml`, `translations-sync.yml`, `cache-purge.yml`, `ci.yml`, `codeql.yml`, `dependency-review.yml`, and `release.yml`, including dry-run flags and required secrets).
+> ⚡ **Running in GitHub Actions?** See [**`docs/GITHUB_ACTIONS.md`**](docs/GITHUB_ACTIONS.md) for how these commands and security checks execute across all **12** workflows (`.github/workflows/catalog-sync.yml`, `catalog-tag-sync.yml`, `supabase-keepalive.yml`, `r2-sync.yml`, `r2-content-scan.yml`, `quotes-sync.yml`, `translations-sync.yml`, `cache-purge.yml`, `ci.yml`, `codeql.yml`, `dependency-review.yml`, and `release.yml`, including dry-run flags and required secrets).
 
 ---
 

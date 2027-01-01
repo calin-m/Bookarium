@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   bio_book_title TEXT,
   bio_book_author TEXT,
   is_public BOOLEAN NOT NULL DEFAULT false,
+  show_in_directory BOOLEAN NOT NULL DEFAULT false,
   show_streak BOOLEAN NOT NULL DEFAULT true,
   show_challenge BOOLEAN NOT NULL DEFAULT true,
   show_bookshelves BOOLEAN NOT NULL DEFAULT true,
@@ -52,6 +53,7 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS bio_book_title TEXT,
   ADD COLUMN IF NOT EXISTS bio_book_author TEXT,
   ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS show_in_directory BOOLEAN NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS show_streak BOOLEAN NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS show_challenge BOOLEAN NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS show_bookshelves BOOLEAN NOT NULL DEFAULT true,
@@ -68,6 +70,11 @@ ALTER TABLE public.profiles
 CREATE UNIQUE INDEX IF NOT EXISTS unique_profile_username_lower
   ON public.profiles (lower(trim(username)))
   WHERE username IS NOT NULL;
+
+-- Partial index for double-opt-in public scholar directory listing (max 10 Edge-cached pages)
+CREATE INDEX IF NOT EXISTS idx_profiles_public_directory
+  ON public.profiles (updated_at DESC, id ASC)
+  WHERE is_public = true AND show_in_directory = true AND username IS NOT NULL;
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
@@ -99,6 +106,7 @@ GRANT SELECT (
   bio_book_title,
   bio_book_author,
   is_public,
+  show_in_directory,
   show_streak,
   show_challenge,
   show_bookshelves,
@@ -109,7 +117,7 @@ GRANT SELECT (
 ) ON public.profiles TO anon, authenticated;
 
 -- Lock profile row lifecycle to SECURITY DEFINER RPCs (handle_new_user / delete_current_user)
--- and restrict authenticated updates strictly to 13 non-username mutable scholar profile/preference columns.
+-- and restrict authenticated updates strictly to 14 non-username mutable scholar profile/preference columns.
 -- Scholar handle (username) mutations route strictly through rate-limited public.update_scholar_username(TEXT).
 REVOKE INSERT, UPDATE, DELETE ON public.profiles FROM anon, authenticated;
 GRANT UPDATE (
@@ -119,6 +127,7 @@ GRANT UPDATE (
   bio_book_title,
   bio_book_author,
   is_public,
+  show_in_directory,
   show_streak,
   show_challenge,
   show_bookshelves,
@@ -1128,6 +1137,87 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION public.get_public_reading_habits(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_public_reading_habits(UUID) TO anon, authenticated;
+
+-- Double-Opt-In Public Scholar Directory RPC (quota-bounded 1..24 limit, 0..216 offset, omits free-text bio & preferences)
+CREATE OR REPLACE FUNCTION public.get_public_scholar_directory(
+  p_limit INTEGER DEFAULT 24,
+  p_offset INTEGER DEFAULT 0
+)
+RETURNS TABLE (
+  username TEXT,
+  display_name TEXT,
+  bio_book_id INTEGER,
+  bio_book_title TEXT,
+  bio_book_author TEXT,
+  pinned_accolade_ids TEXT[],
+  public_shelf_count INTEGER,
+  updated_at TIMESTAMPTZ,
+  total_count BIGINT
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_limit INTEGER := LEAST(GREATEST(COALESCE(p_limit, 24), 1), 24);
+  v_offset INTEGER := LEAST(GREATEST(COALESCE(p_offset, 0), 0), 216);
+  v_total BIGINT := 0;
+BEGIN
+  SELECT COUNT(*)::BIGINT
+    INTO v_total
+  FROM public.profiles p
+  WHERE p.is_public = true
+    AND p.show_in_directory = true
+    AND p.username IS NOT NULL
+    AND btrim(p.username) <> '';
+
+  RETURN QUERY
+  SELECT
+    p.username,
+    p.display_name,
+    p.bio_book_id,
+    p.bio_book_title,
+    p.bio_book_author,
+    COALESCE(
+      ARRAY(
+        SELECT ua.accolade_id
+        FROM public.user_accolades ua
+        WHERE ua.user_id = p.id
+          AND ua.is_pinned = true
+        ORDER BY ua.unlocked_at DESC, ua.accolade_id ASC
+        LIMIT 3
+      ),
+      '{}'::TEXT[]
+    ) AS pinned_accolade_ids,
+    (
+      CASE
+        WHEN p.show_bookshelves = true AND p.show_custom_shelves = true THEN
+          (
+            SELECT COUNT(*)::INTEGER
+            FROM public.bookshelves b
+            WHERE b.user_id = p.id
+              AND b.is_public = true
+              AND b.is_default = false
+          )
+        ELSE 0
+      END
+    ) AS public_shelf_count,
+    p.updated_at,
+    v_total AS total_count
+  FROM public.profiles p
+  WHERE p.is_public = true
+    AND p.show_in_directory = true
+    AND p.username IS NOT NULL
+    AND btrim(p.username) <> ''
+  ORDER BY p.updated_at DESC, p.id ASC
+  LIMIT v_limit
+  OFFSET v_offset;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.get_public_scholar_directory(INTEGER, INTEGER) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_public_scholar_directory(INTEGER, INTEGER) TO anon, authenticated;
 
 DROP POLICY IF EXISTS "Users can insert their own reading habits" ON public.user_reading_habits;
 CREATE POLICY "Users can insert their own reading habits"

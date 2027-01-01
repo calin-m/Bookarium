@@ -69,6 +69,7 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(matcherRegex.test('/api/profiles/card')).toBe(false);
     expect(matcherRegex.test('/.well-known/traffic-advice')).toBe(false);
     expect(matcherRegex.test('/.well-known/security.txt')).toBe(false);
+    expect(matcherRegex.test('/api/dictionary')).toBe(false);
   });
 
   it('rejects DISALLOWED_SCRAPER_BOT_USER_AGENTS early with non-cacheable 403 ahead of SSR and avoids redundant geo Set-Cookie on unchanged/bot requests', async () => {

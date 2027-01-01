@@ -803,6 +803,29 @@ describe('BookPreviewModal component', () => {
     );
     expect(screen.getByTestId('book-preview-open-spread')).toHaveAttribute('aria-hidden', 'true');
   });
+
+  it('closes on backdrop click, supports ArrowRight shortcut, and guards duplicate handleClose calls', () => {
+    const onClose = vi.fn();
+    renderWithQueryClient(
+      <BookPreviewModal book={defaultBook} isOpen={true} onClose={onClose} />
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    // ArrowRight key triggers shuffle path cleanly
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+
+    // Clicking backdrop twice only invokes onClose once
+    const modal = screen.getByTestId('book-preview-modal');
+    fireEvent.click(modal);
+    fireEvent.click(modal);
+    act(() => {
+      vi.advanceTimersByTime(1100);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 

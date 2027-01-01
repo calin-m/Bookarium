@@ -1026,11 +1026,11 @@ describe('ast-parser architectural & SQL verification engine', () => {
     const catalog = astParser.extractBehavioralContractsCatalog(repoSrc, repoRoot);
     expect(catalog.parseErrors).toEqual([]);
     expect(catalog.validationIssues).toEqual([]);
-    expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(33);
-    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(56);
+    expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(37);
+    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(57);
     expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(95);
     expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(131);
-    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(315);
+    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(320);
     expect(astParser.TIER_3_CONTRACTED_MODULES).toEqual(
       expect.arrayContaining([
         'src/hooks/useAccountSessionsManager.ts',
@@ -1624,8 +1624,11 @@ describe('ast-parser architectural & SQL verification engine', () => {
       bookCard: 15,
       bookCover: 90,
       profileCard: 25,
+      profileDirectory: 60,
       profileRevalidate: 20,
       authCallback: 35,
+      clientErrors: 10,
+      dictionary: 60,
     });
     expect(spec.performanceTier).toEqual({
       lowMaxCores: 1,
@@ -1812,10 +1815,10 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(liveSpec.engines.nodeMajor).toBe('24');
     expect(liveSpec.vercel).toEqual({ region: 'dub1', apiMaxDurationSec: 30 });
     expect(liveSpec.coverageThresholds).toEqual({
-      lines: 95,
-      statements: 95,
-      functions: 92,
-      branches: 85,
+      lines: 96,
+      statements: 96,
+      functions: 93,
+      branches: 86,
     });
     expect(liveSpec.featuredHeroBookCount).toBe(27);
     expect(liveSpec.rateLimits).toEqual({
@@ -1826,8 +1829,11 @@ describe('ast-parser architectural & SQL verification engine', () => {
       bookCard: 20,
       bookCover: 90,
       profileCard: 20,
+      profileDirectory: 60,
       profileRevalidate: 20,
       authCallback: 15,
+      clientErrors: 10,
+      dictionary: 60,
     });
     expect(liveSpec.hooks.readingFlushIntervalMs).toBe(60000);
     expect(liveSpec.hooks.visibilitySyncCooldownMs).toBe(300000);
@@ -1853,7 +1859,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(liveSpec.missingRuntimeConstants).toEqual([]);
     expect(liveSpec.stores).toEqual({
       maxPinnedAccolades: 3,
-      preferencesKeyCount: 19,
+      preferencesKeyCount: 20,
       defaultOfflineStorageLimitMb: 250,
     });
     expect(liveSpec.r2.maxArchiveBytes).toBe(25 * 1024 * 1024);

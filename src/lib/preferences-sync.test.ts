@@ -75,6 +75,7 @@ describe('preferences-sync', () => {
       expect(sanitized.brightness).toBe(30);
       expect(sanitized.readingMode).toBe('paginated');
       expect(sanitized.columnWidth).toBe('wide');
+      expect(sanitized.pageLayout).toBe('single');
       expect(sanitized.pageTransition).toBe('3d');
       expect(sanitized.speechRate).toBe(2.5);
       expect('speechVoiceURI' in sanitized).toBe(false);
@@ -93,6 +94,17 @@ describe('preferences-sync', () => {
       expect(
         sanitizePreferencesSnapshot({ pageTransition: 'spin' }).pageTransition
       ).toBe('3d');
+      expect(Object.keys(FACTORY_PREFERENCES)).toHaveLength(20);
+      expect(
+        sanitizePreferencesSnapshot({ pageLayout: 'spread' }).pageLayout
+      ).toBe('spread');
+      expect(
+        sanitizePreferencesSnapshot({ pageLayout: 'invalid' }).pageLayout
+      ).toBe('single');
+      // Legacy 19-key cloud payload without pageLayout falls back to 'single'
+      const legacyPayload = { ...FACTORY_PREFERENCES } as Record<string, unknown>;
+      delete legacyPayload.pageLayout;
+      expect(sanitizePreferencesSnapshot(legacyPayload).pageLayout).toBe('single');
     });
 
     it('compares full snapshots and reader appearance subsets accurately', () => {

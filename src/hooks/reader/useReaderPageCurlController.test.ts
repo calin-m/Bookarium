@@ -112,4 +112,83 @@ describe('useReaderPageCurlController', () => {
     unmount();
     vi.useRealTimers();
   });
+
+  it('settles interactive curls cleanly on commit (next/prev) and revert, and clears active flip on mode switch', () => {
+    const onNextPage = vi.fn();
+    const onPreviousPage = vi.fn();
+    const { result, rerender, unmount } = renderHook(
+      (props: UseReaderPageCurlControllerOptions) => useReaderPageCurlController(props),
+      {
+        initialProps: makeOptions({
+          onNextPage,
+          onPreviousPage,
+          prevPagePreview: { chapterIndex: 0, chapterPage: 0, text: 'Prev page' },
+        }),
+      }
+    );
+
+    // 1. Committed forward curl triggers onNextPage after settle timer
+    act(() => {
+      result.current.handleInteractiveCurlStart(1, 0.2, 0.5);
+      result.current.handleInteractiveCurlEnd({
+        direction: 1,
+        progress: 0.7,
+        anchorYRatio: 0.5,
+        directionalVelocityPxPerMs: 0.8,
+        commit: true,
+      });
+    });
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+    expect(onNextPage).toHaveBeenCalledTimes(1);
+
+    // 2. Committed backward curl triggers onPreviousPage
+    act(() => {
+      result.current.handleInteractiveCurlStart(-1, 0.2, 0.5);
+    });
+    act(() => {
+      result.current.handleInteractiveCurlEnd({
+        direction: -1,
+        progress: 0.8,
+        anchorYRatio: 0.5,
+        directionalVelocityPxPerMs: 0.9,
+        commit: true,
+      });
+    });
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+    expect(onPreviousPage).toHaveBeenCalledTimes(1);
+
+    // 3. Reverted curl clears activeFlip without firing turn callbacks
+    onNextPage.mockClear();
+    act(() => {
+      result.current.handleInteractiveCurlStart(1, 0.15, 0.5);
+    });
+    act(() => {
+      result.current.handleInteractiveCurlEnd({
+        direction: 1,
+        progress: 0.15,
+        anchorYRatio: 0.5,
+        directionalVelocityPxPerMs: -0.2,
+        commit: false,
+      });
+    });
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+    expect(onNextPage).not.toHaveBeenCalled();
+    expect(result.current.activeFlip).toBeNull();
+
+    // 4. Switching transition away from 3d clears active flip immediately
+    act(() => {
+      result.current.handleInteractiveCurlStart(1, 0.3, 0.5);
+    });
+    rerender(makeOptions({ effectiveTransition: 'off' }));
+    expect(result.current.activeFlip).toBeNull();
+
+    unmount();
+    vi.useRealTimers();
+  });
 });

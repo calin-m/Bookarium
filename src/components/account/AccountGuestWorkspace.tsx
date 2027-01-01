@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import { EditorialUnderlineTabs } from '@/components/ui/EditorialUnderlineTabs';
 import { AccountHabitsCard } from '@/components/account/AccountHabitsCard';
+import { SeasonalChallengesCard } from '@/components/account/SeasonalChallengesCard';
 import { AccountAccoladesCard } from '@/components/account/AccountAccoladesCard';
 import { ConnectedAccountPreferencesSection } from '@/components/account/ConnectedAccountPreferencesSection';
 
@@ -103,6 +104,7 @@ export const AccountGuestWorkspace: React.FC<AccountGuestWorkspaceProps> = ({
       ) : (
         <div className="space-y-6">
           <AccountHabitsCard completedBooksCount={completedBooksCount} />
+          <SeasonalChallengesCard />
           <AccountAccoladesCard
             activeCategory={accoladeCategory}
             onCategoryChange={onAccoladeCategoryChange}

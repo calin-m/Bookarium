@@ -706,4 +706,45 @@ describe('useHabitsStore', () => {
     expect(useHabitsStore.getState().activeDates).toHaveLength(5000);
     expect(useHabitsStore.getState().activeDates[4999]).toBe('2026-12-28');
   });
+
+  it('covers streak-unlock debounce timer, leading-window batching, flushPendingSync, and rehydration normalization', async () => {
+    vi.useFakeTimers();
+    try {
+      mockMaybeSingle.mockResolvedValue({ data: null, error: null });
+      mockUpsert.mockResolvedValue({ data: null, error: null });
+
+      useHabitsStore.setState({
+        activeDates: [],
+        dailyActivitySeconds: {},
+        pendingReadingSeconds: 0,
+        pendingListeningSeconds: 0,
+      });
+
+      // 1. Trigger streak-unlock debounce (>= MIN_STREAK_DURATION_SECONDS = 300) and let timer fire
+      useHabitsStore.getState().addReadingDuration(300, 'user-streak');
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
+
+      // 2. Subsequent duration tick on same day arms leading-window timer; flushPendingSync fires it immediately
+      useHabitsStore.getState().addListeningDuration(60, 'user-streak');
+      await useHabitsStore.getState().flushPendingSync('user-streak');
+      expect(mockMaybeSingle).toHaveBeenCalledTimes(2);
+
+      // 3. Rehydration normalizes invalid activeDates and non-number pending counters
+      const rehydrateCb = useHabitsStore.persist.getOptions().onRehydrateStorage?.({} as never);
+      const mockState = {
+        isSyncing: true,
+        activeDates: ['2026-12-01', 'not-a-date'],
+        pendingReadingSeconds: null as unknown as number,
+        pendingListeningSeconds: 'bad' as unknown as number,
+      } as ReturnType<typeof useHabitsStore.getState>;
+      rehydrateCb?.(mockState, undefined);
+      expect(mockState.isSyncing).toBe(false);
+      expect(mockState.activeDates).toEqual(['2026-12-01']);
+      expect(mockState.pendingReadingSeconds).toBe(0);
+      expect(mockState.pendingListeningSeconds).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -20,6 +20,7 @@ import {
 import { createCanonicalShareCardRedirect } from '@/lib/og-card-renderer';
 import { decodeProfileCardShareToken } from '@/lib/profile-card-export';
 import { isValidScholarHandle } from '@/lib/public-profile-queries';
+import { reportServerError } from '@/lib/server-error-reporter';
 import {
   fetchPublicScholarCardPayload,
   normalizeScholarHandle,
@@ -112,7 +113,15 @@ export async function GET(request: NextRequest) {
         ...buildApiSecurityHeaders('cross-origin'),
       },
     });
-  } catch {
+  } catch (err) {
+    reportServerError({
+      event: 'api.profile_card_error',
+      route: '/api/profiles/card',
+      method: 'GET',
+      reason: 'unhandled',
+      status: 503,
+      error: err,
+    });
     return createNoStoreErrorResponse('Failed to render scholar sanctuary card.', 503);
   }
 }

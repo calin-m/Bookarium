@@ -415,4 +415,87 @@ describe('bookshelf-shelf-crud', () => {
     expect(upsertSpy.mock.calls[0][0]).toHaveLength(500);
     expect(upsertSpy.mock.calls[1][0]).toHaveLength(50);
   });
+
+  it('handles guard returns, delete fallback without defaultShelf, per-row overlap delete, update error, and curation delete catch', async () => {
+    // 1. Empty guard returns
+    await executeMigrateLocalBooksToCloud('', get, set);
+    expect(await executeUpdateCloudBookshelf('', 'Name', 'u1', undefined, get, set)).toBe(false);
+    expect(await executeUpdateBookshelfPrivacy('', true, 'u1', get, set)).toBe(false);
+    expect(await executeDeleteCloudBookshelf('', 'u1', get, set)).toBe(false);
+    expect(await executeMoveBookToShelf(0, 'shelf-default', 'u1', get, set)).toBe(false);
+    await executeSyncCurationMutation(
+      { userId: '', bookId: 1, rating: 5, readingStatus: null, updatedAt: '2026-01-01T00:00:00Z' },
+      vi.fn()
+    );
+
+    // 2. Create shelf DB failure returns null
+    mockFrom.mockReturnValueOnce({
+      insert: () => ({
+        select: () => ({ single: vi.fn().mockRejectedValue(new Error('DB down')) }),
+      }),
+    });
+    expect(await executeCreateCloudBookshelf('New', 'u1', true, get, set)).toBeNull();
+
+    // 3. Update shelf DB error returns false
+    mockFrom.mockReturnValueOnce({
+      update: () => ({ eq: () => ({ eq: vi.fn().mockResolvedValue({ error: { message: 'nope' } }) }) }),
+    });
+    expect(await executeUpdateCloudBookshelf('shelf-default', 'Bad', 'u1', undefined, get, set)).toBe(false);
+
+    // 4. Delete only remaining shelf (no defaultShelf) clears items then deletes shelf
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelves') {
+        return { delete: () => ({ eq: () => ({ eq: vi.fn().mockResolvedValue({ error: null }) }) }) };
+      }
+      return { delete: () => ({ eq: () => ({ eq: vi.fn().mockResolvedValue({ error: null }) }) }) };
+    });
+    expect(await executeDeleteCloudBookshelf('shelf-default', 'u1', get, set)).toBe(true);
+    expect(state.cloudBookshelves).toHaveLength(0);
+    expect(state.cloudBookshelfItems).toHaveLength(0);
+
+    // 5. Delete custom shelf when overlap delete uses eq fallback (no .in())
+    state.cloudBookshelves = [
+      { id: 's-def', user_id: 'u1', name: 'General', is_default: true, is_public: true, created_at: '', updated_at: '' },
+      { id: 's-2', user_id: 'u1', name: 'Two', is_default: false, is_public: true, created_at: '', updated_at: '' },
+    ];
+    state.cloudBookshelfItems = [
+      { bookshelf_id: 's-def', user_id: 'u1', book_id: 1342, created_at: '' },
+      { bookshelf_id: 's-2', user_id: 'u1', book_id: 1342, created_at: '' },
+    ];
+    const perRowEqSpy = vi.fn().mockResolvedValue({ error: null });
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookshelves') {
+        return { delete: () => ({ eq: () => ({ eq: vi.fn().mockResolvedValue({ error: null }) }) }) };
+      }
+      return {
+        select: () => ({
+          eq: (_c: string, val: string) => ({
+            eq: vi.fn().mockResolvedValue({ data: [{ book_id: val === 's-def' ? 1342 : 1342 }], error: null }),
+          }),
+        }),
+        delete: () => ({ eq: () => ({ eq: () => ({ eq: perRowEqSpy }) }) }),
+        update: () => ({ eq: () => ({ eq: vi.fn().mockResolvedValue({ error: null }) }) }),
+      };
+    });
+    expect(await executeDeleteCloudBookshelf('s-2', 'u1', get, set)).toBe(true);
+
+    // 6. Move book not previously in cloudBookshelfItems appends it and queues offline when !onLine
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true });
+    expect(await executeMoveBookToShelf(999, 's-def', 'u1', get, set)).toBe(true);
+    expect(queuedActions.some((a) => a.type === 'MOVE_BOOK' && a.payload.book_id === 999)).toBe(true);
+
+    // 7. executeSyncCurationMutation delete failure queues DELETE_CURATION
+    const queueOutbox = vi.fn();
+    mockFrom.mockReturnValueOnce({
+      delete: () => ({ eq: () => ({ eq: vi.fn().mockResolvedValue({ error: new Error('fail') }) }) }),
+    });
+    await executeSyncCurationMutation(
+      { userId: 'u1', bookId: 1342, rating: null, readingStatus: null, updatedAt: '2026-02-01T00:00:00Z' },
+      queueOutbox
+    );
+    expect(queueOutbox).toHaveBeenCalledWith({
+      type: 'DELETE_CURATION',
+      payload: { user_id: 'u1', book_id: 1342 },
+    });
+  });
 });

@@ -420,6 +420,57 @@ describe('lib/utils', () => {
         'https://cdn.example.com/cover.jpg'
       );
     });
+
+    it('covers invalid bookId URL builders, control-char/malformed cover URLs, sanitizeBookFormatUrl guards, and author suffix/time edge cases', async () => {
+      const { buildR2CoverUrl, buildR2TextUrl, buildR2EpubUrl, buildR2HtmlZipUrl, sanitizeBookFormatUrl, formatDownloadCount, calculateReadingTime, formatAuthorName, formatAuthorNames, getBookCoverStateClasses } = await import('./utils');
+
+      expect(buildR2CoverUrl(0)).toBeNull();
+      expect(buildR2TextUrl(-1)).toBeNull();
+      expect(buildR2EpubUrl(0)).toBeNull();
+      expect(buildR2HtmlZipUrl(NaN)).toBeNull();
+
+      // Control char and malformed URL fall back to R2 cover URL
+      expect(resolveBookCoverUrl(1342, 'https://cdn.example.com/a\x00b.jpg')).toBe('/covers/1342.jpg');
+      expect(resolveBookCoverUrl(1342, 'not a valid url')).toBe('/covers/1342.jpg');
+
+      // Blob rejecting/empty slice returns false
+      expect(await isValidRasterImageBlob(new Blob(['ab']))).toBe(false);
+      expect(
+        await isValidRasterImageBlob({
+          size: 10,
+          type: 'image/jpeg',
+          slice: () => ({ arrayBuffer: async () => { throw new Error('Read error'); } }),
+        } as unknown as Blob)
+      ).toBe(false);
+
+      // sanitizeBookFormatUrl guards
+      expect(sanitizeBookFormatUrl(null)).toBeUndefined();
+      expect(sanitizeBookFormatUrl('   ')).toBeUndefined();
+      expect(sanitizeBookFormatUrl('/api/evil', { allowInternalContentPath: true })).toBeUndefined();
+      expect(sanitizeBookFormatUrl('blob:https://bookarium.app/xyz', { allowBlob: true })).toBe('blob:https://bookarium.app/xyz');
+      expect(sanitizeBookFormatUrl('ftp://example.com/book.txt')).toBeUndefined();
+
+      // extractBookFormats handles pdf and mobi formats
+      const multi = extractBookFormats({
+        'application/x-mobipocket-ebook': 'https://cdn.example.com/book.mobi',
+        'application/pdf': 'https://cdn.example.com/book.pdf',
+      }, 42);
+      expect(multi.mobi).toBe('https://cdn.example.com/book.mobi');
+      expect(multi.pdf).toBe('https://cdn.example.com/book.pdf');
+
+      // Number, reading time, cover state, and author lineage helpers
+      expect(formatDownloadCount(NaN)).toBe('0');
+      expect(formatDownloadCount(2_500_000)).toBe('2.5M');
+      expect(calculateReadingTime(0)).toBe('~1 hr');
+      expect(calculateReadingTime(30000)).toMatch(/hrs read$/);
+      expect(getBookCoverStateClasses({ isUnavailableOffline: true })).toContain('opacity-65');
+      expect(getBookCoverStateClasses({})).toBe('');
+      expect(formatAuthorName('Smith, Jr.')).toBe('Smith, Jr.');
+      expect(formatAuthorName('Tolstoy, Leo, graf')).toBe('Leo Tolstoy');
+      expect(formatAuthorName('James, Henry, Jr.')).toBe('Henry James, Jr.');
+      expect(formatAuthorNames([{ name: '' }, null as unknown as string, 'Austen, Jane'])).toBe('Jane Austen');
+      expect(formatRelativeTime(new Date(Date.now() + 60_000).toISOString())).toBe('Just now');
+    });
   });
 });
 

@@ -68,9 +68,27 @@ describe('scripts/lib/ast/architecture-catalogs', () => {
       includeLayerBreakdown: false,
     });
     expect(harness.layerBreakdown).toEqual([]);
-    expect(harness.nodeSuites).toBeGreaterThan(100);
+    expect(harness.nodeSuites).toBeGreaterThanOrEqual(164);
     expect(harness.jsdomSuites).toBeGreaterThan(250);
     expect(harness.nodeSuites + harness.jsdomSuites).toBe(harness.totalSuites);
+    const vitestCfg = fs.readFileSync(path.join(repoRoot, 'vitest.config.mts'), 'utf-8');
+    for (const explicitNodeSuite of [
+      'src/app/(app)/auth/verify/layout.test.tsx',
+      'src/instrumentation.test.ts',
+      'src/mocks/handlers.test.ts',
+      'src/workers/gutenberg.worker.test.ts',
+    ]) {
+      expect(vitestCfg).toContain(`'${explicitNodeSuite}'`);
+    }
+    const srcCatalog = fs.readFileSync(path.join(__dirname, 'architecture-catalogs.js'), 'utf-8');
+    for (const explicitNodeSuite of [
+      'src/app/(app)/auth/verify/layout.test.tsx',
+      'src/instrumentation.test.ts',
+      'src/mocks/handlers.test.ts',
+      'src/workers/gutenberg.worker.test.ts',
+    ]) {
+      expect(srcCatalog).toContain(`rel === '${explicitNodeSuite}'`);
+    }
     const vitestEntry = harness.harnessModules.find((m: { name: string }) => m.name === 'vitest.config.mts');
     expect(vitestEntry?.role).toContain(`\`node\` \`${harness.nodeSuites}\` suites`);
     expect(vitestEntry?.role).toContain(`\`jsdom\` 31 \`${harness.jsdomSuites}\` suites`);

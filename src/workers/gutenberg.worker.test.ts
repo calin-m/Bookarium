@@ -1,6 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as gutenbergParser from '@/lib/gutenberg-parser';
 import type { GutenbergWorkerInput, GutenbergWorkerOutput } from './gutenberg.worker';
+
+vi.hoisted(() => {
+  if (typeof globalThis.self === 'undefined') {
+    (globalThis as unknown as { self: { onmessage: unknown; postMessage: () => void } }).self = {
+      onmessage: null,
+      postMessage: () => {},
+    };
+  }
+});
 import './gutenberg.worker';
 
 describe('gutenberg.worker Web Worker message handler', () => {
