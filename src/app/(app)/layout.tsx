@@ -141,6 +141,12 @@ const rootStructuredData = {
       name: SITE_CONFIG.NAME,
       url: SITE_CONFIG.SITE_URL,
       logo: `${SITE_CONFIG.SITE_URL}/icons/apple-touch-icon.png?v=4`,
+      sameAs: [SITE_CONFIG.GITHUB_REPO],
+      contactPoint: {
+        '@type': 'ContactPoint',
+        contactType: 'customer support',
+        url: `${SITE_CONFIG.SITE_URL}${ROUTES.CONTACT}`,
+      },
     },
     {
       '@type': 'WebSite',

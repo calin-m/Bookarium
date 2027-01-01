@@ -79,7 +79,7 @@
 - **Cross-Boundary Coupling**: Helpers: `scripts/eslint-rules/security-taint-helpers.js`
 - **Test Contract**: [`scripts/eslint-rules/network-and-redirect-rules.test.ts`](../../scripts/eslint-rules/network-and-redirect-rules.test.ts) (3 tests)
 
-#### [`scripts/eslint-rules/security-taint-helpers.js`](../../scripts/eslint-rules/security-taint-helpers.js)
+#### [`scripts/eslint-rules/security-taint-helpers.js`](../../scripts/eslint-rules/security-taint-helpers.js) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Shared AST node matchers, sanitizer allowlists (`UNIVERSAL_SANITIZER_FUNCTIONS` including `parsePositiveBookId` and `parseBookAssetFileId`), request/CLI taint source detectors, and intra-procedural taint evaluators for `scripts/eslint-rules/bookarium-security.js`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -182,7 +182,7 @@
 
 - **Intended Scope (`@scope`)**: Layer-1 behavioral contract extractor exporting `TIER_1_CONTRACTED_MODULES`, `TIER_2_CONTRACTED_MODULES`, `TIER_3_CONTRACTED_MODULES`, `TIER_4_CONTRACTED_MODULES`, `PROTECTED_CONTRACTED_MODULES`, `CONTRACT_LAYER_ORDER`, `parseJsDocContractTags`, and `extractBehavioralContractsCatalog` across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Preserve exact Tier-1..Tier-4 protected module lists (`272` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
+  - Preserve exact Tier-1..Tier-4 protected module lists (`PROTECTED_CONTRACTED_MODULES.length` = `315` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
 - **Design Rationale (`@rationale`)**:
   - Extracting JSDoc contract parsing and protection-tier registries isolates contract taxonomy rules cleanly behind the `ast-parser.js` facade.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md)
@@ -310,7 +310,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`scripts/lib/gutenberg-rsync.test.ts`](../../scripts/lib/gutenberg-rsync.test.ts) (5 tests)
 
-#### [`scripts/lib/mermaid-validator.js`](../../scripts/lib/mermaid-validator.js)
+#### [`scripts/lib/mermaid-validator.js`](../../scripts/lib/mermaid-validator.js) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Markdown Mermaid diagram syntax, subgraph hierarchy, cycle, HTML-tag label, edge-chain tokenization, and orphan-node static validator extracted from `scripts/lib/ast-parser.js`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -478,9 +478,9 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`scripts/lib/sast/supply-chain-and-workflows.test.ts`](../../scripts/lib/sast/supply-chain-and-workflows.test.ts) (3 tests)
 
-#### [`scripts/lib/schema-workflow-parser.js`](../../scripts/lib/schema-workflow-parser.js)
+#### [`scripts/lib/schema-workflow-parser.js`](../../scripts/lib/schema-workflow-parser.js) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Deterministic PostgreSQL DDL (`extractSqlSchemaEntities` with per-table column catalogs) and GitHub Actions YAML workflow (`extractWorkflowTriggerBranches`, `parseSingleWorkflowYaml`, `extractWorkflowSpecCatalog` returning all `crons`, `push`/`pull_request` branches, and `workflow_run` workflows/branches) parsers extracted from `scripts/lib/ast-parser.js`.
+- **Intended Scope (`@scope`)**: Deterministic PostgreSQL DDL (`extractSqlSchemaEntities` with per-table column catalogs) and GitHub Actions YAML workflow (`extractWorkflowTriggerBranches`, `parseSingleWorkflowYaml`, `extractWorkflowSpecCatalog` returning all `crons`, `push`/`pull_request` branches, `workflow_run` workflows/branches, and Dependabot `cooldownDays`) parsers extracted from `scripts/lib/ast-parser.js`.
 - **Behavioral Invariants (`@invariant`)**:
   - Extract SQL tables, explicit per-table `tableColumns` sets, indexes, triggers (both `FOR EACH ROW` and `REFERENCING ... FOR EACH STATEMENT` transition-table triggers), functions via balanced parenthesis scanning (including per-function `params` `{ name, hasDefault }` and `RETURNS TABLE` `returnColumns`), and `delete_current_user` cascade tables cleanly from `supabase/schema.sql`; extract every `on.schedule` cron entry (`crons` alongside legacy `cron`), `on.workflow_run` (`workflowRunWorkflows`, `workflowRunBranches`), permissions, timeouts, secrets, and SHA-pinned actions across `.github/workflows/*.yml`.
 - **Design Rationale (`@rationale`)**:
@@ -524,7 +524,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-073](../decisions/adr-066-079.md), [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md), [ADR-084](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`scripts/verify-build.js`](../../scripts/verify-build.js))
 - **Cross-Boundary Coupling**: Helpers: `scripts/approval-gate.js`, `scripts/lib/ast-parser.js`
-- **Test Contract**: [`scripts/lib/verify/pass5-docs-and-architecture.test.ts`](../../scripts/lib/verify/pass5-docs-and-architecture.test.ts) (6 tests)
+- **Test Contract**: [`scripts/lib/verify/pass5-docs-and-architecture.test.ts`](../../scripts/lib/verify/pass5-docs-and-architecture.test.ts) (7 tests)
 
 #### [`scripts/lib/verify/pass5-release-and-freshness.js`](../../scripts/lib/verify/pass5-release-and-freshness.js) *(Tier-4 Protected)*
 
@@ -562,7 +562,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`scripts/lib/verify/sql-security-validator.test.ts`](../../scripts/lib/verify/sql-security-validator.test.ts) (3 tests)
 
-#### [`scripts/open-browser.js`](../../scripts/open-browser.js)
+#### [`scripts/open-browser.js`](../../scripts/open-browser.js) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Cross-platform development CLI utility exporting `DEFAULT_DEV_URL`, `ALLOWED_LOCAL_HOSTS`, `SAFE_DEV_PATH_REGEX`, `sanitizeLocalDevUrl`, `resolveBrowserCommand`, `launchBrowser`, and `startOpenBrowser`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -584,7 +584,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-081](../decisions/adr-080-084.md)
 - **AST Blast Radius**: Entrypoint / zero static importers
 - **Cross-Boundary Coupling**: Helpers: `scripts/lib/ast-parser.js`
-- **Test Contract**: [`scripts/plan-impact.test.ts`](../../scripts/plan-impact.test.ts) (8 tests)
+- **Test Contract**: [`scripts/plan-impact.test.ts`](../../scripts/plan-impact.test.ts) (9 tests)
 
 #### [`scripts/purge-vercel-cache.js`](../../scripts/purge-vercel-cache.js) *(Tier-4 Protected)*
 

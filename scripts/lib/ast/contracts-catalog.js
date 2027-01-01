@@ -1,7 +1,7 @@
 /**
  * @module scripts/lib/ast/contracts-catalog
  * @scope Layer-1 behavioral contract extractor exporting `TIER_1_CONTRACTED_MODULES`, `TIER_2_CONTRACTED_MODULES`, `TIER_3_CONTRACTED_MODULES`, `TIER_4_CONTRACTED_MODULES`, `PROTECTED_CONTRACTED_MODULES`, `CONTRACT_LAYER_ORDER`, `parseJsDocContractTags`, and `extractBehavioralContractsCatalog` across `src/`, `scripts/`, `next.config.ts`, and `public/sw.js`.
- * @invariant Preserve exact Tier-1..Tier-4 protected module lists (`272` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
+ * @invariant Preserve exact Tier-1..Tier-4 protected module lists (`PROTECTED_CONTRACTED_MODULES.length` = `315` total modules), reject placeholder contract values via `PLACEHOLDER_CONTRACT_VALUE_RE`, sort outputs with `compareCodepoint`, and import downward solely from `./dependency-graph` and `../cli-common`.
  * @rationale Extracting JSDoc contract parsing and protection-tier registries isolates contract taxonomy rules cleanly behind the `ast-parser.js` facade.
  * @adr ADR-079, ADR-080, ADR-081, ADR-084
  */
@@ -102,6 +102,11 @@ const TIER_2_CONTRACTED_MODULES = [
   'src/components/presentation/AppShellChromeProvider.tsx',
   'src/lib/fellowship-mutations.ts',
   'src/instrumentation.ts',
+  'src/lib/markdown-negotiation.ts',
+  'src/app/(public)/about/page.tsx',
+  'src/app/(public)/contact/page.tsx',
+  'src/app/(app)/page.tsx',
+  'src/app/(app)/account/page.tsx',
 ];
 
 const TIER_3_CONTRACTED_MODULES = [
@@ -192,6 +197,14 @@ const TIER_3_CONTRACTED_MODULES = [
   'src/hooks/reader/useReaderSpeechOrchestrator.ts',
   'src/hooks/reader/useReaderPageCurlController.ts',
   'src/hooks/reader/useSpeechSafeBandAutoscroll.ts',
+  'src/app/(app)/loading.tsx',
+  'src/app/global-not-found.tsx',
+  'src/hooks/useAuthModalController.ts',
+  'src/hooks/useCatalogWindowedPagination.ts',
+  'src/hooks/useHourlyClock.ts',
+  'src/hooks/useNotebookViewController.ts',
+  'src/hooks/usePublicProfileFellowshipActions.ts',
+  'src/components/layout/PublicShellClient.tsx',
 ];
 
 const TIER_4_CONTRACTED_MODULES = [
@@ -296,6 +309,36 @@ const TIER_4_CONTRACTED_MODULES = [
   'scripts/cut-release.js',
   'src/lib/preferences-cross-tab.ts',
   'src/components/account/AccountLibraryDefaultsSubPanel.tsx',
+  'scripts/eslint-rules/security-taint-helpers.js',
+  'scripts/lib/mermaid-validator.js',
+  'scripts/lib/schema-workflow-parser.js',
+  'scripts/open-browser.js',
+  'src/components/account/AccountWorkspaceSkeleton.tsx',
+  'src/components/account/OfflineStorageLimitCard.tsx',
+  'src/components/auth/AuthPasswordFields.tsx',
+  'src/components/compendium/CompendiumAcademicCitations.tsx',
+  'src/components/compendium/CompendiumArchiveObservatory.tsx',
+  'src/components/compendium/CompendiumArchivePanels.tsx',
+  'src/components/compendium/CompendiumAuthorBibliographyView.tsx',
+  'src/components/compendium/CompendiumAuthorStats.tsx',
+  'src/components/compendium/CompendiumBookDossier.tsx',
+  'src/components/compendium/CompendiumBottomDock.tsx',
+  'src/components/compendium/CompendiumChartPrimitives.tsx',
+  'src/components/compendium/CompendiumClient.tsx',
+  'src/components/compendium/CompendiumCollectionStats.tsx',
+  'src/components/compendium/CompendiumCollectionView.tsx',
+  'src/components/compendium/CompendiumDirectoryFilterBar.tsx',
+  'src/components/compendium/CompendiumDossierActionRail.tsx',
+  'src/components/compendium/CompendiumFilterDrawer.tsx',
+  'src/components/compendium/CompendiumPublicDomainPassport.tsx',
+  'src/components/presentation/BookCardTopicPills.tsx',
+  'src/components/presentation/BookIdCopyChip.tsx',
+  'src/components/presentation/BookStatusBadge.tsx',
+  'src/components/presentation/DiscoveryDirectoryShell.tsx',
+  'src/components/presentation/DiscoveryHubView.tsx',
+  'src/components/presentation/HomeClient.tsx',
+  'src/components/profile/PublicProfileHeaderCard.tsx',
+  'src/components/ui/CompendiumAuthorLinks.tsx',
 ];
 
 const PROTECTED_CONTRACTED_MODULES = [

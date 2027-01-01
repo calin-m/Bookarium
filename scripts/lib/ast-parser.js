@@ -87,6 +87,7 @@ function extractPublicAssetsCatalog(rootDir) {
     'public/icons/icon-maskable-192.png': 'Android adaptive launcher maskable icon with safe-zone padding (`192×192` PNG, `purpose: "maskable"`).',
     'public/icons/icon-maskable-512.png': 'High-DPI Android adaptive launcher maskable icon (`512×512` PNG, `purpose: "maskable"`).',
     'public/og/site.png': 'Static `1200×630` OpenGraph and Twitter Summary Large Image social preview PNG served straight from Edge CDN with zero serverless invocations.',
+    'public/llms.txt': 'Static machine-readable AI agent directory and when-to-use guide (`llmstxt.org` format) served directly from Vercel Edge CDN with zero serverless invocations.',
   };
   return extractPublicAssetsCatalogBase(rootDir, roleMap);
 }

@@ -57,6 +57,14 @@ describe('sitemap() route handler', () => {
       expect(langEntry?.priority).toBe(0.75);
     }
 
+    const aboutEntry = entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/about`);
+    expect(aboutEntry).toBeDefined();
+    expect(aboutEntry?.priority).toBe(0.6);
+
+    const contactEntry = entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/contact`);
+    expect(contactEntry).toBeDefined();
+    expect(contactEntry?.priority).toBe(0.5);
+
     const privacyEntry = entries.find((e) => e.url === `${SITE_CONFIG.SITE_URL}/privacy`);
     expect(privacyEntry).toBeDefined();
     expect(privacyEntry?.priority).toBe(0.5);

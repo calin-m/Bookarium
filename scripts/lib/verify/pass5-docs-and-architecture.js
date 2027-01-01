@@ -189,6 +189,29 @@ function validateSemanticDocsAndArchitectureParity(
     }
   }
 
+  // Verify .github/FUNDING.yml non-empty and GitHub handle alignment with SITE_CONFIG.GITHUB_PROFILE
+  const fundingPath = path.join(rootDir, '.github', 'FUNDING.yml');
+  const siteConfigPath = path.join(rootDir, 'src', 'config', 'site-config.ts');
+  if (fs.existsSync(fundingPath)) {
+    const fundingText = fs.readFileSync(fundingPath, 'utf-8');
+    if (fundingText.trim().length === 0) {
+      docViolations.push('.github/FUNDING.yml must not be empty.');
+    } else if (fs.existsSync(siteConfigPath)) {
+      const siteConfigText = fs.readFileSync(siteConfigPath, 'utf-8');
+      const profileMatch = siteConfigText.match(/GITHUB_PROFILE:\s*['"]https:\/\/github\.com\/([A-Za-z0-9-]+)['"]/);
+      if (profileMatch) {
+        const expectedHandle = profileMatch[1];
+        const githubFundingMatch = fundingText.match(/^\s*github:\s*(?:\[\s*([A-Za-z0-9-]+)\s*\]|([A-Za-z0-9-]+))\s*$/m);
+        const actualHandle = githubFundingMatch ? (githubFundingMatch[1] || githubFundingMatch[2]) : null;
+        if (actualHandle !== expectedHandle) {
+          docViolations.push(
+            `.github/FUNDING.yml github handle "${actualHandle || 'missing'}" does not match SITE_CONFIG.GITHUB_PROFILE "${expectedHandle}".`
+          );
+        }
+      }
+    }
+  }
+
   const {
     coverageThresholds,
     jurisdictionBaselines,
@@ -775,7 +798,20 @@ function validateSemanticDocsAndArchitectureParity(
             ? fs.readFileSync(path.join(rootDir, '.github', 'pull_request_template.md'), 'utf-8')
             : '';
 
-          for (const ciRel of ciTrackedPaths) {
+          const ciAllDiffPaths = [...ciTrackedPaths];
+          for (const rawCiLine of ciLines) {
+            if (!rawCiLine.includes('git diff --exit-code') || !rawCiLine.includes(' -- ')) continue;
+            const afterDash = rawCiLine.split(/\s--\s/)[1];
+            if (!afterDash) continue;
+            for (const tok of afterDash.split(/\s+/)) {
+              const cleaned = tok.replace(/\\$/, '').replace(/['"`]/g, '').trim();
+              if (cleaned && !ciAllDiffPaths.includes(cleaned)) {
+                ciAllDiffPaths.push(cleaned);
+              }
+            }
+          }
+
+          for (const ciRel of ciAllDiffPaths) {
             const noTrailSlash = ciRel.replace(/\/$/, '');
             if (ciRel.endsWith('.md') && (/^docs\/[^/]+\.md$/.test(ciRel) || /^(ROADMAP|CHANGELOG|SECURITY)\.md$/.test(ciRel))) {
               if (!astToolingTxt.includes(`\`${ciRel}\``)) {
@@ -803,6 +839,14 @@ function validateSemanticDocsAndArchitectureParity(
               if (!prTplTxt.includes(dirNeedle)) {
                 docViolations.push(`ci.yml dir "${ciRel}" is missing from .github/pull_request_template.md.`);
               }
+            } else if (
+              prTplTxt &&
+              (ciRel === 'README.md' || ciRel === 'package.json' || ciRel === 'package-lock.json') &&
+              !prTplTxt.includes(ciRel)
+            ) {
+              docViolations.push(
+                `ci.yml tracked file "${ciRel}" is missing from .github/pull_request_template.md.`
+              );
             }
           }
         }

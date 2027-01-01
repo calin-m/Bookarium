@@ -24,6 +24,12 @@ updates:
         patterns:
           - "next"
           - "eslint-config-next"
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
       babel:
         patterns:
           - "@babel/*"

@@ -125,10 +125,19 @@ ALTER TABLE public.profiles ADD CONSTRAINT chk_bio_min CHECK (length(bio) >= 0);
         '  - package-ecosystem: "npm"',
         '    schedule:',
         '      interval: "weekly"',
+        '    cooldown:',
+        '      default-days: 3',
         '    target-branch: "main"',
         '    open-pull-requests-limit: 5',
         '    commit-message:',
         '      prefix: "chore"',
+        '  - package-ecosystem: "github-actions"',
+        '    schedule:',
+        '      interval: "monthly"',
+        '    target-branch: "main"',
+        '    open-pull-requests-limit: 2',
+        '    commit-message:',
+        '      prefix: "chore(ci)"',
       ].join('\n'),
       'utf8'
     );
@@ -140,9 +149,18 @@ ALTER TABLE public.profiles ADD CONSTRAINT chk_bio_min CHECK (length(bio) >= 0);
       {
         ecosystem: 'npm',
         interval: 'weekly',
+        cooldownDays: 3,
         targetBranch: 'main',
         openPullRequestsLimit: 5,
         prefix: 'chore',
+      },
+      {
+        ecosystem: 'github-actions',
+        interval: 'monthly',
+        cooldownDays: null,
+        targetBranch: 'main',
+        openPullRequestsLimit: 2,
+        prefix: 'chore(ci)',
       },
     ]);
   });

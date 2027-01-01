@@ -502,5 +502,109 @@ describe('Root Proxy (Next.js 16)', () => {
 
     vi.unstubAllEnvs();
   });
+
+  it('negotiates scoped Accept: text/markdown on GET/HEAD / and unknown 404s without bypassing security or RSC/known routes', async () => {
+    const updateSessionSpy = vi
+      .spyOn(supabaseMiddleware, 'updateSession')
+      .mockResolvedValue(NextResponse.next());
+    updateSessionSpy.mockClear();
+
+    const homeMdReq = new NextRequest('https://bookarium.vercel.app/', {
+      headers: { accept: 'text/markdown, text/html;q=0.9' },
+    });
+    const homeMdRes = await proxy(homeMdReq);
+    expect(homeMdRes.status).toBe(200);
+    expect(homeMdRes.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+    expect(homeMdRes.headers.get('vary')).toBe('Accept');
+    expect(homeMdRes.headers.get('cache-control')).toBe(
+      'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800'
+    );
+    expect(homeMdRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(homeMdRes.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+    expect(await homeMdRes.text()).toContain('# Bookarium');
+    expect(updateSessionSpy).not.toHaveBeenCalled();
+
+    const homeHeadMdReq = new NextRequest('https://bookarium.vercel.app/', {
+      method: 'HEAD',
+      headers: { accept: 'text/markdown' },
+    });
+    const homeHeadMdRes = await proxy(homeHeadMdReq);
+    expect(homeHeadMdRes.status).toBe(200);
+    expect(homeHeadMdRes.headers.get('vary')).toBe('Accept');
+    expect(await homeHeadMdRes.text()).toBe('');
+
+    const homeHtmlReq = new NextRequest('https://bookarium.vercel.app/', {
+      headers: { accept: 'text/html' },
+    });
+    const homeHtmlRes = await proxy(homeHtmlReq);
+    expect(homeHtmlRes.status).toBe(200);
+    expect(homeHtmlRes.headers.get('vary')).toContain('Accept');
+    expect(homeHtmlReq.headers.get('x-nonce')).toMatch(/^[A-Za-z0-9+/]{22}==$/);
+    expect(updateSessionSpy).toHaveBeenCalledTimes(1);
+
+    const notFoundMdReq = new NextRequest('https://bookarium.vercel.app/__ora-404-probe-xyz', {
+      headers: { accept: 'text/markdown' },
+    });
+    const notFoundMdRes = await proxy(notFoundMdReq);
+    expect(notFoundMdRes.status).toBe(404);
+    expect(notFoundMdRes.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+    expect(notFoundMdRes.headers.get('vary')).toBe('Accept');
+    expect(notFoundMdRes.headers.get('cache-control')).toBe('no-store, max-age=0');
+    const notFoundBody = await notFoundMdRes.text();
+    expect(notFoundBody).toContain('/llms.txt');
+    expect(notFoundBody).not.toContain('__ora-404-probe-xyz');
+
+    const notFoundHeadMdReq = new NextRequest('https://bookarium.vercel.app/__ora-404-probe-xyz', {
+      method: 'HEAD',
+      headers: { accept: 'text/markdown' },
+    });
+    const notFoundHeadMdRes = await proxy(notFoundHeadMdReq);
+    expect(notFoundHeadMdRes.status).toBe(404);
+    expect(await notFoundHeadMdRes.text()).toBe('');
+
+    // Scanner probes and disallowed bots still fail closed ahead of Markdown negotiation
+    const scannerMdRes = await proxy(
+      new NextRequest('https://bookarium.vercel.app/wp-admin/install.php', {
+        headers: { accept: 'text/markdown' },
+      })
+    );
+    expect(scannerMdRes.status).toBe(404);
+    expect(scannerMdRes.headers.get('cache-control')).toBe('public, s-maxage=86400');
+
+    const botMdRes = await proxy(
+      new NextRequest('https://bookarium.vercel.app/', {
+        headers: {
+          accept: 'text/markdown',
+          'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.0)',
+        },
+      })
+    );
+    expect(botMdRes.status).toBe(403);
+    expect(botMdRes.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+
+    // RSC, POST, and known dynamic routes bypass Markdown negotiation
+    const rscMdRes = await proxy(
+      new NextRequest('https://bookarium.vercel.app/', {
+        headers: { accept: 'text/markdown', rsc: '1' },
+      })
+    );
+    expect(rscMdRes.headers.get('content-type')).not.toBe('text/markdown; charset=utf-8');
+
+    const postMdRes = await proxy(
+      new NextRequest('https://bookarium.vercel.app/', {
+        method: 'POST',
+        headers: { accept: 'text/markdown' },
+      })
+    );
+    expect(postMdRes.headers.get('content-type')).not.toBe('text/markdown; charset=utf-8');
+
+    const readMdRes = await proxy(
+      new NextRequest('https://bookarium.vercel.app/read/1342', {
+        headers: { accept: 'text/markdown' },
+      })
+    );
+    expect(readMdRes.status).toBe(200);
+    expect(readMdRes.headers.get('content-type')).not.toBe('text/markdown; charset=utf-8');
+  });
 });
 

@@ -116,7 +116,9 @@ async function probeCompiledNextServer(rootDirPath) {
         );
       }
       try {
-        homeResponse = await sendLoopbackHttpProbe(port, '/', 2000);
+        homeResponse = await sendLoopbackHttpProbe(port, '/', 2000, {
+          Accept: 'text/html',
+        });
         if (homeResponse && homeResponse.status > 0) break;
       } catch {
         await new Promise((r) => setTimeout(r, 150));
@@ -129,7 +131,18 @@ async function probeCompiledNextServer(rootDirPath) {
       );
     }
 
-    const homeResponseSecond = await sendLoopbackHttpProbe(port, '/', 5000);
+    const homeResponseSecond = await sendLoopbackHttpProbe(port, '/', 5000, {
+      Accept: 'text/html',
+    });
+    const homeMarkdownResponse = await sendLoopbackHttpProbe(port, '/', 5000, {
+      Accept: 'text/markdown',
+    });
+    const notFoundMarkdownResponse = await sendLoopbackHttpProbe(
+      port,
+      '/__bookarium-404-markdown-probe',
+      5000,
+      { Accept: 'text/markdown' }
+    );
 
     const probeCases = [
       {
@@ -529,11 +542,85 @@ async function probeCompiledNextServer(rootDirPath) {
           '/auth/verify?token_hash=sample_token&type=magiclink'
         ),
       },
+      {
+        spec: {
+          path: '/ (Accept: text/markdown)',
+          expectedStatus: 200,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: homeMarkdownResponse,
+      },
+      {
+        spec: {
+          path: '/__bookarium-404-markdown-probe (Accept: text/markdown)',
+          expectedStatus: 404,
+          expectNoStoreCache: true,
+          expectCrossOriginResourcePolicy: 'same-origin',
+          forbidCspNonce: true,
+          forbidStackTraces: true,
+        },
+        response: notFoundMarkdownResponse,
+      },
     ];
 
     const violations = [];
     for (const item of probeCases) {
       violations.push(...validateLiveHttpSecurityResponse(item.spec, item.response));
+    }
+
+    const getHeaderLower = (resp, name) => {
+      if (!resp || !resp.headers) return '';
+      return String(resp.headers[name.toLowerCase()] || resp.headers[name] || '');
+    };
+    const hasVaryToken = (resp, token) =>
+      getHeaderLower(resp, 'vary')
+        .split(',')
+        .map((entry) => entry.trim().toLowerCase())
+        .includes(token.toLowerCase());
+
+    if (!getHeaderLower(homeResponse, 'content-type').toLowerCase().includes('text/html')) {
+      violations.push(
+        `Live probe / (Accept: text/html): expected Content-Type to include text/html, got "${getHeaderLower(homeResponse, 'content-type')}".`
+      );
+    }
+    // Next.js 16 app-page-runtime overwrites Vary via setHeader on SSR HTML, so assert `no-store`
+    // on dynamic HTML responses while enforcing strict `Vary: Accept` on proxy-served Markdown.
+    if (!getHeaderLower(homeResponse, 'cache-control').toLowerCase().includes('no-store')) {
+      violations.push(
+        `Live probe / (Accept: text/html): expected Cache-Control to include "no-store", got "${getHeaderLower(homeResponse, 'cache-control')}".`
+      );
+    }
+    if (!getHeaderLower(homeMarkdownResponse, 'content-type').toLowerCase().startsWith('text/markdown')) {
+      violations.push(
+        `Live probe / (Accept: text/markdown): expected Content-Type starting with text/markdown, got "${getHeaderLower(homeMarkdownResponse, 'content-type')}".`
+      );
+    }
+    if (!hasVaryToken(homeMarkdownResponse, 'accept')) {
+      violations.push(
+        `Live probe / (Accept: text/markdown): expected Vary header to include "Accept", got "${getHeaderLower(homeMarkdownResponse, 'vary')}".`
+      );
+    }
+    if (!String(homeMarkdownResponse?.body || '').includes('# Bookarium')) {
+      violations.push(
+        'Live probe / (Accept: text/markdown): expected Markdown body to include "# Bookarium".'
+      );
+    }
+    if (!getHeaderLower(notFoundMarkdownResponse, 'content-type').toLowerCase().startsWith('text/markdown')) {
+      violations.push(
+        `Live probe /__bookarium-404-markdown-probe (Accept: text/markdown): expected Content-Type starting with text/markdown, got "${getHeaderLower(notFoundMarkdownResponse, 'content-type')}".`
+      );
+    }
+    if (!hasVaryToken(notFoundMarkdownResponse, 'accept')) {
+      violations.push(
+        `Live probe /__bookarium-404-markdown-probe (Accept: text/markdown): expected Vary header to include "Accept", got "${getHeaderLower(notFoundMarkdownResponse, 'vary')}".`
+      );
+    }
+    if (!String(notFoundMarkdownResponse?.body || '').includes('/llms.txt')) {
+      violations.push(
+        'Live probe /__bookarium-404-markdown-probe (Accept: text/markdown): expected Markdown 404 body to link to "/llms.txt".'
+      );
     }
 
     const extractNonce = (resp) => {

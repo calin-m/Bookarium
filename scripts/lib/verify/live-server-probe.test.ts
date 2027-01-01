@@ -47,5 +47,9 @@ describe('scripts/lib/verify/live-server-probe', () => {
     expect(src).toContain("NEXT_PUBLIC_SITE_URL: ''");
     const crossSiteMatches = src.match(/\/covers\/1342\.jpg \([^)]*Sec-Fetch-Site: cross-site[^)]*\)/g) || [];
     expect(crossSiteMatches).toHaveLength(1);
+    expect(src).toContain('/__bookarium-404-markdown-probe');
+    expect(src).toContain("Accept: 'text/markdown'");
+    expect(src).toContain("hasVaryToken(homeMarkdownResponse, 'accept')");
+    expect(src).toContain("getHeaderLower(homeResponse, 'cache-control').toLowerCase().includes('no-store')");
   });
 });

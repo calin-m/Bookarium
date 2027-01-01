@@ -92,6 +92,10 @@ function validateNextConfigSecurityHeadersAst(nextConfigCode) {
     '/terms/:path*',
     '/copyright',
     '/copyright/:path*',
+    '/about',
+    '/about/:path*',
+    '/contact',
+    '/contact/:path*',
   ]);
   let publicIsrCspStaticJoined = '';
   let hasPublicIsrUngatedUnsafeEval = false;

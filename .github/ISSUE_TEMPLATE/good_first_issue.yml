@@ -26,10 +26,10 @@ body:
       description: What is the primary area of the codebase involved?
       options:
         - "Entire App / Cross-Stack"
-        - "React 19 / TypeScript (UI Components & Pages)"
+        - "Next.js 16 App Router, React 19 & TypeScript (UI Components & Pages)"
         - "Tailwind CSS & Responsive Layout (Mobile / Tablet / Desktop)"
-        - "Zustand State, IndexedDB & Web Workers"
-        - "Backend / Supabase Schema & Next.js API Routes"
+        - "Zustand State, TanStack Query v5, IndexedDB & Web Workers"
+        - "Backend / Supabase Schema, Cloudflare R2, Edge Proxy & API Routes"
         - "Testing & Verification (Vitest, @testing-library/react, MSW v3)"
         - "Documentation & Developer Tooling"
     validations:
@@ -67,11 +67,12 @@ body:
       placeholder: |
         - [ ] Feature implemented matching UI design standards
         - [ ] Adjacent 1:1 co-located unit test added or updated
-        - [ ] All tests pass with >= 95% statement/line coverage matching V8 thresholds
+        - [ ] All tests pass with V8 coverage thresholds (Lines >= 95%, Statements >= 95%, Functions >= 92%, Branches >= 85%)
+        - [ ] `npm run typecheck`, `npm run lint`, and `npm run verify` pass cleanly
     validations:
       required: true
 
   - type: markdown
     attributes:
       value: |
-        > 💡 **First-time contributor?** See our [Contributing Guide](https://github.com/calin-m/Bookarium/blob/master/CONTRIBUTING.md) for local environment setup, testing steps, and pull request guidelines!
+        > 💡 **First-time contributor?** See our [Contributing Guide](https://github.com/calin-m/Bookarium/blob/master/CONTRIBUTING.md) for local environment setup, testing steps, and pull request guidelines, [Codebase Map](https://github.com/calin-m/Bookarium/blob/master/docs/CODEBASE_MAP.md) for the 1-page subsystem routing index, and [Development Guide](https://github.com/calin-m/Bookarium/blob/master/DEVELOPMENT.md) for architecture workflows!

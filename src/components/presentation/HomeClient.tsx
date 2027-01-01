@@ -832,6 +832,9 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
               )}
 
               {/* Book Catalog / Bookshelf Grid */}
+              {activeView === 'catalog' && (
+                <h2 className="sr-only">Public Domain Book Catalog</h2>
+              )}
               <BookGrid
                 key={activeView}
                 books={displayedBooks}

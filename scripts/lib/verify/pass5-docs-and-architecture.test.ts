@@ -167,4 +167,70 @@ describe('scripts/lib/verify/pass5-docs-and-architecture', () => {
     fs.writeFileSync(path.join(dir, 'src', '.git', 'ignored.test.ts'), '// ignored\n', 'utf8');
     expect(pass5Docs.countRepoTestSuites(path.join(dir, 'src'))).toBe(1);
   });
+
+  it('flags .github/FUNDING.yml handle drift vs SITE_CONFIG.GITHUB_PROFILE and missing README/package.json in pull_request_template.md', () => {
+    const dir = makeTmpDir();
+    fs.mkdirSync(path.join(dir, '.github', 'workflows'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src', 'config'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'docs', 'architecture'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'docs', 'ARCHITECTURE.md'), '# Architecture\n', 'utf8');
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'GITHUB_ACTIONS.md'),
+      '# Actions\n`ci.yml`\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'PIPELINE_GUIDE.md'),
+      '<!-- BEGIN:ci-workflow-steps -->\n- step\n<!-- END:ci-workflow-steps -->\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src', 'config', 'site-config.ts'),
+      "export const SITE_CONFIG = { GITHUB_PROFILE: 'https://github.com/calin-m' };\n",
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, '.github', 'FUNDING.yml'),
+      'github: [wrong-handle]\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, '.github', 'workflows', 'ci.yml'),
+      [
+        'name: CI',
+        'on:',
+        '  push:',
+        '    branches: [master]',
+        'jobs:',
+        '  validate:',
+        '    steps:',
+        '      - run: |',
+        '          git diff --exit-code -- \\',
+        '            docs/ARCHITECTURE.md \\',
+        '            package.json \\',
+        '            package-lock.json',
+        '          git diff --exit-code -I "^foo" -- README.md',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, '.github', 'pull_request_template.md'),
+      'Synced docs/ARCHITECTURE.md only.\n',
+      'utf8'
+    );
+
+    const res = pass5Docs.validateSemanticDocsAndArchitectureParity(dir);
+    expect(
+      res.docViolations.some((v: string) => v.includes('.github/FUNDING.yml') && v.includes('wrong-handle'))
+    ).toBe(true);
+    expect(
+      res.docViolations.some((v: string) => v.includes('ci.yml tracked file "package.json"'))
+    ).toBe(true);
+    expect(
+      res.docViolations.some((v: string) => v.includes('ci.yml tracked file "package-lock.json"'))
+    ).toBe(true);
+    expect(
+      res.docViolations.some((v: string) => v.includes('ci.yml tracked file "README.md"'))
+    ).toBe(true);
+  });
 });

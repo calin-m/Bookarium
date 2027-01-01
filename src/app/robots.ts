@@ -1,7 +1,7 @@
 /**
  * @module src/app/robots
  * @scope Search engine and crawler `robots.txt` directive generator partitioning legitimate Search/AI-Search bots from bulk AI training and SEO harvesting crawlers (`DISALLOWED_SCRAPER_BOT_USER_AGENTS` from `@/lib/api-utils`).
- * @invariant Allow canonical public routes (`/`, `/privacy`, `/terms`, `/copyright`, `/genres/`, `/collections/`, `/authors/`, `/eras/`, `/popular`, `/languages/`, `/compendium`, `/read/`, `/u/`, `/covers/`, `/og/site.png`) and legitimate Search/AI-Search crawlers under `*`, move `/og/books/` to explicit social-unfurler allowlisting (`Twitterbot`, `facebookexternalhit`, `LinkedInBot`, `Discordbot`, `Slackbot`, `WhatsApp`, `TelegramBot`, `Applebot`) while disallowing `/og/books/` and `/*?*s=*` on general `*` crawlers, keep `Amzn-SearchBot` indexed on canonical public pages while disallowing `/covers/`, disallow faceted catalog & compendium query permutations (`/*?*bookshelf=*`, `/*?*topic=*`, `/*?*author=*`, `/*?*collection=*`, `/*?*tab=*`, `/*?*book=*`, etc.), private/personal SPA views (`/bookshelf`, `/favorites`, `/notebook`, `/bookmarks`), `/api/*`, `/auth/*`, and `/account`, and explicitly disallow `/` for every agent in `DISALLOWED_SCRAPER_BOT_USER_AGENTS` (`25` entries).
+ * @invariant Allow canonical public routes (`/`, `/about`, `/contact`, `/llms.txt`, `/privacy`, `/terms`, `/copyright`, `/genres/`, `/collections/`, `/authors/`, `/eras/`, `/popular`, `/languages/`, `/compendium`, `/read/`, `/u/`, `/covers/`, `/og/site.png`) and legitimate Search/AI-Search crawlers under `*`, move `/og/books/` to explicit social-unfurler allowlisting (`Twitterbot`, `facebookexternalhit`, `LinkedInBot`, `Discordbot`, `Slackbot`, `WhatsApp`, `TelegramBot`, `Applebot`) while disallowing `/og/books/` and `/*?*s=*` on general `*` crawlers, keep `Amzn-SearchBot` indexed on canonical public pages while disallowing `/covers/`, disallow faceted catalog & compendium query permutations (`/*?*bookshelf=*`, `/*?*topic=*`, `/*?*author=*`, `/*?*collection=*`, `/*?*tab=*`, `/*?*book=*`, etc.), private/personal SPA views (`/bookshelf`, `/favorites`, `/notebook`, `/bookmarks`), `/api/*`, `/auth/*`, and `/account`, and explicitly disallow `/` for every agent in `DISALLOWED_SCRAPER_BOT_USER_AGENTS` (`25` entries).
  * @rationale Blocking combinatorial search query permutations, duplicate share-token `?s=` URLs for general crawlers, `/covers/` crawling for `Amzn-SearchBot`, and bulk AI-training/SEO scrapers sourced from a single `DISALLOWED_SCRAPER_BOT_USER_AGENTS` registry shields serverless functions, Supabase PostgreSQL, and Cloudflare R2 egress without harming organic Search discoverability.
  * @adr ADR-016, ADR-080, ADR-086, ADR-090, ADR-091, ADR-092, ADR-093
  */
@@ -12,6 +12,9 @@ import { DISALLOWED_SCRAPER_BOT_USER_AGENTS } from '@/lib/api-utils';
 
 const SHARED_PUBLIC_ALLOW_PATHS = [
   '/',
+  '/about',
+  '/contact',
+  '/llms.txt',
   '/privacy',
   '/terms',
   '/copyright',

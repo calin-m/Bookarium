@@ -322,6 +322,7 @@ interface WorkflowSpecCatalog {
   dependabotUpdates: Array<{
     ecosystem: string;
     interval: string | null;
+    cooldownDays: number | null;
     targetBranch: string | null;
     openPullRequestsLimit: number | null;
     prefix: string | null;
@@ -1026,10 +1027,10 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(catalog.parseErrors).toEqual([]);
     expect(catalog.validationIssues).toEqual([]);
     expect(astParser.TIER_1_CONTRACTED_MODULES.length).toBe(33);
-    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(51);
-    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(87);
-    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(101);
-    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(272);
+    expect(astParser.TIER_2_CONTRACTED_MODULES.length).toBe(56);
+    expect(astParser.TIER_3_CONTRACTED_MODULES.length).toBe(95);
+    expect(astParser.TIER_4_CONTRACTED_MODULES.length).toBe(131);
+    expect(astParser.PROTECTED_CONTRACTED_MODULES.length).toBe(315);
     expect(astParser.TIER_3_CONTRACTED_MODULES).toEqual(
       expect.arrayContaining([
         'src/hooks/useAccountSessionsManager.ts',
@@ -1709,6 +1710,8 @@ describe('ast-parser architectural & SQL verification engine', () => {
         '  - package-ecosystem: "npm"',
         '    schedule:',
         '      interval: "weekly"',
+        '    cooldown:',
+        '      default-days: 3',
         '    target-branch: "main"',
         '    open-pull-requests-limit: 4',
         '    commit-message:',
@@ -1754,10 +1757,12 @@ describe('ast-parser architectural & SQL verification engine', () => {
     expect(specCatalog.dependabotUpdates[0]).toEqual({
       ecosystem: 'npm',
       interval: 'weekly',
+      cooldownDays: 3,
       targetBranch: 'main',
       openPullRequestsLimit: 4,
       prefix: 'chore(deps)',
     });
+    expect(specCatalog.dependabotUpdates[1].cooldownDays).toBeNull();
   });
 
   it('extracts live repository runtime specs, governance constants, and workflow catalog consistently', () => {
@@ -1918,6 +1923,7 @@ describe('ast-parser architectural & SQL verification engine', () => {
       'npm',
       'github-actions',
     ]);
+    expect(liveWorkflows.dependabotUpdates.every((d) => d.cooldownDays === 3)).toBe(true);
   });
 
   it('loadDecisionsCorpus loads single-file and multi-file ADR slices and computes latestAdrId via Math.max', () => {

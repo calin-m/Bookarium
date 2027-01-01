@@ -1,6 +1,6 @@
 /**
  * @module scripts/lib/schema-workflow-parser
- * @scope Deterministic PostgreSQL DDL (`extractSqlSchemaEntities` with per-table column catalogs) and GitHub Actions YAML workflow (`extractWorkflowTriggerBranches`, `parseSingleWorkflowYaml`, `extractWorkflowSpecCatalog` returning all `crons`, `push`/`pull_request` branches, and `workflow_run` workflows/branches) parsers extracted from `scripts/lib/ast-parser.js`.
+ * @scope Deterministic PostgreSQL DDL (`extractSqlSchemaEntities` with per-table column catalogs) and GitHub Actions YAML workflow (`extractWorkflowTriggerBranches`, `parseSingleWorkflowYaml`, `extractWorkflowSpecCatalog` returning all `crons`, `push`/`pull_request` branches, `workflow_run` workflows/branches, and Dependabot `cooldownDays`) parsers extracted from `scripts/lib/ast-parser.js`.
  * @invariant Extract SQL tables, explicit per-table `tableColumns` sets, indexes, triggers (both `FOR EACH ROW` and `REFERENCING ... FOR EACH STATEMENT` transition-table triggers), functions via balanced parenthesis scanning (including per-function `params` `{ name, hasDefault }` and `RETURNS TABLE` `returnColumns`), and `delete_current_user` cascade tables cleanly from `supabase/schema.sql`; extract every `on.schedule` cron entry (`crons` alongside legacy `cron`), `on.workflow_run` (`workflowRunWorkflows`, `workflowRunBranches`), permissions, timeouts, secrets, and SHA-pinned actions across `.github/workflows/*.yml`.
  * @rationale Moving non-Babel SQL DDL and YAML workflow scanners out of `ast-parser.js` into a standalone helper cuts monolith size while consolidating schema column extraction and multi-cron parsing across generators and verifiers.
  * @adr ADR-081
@@ -541,6 +541,7 @@ function extractWorkflowSpecCatalog(rootDirPath) {
         current = {
           ecosystem: cleanVal(ecoMatch[1]),
           interval: null,
+          cooldownDays: null,
           targetBranch: null,
           openPullRequestsLimit: null,
           prefix: null,
@@ -550,6 +551,8 @@ function extractWorkflowSpecCatalog(rootDirPath) {
       if (!current) continue;
       const iv = trimmed.match(/^interval:\s*(.+)$/);
       if (iv) current.interval = cleanVal(iv[1]);
+      const cd = trimmed.match(/^default-days:\s*(\d+)/);
+      if (cd) current.cooldownDays = Number(cd[1]);
       const tb = trimmed.match(/^target-branch:\s*(.+)$/);
       if (tb) current.targetBranch = cleanVal(tb[1]);
       const lim = trimmed.match(/^open-pull-requests-limit:\s*(\d+)/);

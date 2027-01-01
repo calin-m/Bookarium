@@ -9,7 +9,7 @@ describe('Footer component', () => {
     expect(screen.getAllByText(/100% Public Domain/i)[0]).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /^Explore$/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /^Featured Genres$/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: /^Legal & Governance$/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /^About & Legal$/i })).toBeInTheDocument();
     expect(screen.getByText(/Sources & Credits:/i)).toBeInTheDocument();
     expect(screen.getByText(/Project Gutenberg Archive/i)).toBeInTheDocument();
     expect(screen.queryByText(/Gutendex/i)).not.toBeInTheDocument();
@@ -49,6 +49,14 @@ describe('Footer component', () => {
     expect(
       screen.getByText(/Zero DRM, no subscriptions, zero ad tracking\./i)
     ).toBeInTheDocument();
+
+    const aboutLink = screen.getByRole('link', { name: /About Bookarium/i });
+    expect(aboutLink).toHaveAttribute('href', '/about');
+    expect(aboutLink).toHaveClass('py-1');
+
+    const contactLink = screen.getByRole('link', { name: /Contact & Inquiries/i });
+    expect(contactLink).toHaveAttribute('href', '/contact');
+    expect(contactLink).toHaveClass('py-1');
 
     const privacyLink = screen.getByRole('link', { name: /Privacy & Data Architecture/i });
     expect(privacyLink).toHaveAttribute('href', '/privacy');

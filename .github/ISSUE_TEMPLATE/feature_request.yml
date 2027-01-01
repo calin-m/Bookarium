@@ -1,7 +1,7 @@
 name: 💡 Feature Request & Proposal
 description: Suggest an enhancement, new reading tool, or architectural improvement for Bookarium.
 title: "[FEAT]: "
-labels: ["enhancement", "discussion"]
+labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
@@ -47,18 +47,21 @@ body:
       description: Which architectural domain does this feature primarily touch?
       options:
         - "Global UI, Navigation & Layout (Navbar, Theme, Entire Website)"
-        - "In-Browser Focus Reader (/read/[id])"
+        - "In-Browser Focus Reader, EPUB/HTML Archives & Downloads (/read/[id])"
         - "Text Highlighting & Annotations Engine"
         - "Commonplace Notebook & Reading Journal"
         - "Scholar Fellowship & Reader Circles (Symposium, Marginalia Sync)"
         - "Catalog Discovery & Editorial Treasury (Words That Shaped Humanity, 3D Hero Book)"
+        - "Literary Compendium Reference Atlas (/compendium)"
+        - "Public Discovery Hubs, Info/Legal Pages & AI Discoverability (/genres..languages, /about, /contact, /llms.txt)"
         - "Personal Collections (Bookshelf, Favorites Shelf, Bookmarks)"
-        - "Account Sanctuary, Profile & Preferences (/account)"
+        - "Account, Scholar Workspace & Preferences (/account)"
+        - "Public Scholar Sanctuaries & Share Cards (/u/[username], /og/*)"
         - "Audio & Text-to-Speech (Web Speech API)"
         - "Language Editions & FRBR Work Clusters (Wikidata SPARQL / Gutenberg)"
         - "Reading Habits, Streaks & Accolades System"
         - "Multi-Jurisdictional Copyright & Public Domain Engine"
-        - "Offline Storage & PWA Service Worker (IndexedDB)"
+        - "Offline Storage, Private Cloudflare R2 Delivery & PWA Service Worker"
         - "Cloud Synchronization & Auth (Supabase)"
         - "CI/CD Pipelines, Sync Scripts & Documentation"
         - "Performance, Accessibility (a11y), or Core Web Vitals"
@@ -104,4 +107,6 @@ body:
         - label: I confirm this feature upholds 100% public domain integrity (Project Gutenberg Public Domain, filtered per country) with copyright=false queries.
           required: true
         - label: I confirm this feature requires zero paid third-party API keys or mandatory subscription walls for end users.
+          required: true
+        - label: I confirm this feature serves runtime books/covers strictly via private Cloudflare R2 (zero runtime Project Gutenberg fallback or hotlinking) and preserves offline-first PWA behavior.
           required: true

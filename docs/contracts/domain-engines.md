@@ -4,7 +4,7 @@
 
 > **Auto-Generated Contract Slice**: Compiled by [`scripts/generate-contracts-docs.js`](../../scripts/generate-contracts-docs.js) (`npm run docs:contracts` / `npm run docs:sync`). Pure copyright, catalog, Gutenberg/EPUB, R2 client, CSP, offline IndexedDB, and cloud sync engines.
 
-### Layer: Domain Engines & Adapters (86 Contracted)
+### Layer: Domain Engines & Adapters (87 Contracted)
 
 #### [`src/lib/accolades-engine.ts`](../../src/lib/accolades-engine.ts) *(Tier-3 Protected)*
 
@@ -633,6 +633,18 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/in-book-search.test.ts`](../../src/lib/in-book-search.test.ts) (11 tests)
 
+#### [`src/lib/markdown-negotiation.ts`](../../src/lib/markdown-negotiation.ts) *(Tier-2 Protected)*
+
+- **Intended Scope (`@scope`)**: Pure RFC 9110 `Accept: text/markdown` content-negotiation helpers, closed `(app)` pathname allowlist (`isKnownAppPathname`), deduplicated `Vary` header mutation (`appendVaryToken`), and static non-reflecting Markdown responses (`buildHomeMarkdownDocument`, `buildNotFoundMarkdownDocument`) scoped strictly to `/` and unknown `404` paths inside `src/proxy.ts`.
+- **Behavioral Invariants (`@invariant`)**:
+  - Require an explicit `text/markdown` media range (never global or text-subtype wildcards) with clamped quality `q > 0` and `markdownQ >= htmlQ` (max of `text/html` and `application/xhtml+xml`); keep `isKnownAppPathname` strictly aligned with live `(app)` routes and `/api` prefixes so valid app/reader/profile/API routes are never intercepted as Markdown `404`s; never reflect raw request paths or query strings inside generated Markdown documents; and preserve existing `Vary` tokens case-insensitively inside `appendVaryToken`.
+- **Design Rationale (`@rationale`)**:
+  - Keeping Markdown negotiation pure, zero-dependency, and strictly scoped to dynamic `/` and unknown `404` paths serves AI agents clean structured context at zero database or R2 cost while avoiding Edge CDN `Vary: Accept` cache-key fragmentation on `(public)` `7d` ISR discovery hubs.
+- **Governing Decisions (`@adr`)**: [ADR-016](../decisions/adr-001-035.md), [ADR-092](../decisions/adr-085-092.md)
+- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/proxy.ts`](../../src/proxy.ts))
+- **Cross-Boundary Coupling**: API Calls: `/auth/callback`
+- **Test Contract**: [`src/lib/markdown-negotiation.test.ts`](../../src/lib/markdown-negotiation.test.ts) (8 tests)
+
 #### [`src/lib/notebook-sorting.ts`](../../src/lib/notebook-sorting.ts) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Bidirectional sort-option decomposition, resolution, and deterministic comparators for Scholar Notebook views (`decomposeVolumeSort`, `resolveVolumeSort`, `decomposeChronoSort`).
@@ -950,7 +962,7 @@
 - **Design Rationale (`@rationale`)**:
   - Centralizing palette definitions, word wrapping, archival border ornaments, Web Intent URL formatting, and Base64URL codecs prevents UI or cryptographic drift between book Reading Cards and Scholar Sanctuary Profile Cards.
 - **Governing Decisions (`@adr`)**: [ADR-033](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 15 runtime, 0 type-only ([`src/app/(app)/compendium/layout.tsx`](<../../src/app/(app)/compendium/layout.tsx>), [`src/app/(app)/layout.tsx`](<../../src/app/(app)/layout.tsx>), [`src/app/(app)/read/[id]/layout.tsx`](<../../src/app/(app)/read/[id]/layout.tsx>), [`src/app/(app)/u/[username]/layout.tsx`](<../../src/app/(app)/u/[username]/layout.tsx>), …)
+- **AST Blast Radius**: 17 runtime, 0 type-only ([`src/app/(app)/compendium/layout.tsx`](<../../src/app/(app)/compendium/layout.tsx>), [`src/app/(app)/layout.tsx`](<../../src/app/(app)/layout.tsx>), [`src/app/(app)/read/[id]/layout.tsx`](<../../src/app/(app)/read/[id]/layout.tsx>), [`src/app/(app)/u/[username]/layout.tsx`](<../../src/app/(app)/u/[username]/layout.tsx>), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/share-card-primitives.test.ts`](../../src/lib/share-card-primitives.test.ts) (5 tests)
 

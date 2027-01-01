@@ -44,11 +44,20 @@ describe('PublicRootLayout ((public) ISR shell)', () => {
     expect(screen.getByTestId('public-shell-client')).toBeInTheDocument();
     const script = document.querySelector('script[type="application/ld+json"]');
     expect(script).toBeInTheDocument();
-    const parsed = JSON.parse(script?.textContent || '{}') as { '@graph'?: Array<{ '@type': string }> };
+    const parsed = JSON.parse(script?.textContent || '{}') as {
+      '@graph'?: Array<Record<string, unknown>>;
+    };
     expect(parsed['@graph']?.map((e) => e['@type'])).toEqual([
       'Organization',
       'WebSite',
       'WebApplication',
     ]);
+    const org = parsed['@graph']?.find((e) => e['@type'] === 'Organization');
+    expect(org?.sameAs).toEqual([SITE_CONFIG.GITHUB_REPO]);
+    expect(org?.contactPoint).toMatchObject({
+      '@type': 'ContactPoint',
+      contactType: 'customer support',
+      url: `${SITE_CONFIG.SITE_URL}/contact`,
+    });
   });
 });

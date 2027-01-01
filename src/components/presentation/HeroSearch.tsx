@@ -206,12 +206,12 @@ export const HeroFeatureTypewriter: React.FC<HeroFeatureTypewriterProps> = ({
         <Icon className="w-4 h-4" />
       </div>
       <div className="min-w-0 flex-1 flex flex-col justify-center">
-        <h4 className="text-xs font-serif font-bold text-foreground flex items-center h-[18px] leading-[18px] truncate">
+        <h2 className="text-xs font-serif font-bold text-foreground flex items-center h-[18px] leading-[18px] truncate">
           <span>{displayTitle}</span>
           {(phase === 'typing_title' || phase === 'deleting_title') && (
             <span className="inline-block w-[2px] h-3 bg-primary ml-1 shrink-0 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
           )}
-        </h4>
+        </h2>
         <p className="text-[11px] text-muted-foreground mt-0.5 flex items-center h-[16px] leading-[16px] truncate">
           <span>{displayDesc}</span>
           {(phase === 'typing_desc' || phase === 'deleting_desc' || phase === 'paused') && (

@@ -108,6 +108,12 @@ describe('RootLayout', () => {
     const webApp = parsed['@graph'].find((e: Record<string, unknown>) => e['@type'] === 'WebApplication');
     expect(org).toBeDefined();
     expect(org['@id']).toContain('#organization');
+    expect(org.sameAs).toEqual([SITE_CONFIG.GITHUB_REPO]);
+    expect(org.contactPoint).toMatchObject({
+      '@type': 'ContactPoint',
+      contactType: 'customer support',
+      url: `${SITE_CONFIG.SITE_URL}/contact`,
+    });
     expect(website).toBeDefined();
     expect(website.publisher?.['@id']).toBe(org['@id']);
     expect(website.potentialAction).toBeDefined();

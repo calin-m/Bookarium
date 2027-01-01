@@ -90,7 +90,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/account/AccountTypographySubPanel.test.tsx`](../../src/components/account/AccountTypographySubPanel.test.tsx) (4 tests)
 
-#### [`src/components/account/AccountWorkspaceSkeleton.tsx`](../../src/components/account/AccountWorkspaceSkeleton.tsx)
+#### [`src/components/account/AccountWorkspaceSkeleton.tsx`](../../src/components/account/AccountWorkspaceSkeleton.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Layout-matched loading placeholder for the 4-tab Scholar Account Hub (`account-dashboard-skeleton` during session hydration and `account-suspense-skeleton` with optional outer chrome during React Suspense).
 - **Behavioral Invariants (`@invariant`)**:
@@ -126,7 +126,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/account/ConnectedAccountSecuritySection.test.tsx`](../../src/components/account/ConnectedAccountSecuritySection.test.tsx) (1 test)
 
-#### [`src/components/account/OfflineStorageLimitCard.tsx`](../../src/components/account/OfflineStorageLimitCard.tsx)
+#### [`src/components/account/OfflineStorageLimitCard.tsx`](../../src/components/account/OfflineStorageLimitCard.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Shared device-local IndexedDB storage quota & persistence card displaying exact `offline_books` usage, MB/GB/Browser Limit presets, separate browsing cover-cache / app-shell delta notes, and `navigator.storage.persist()` eviction protection.
 - **Behavioral Invariants (`@invariant`)**:
@@ -138,7 +138,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/account/OfflineStorageLimitCard.test.tsx`](../../src/components/account/OfflineStorageLimitCard.test.tsx) (2 tests)
 
-#### [`src/components/auth/AuthPasswordFields.tsx`](../../src/components/auth/AuthPasswordFields.tsx)
+#### [`src/components/auth/AuthPasswordFields.tsx`](../../src/components/auth/AuthPasswordFields.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Password, show/hide toggle, `Forgot password?` / `Suggest Strong Password` clipboard action, `sign_up` Confirm Password field, and live `<PasswordStrengthMeter />` for `AuthModal`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -174,7 +174,7 @@
 - **Cross-Boundary Coupling**: Env Vars: `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
 - **Test Contract**: [`src/components/auth/TurnstileWidget.test.tsx`](../../src/components/auth/TurnstileWidget.test.tsx) (2 tests)
 
-#### [`src/components/compendium/CompendiumAcademicCitations.tsx`](../../src/components/compendium/CompendiumAcademicCitations.tsx)
+#### [`src/components/compendium/CompendiumAcademicCitations.tsx`](../../src/components/compendium/CompendiumAcademicCitations.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Academic citations panel (`data-testid="dossier-citations"`) for `CompendiumBookDossier` generating canonical MLA, APA, Chicago, and BibTeX citations with timed clipboard copy feedback via `useCopyFeedback`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -186,7 +186,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumAcademicCitations.test.tsx`](../../src/components/compendium/CompendiumAcademicCitations.test.tsx) (1 test)
 
-#### [`src/components/compendium/CompendiumArchiveObservatory.tsx`](../../src/components/compendium/CompendiumArchiveObservatory.tsx)
+#### [`src/components/compendium/CompendiumArchiveObservatory.tsx`](../../src/components/compendium/CompendiumArchiveObservatory.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Lazy-loaded zero-dependency macro Archive Observatory panel for `/compendium?tab=observatory` summarizing all indexed public-domain volumes across 4 KPIs (`Archive Volumes`, `Total 30d Reads`, `Languages`, `Indexed Collections`) and 4 views (`Overview & Clearance`, `Centuries & Subjects`, `Most-Read Classics`, `Top Authors`) via shared `CompendiumChartPrimitives`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -198,7 +198,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumArchiveObservatory.test.tsx`](../../src/components/compendium/CompendiumArchiveObservatory.test.tsx) (2 tests)
 
-#### [`src/components/compendium/CompendiumArchivePanels.tsx`](../../src/components/compendium/CompendiumArchivePanels.tsx)
+#### [`src/components/compendium/CompendiumArchivePanels.tsx`](../../src/components/compendium/CompendiumArchivePanels.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Directory grids (`CompendiumAuthorsGridPanel`, shared `CompendiumTaxonomyGridPanel`, `CompendiumHubDirectoryGrid` with live Genre/Language/Era volume counts, compact Language Distribution Share Bar, and clickable 6-Era Corpus strip), archive timeline view with zero-network interactive 7-century Author/Volume distribution histogram (`CompendiumTimelinePanel`), shared filter empty-state card (`CompendiumEmptyFilterState`), and dual-mode footer (`CompendiumPaginationFooter`) for `/compendium`, supporting default pagination (`12/24/48` with `Prev`, numeric page jump, and `Next`) plus optional progressive `Load More` browsing.
 - **Behavioral Invariants (`@invariant`)**:
@@ -210,7 +210,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumArchivePanels.test.tsx`](../../src/components/compendium/CompendiumArchivePanels.test.tsx) (5 tests)
 
-#### [`src/components/compendium/CompendiumAuthorBibliographyView.tsx`](../../src/components/compendium/CompendiumAuthorBibliographyView.tsx)
+#### [`src/components/compendium/CompendiumAuthorBibliographyView.tsx`](../../src/components/compendium/CompendiumAuthorBibliographyView.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Author bibliography detail view (`data-testid="compendium-author-view"`) for `/compendium?author=<Name>` combining contributor metadata, overlapping-lifespan contemporaries, `Bibliography` / lazy `Statistics` sub-tabs (`next/dynamic` `CompendiumAuthorStats` + `useAuthorStats`), and Works vs. Related edition grids.
 - **Behavioral Invariants (`@invariant`)**:
@@ -222,7 +222,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumAuthorBibliographyView.test.tsx`](../../src/components/compendium/CompendiumAuthorBibliographyView.test.tsx) (3 tests)
 
-#### [`src/components/compendium/CompendiumAuthorStats.tsx`](../../src/components/compendium/CompendiumAuthorStats.tsx)
+#### [`src/components/compendium/CompendiumAuthorStats.tsx`](../../src/components/compendium/CompendiumAuthorStats.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Lazy-loaded zero-dependency author analytics panel for `/compendium?author=<Name>` combining a 4-KPI summary strip, explicit full-catalog vs. sample-scope disclosure, and a 4-view multi-graph switcher (`Popularity` ranked `#1`–`#10` bars with `ChevronRight` and cold `onSelectBookId` click-through, `Subjects & Themes` with clickable `Archive Shelves` linking into `?collection=<slug>`, `Formats & Languages` with swatch-paired `Solo`/`Co-authored` Authorship Split and 3-color `Cleared`/`Restricted`/`Total` coverage bars, and `Lifespan & Eras` Gantt) rendered via shared `CompendiumChartPrimitives`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -234,7 +234,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumAuthorStats.test.tsx`](../../src/components/compendium/CompendiumAuthorStats.test.tsx) (3 tests)
 
-#### [`src/components/compendium/CompendiumBookDossier.tsx`](../../src/components/compendium/CompendiumBookDossier.tsx)
+#### [`src/components/compendium/CompendiumBookDossier.tsx`](../../src/components/compendium/CompendiumBookDossier.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Full-page inline bibliographic dossier (`CompendiumBookDossier`) for `/compendium?book=<ID>`, surfacing cover art, all available formats/actions (including lazy-loaded progress-free `<ReaderShareModal />`), clickable authors & translators, subjects & bookshelves, relational cross-language editions (`isOriginal`), lazy-loaded featured quotes, regional-conglomerate 4-rule Public Domain Passport (with `"Your Region"` pill, contributor death-year anchor, and collapsible `Covered Countries & Exceptions` chip breakdown), and 1-click MLA/APA/Chicago/BibTeX citations.
 - **Behavioral Invariants (`@invariant`)**:
@@ -246,7 +246,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumBookDossier.test.tsx`](../../src/components/compendium/CompendiumBookDossier.test.tsx) (6 tests)
 
-#### [`src/components/compendium/CompendiumBottomDock.tsx`](../../src/components/compendium/CompendiumBottomDock.tsx)
+#### [`src/components/compendium/CompendiumBottomDock.tsx`](../../src/components/compendium/CompendiumBottomDock.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Floating bottom capsule dock for `/compendium` built on `AmbientCapsuleDock` and `useAmbientDockScrollState`, offering quick Search (or Back to Directory in `?author=` / `?collection=` modes), a slide-in `CompendiumFilterDrawer` trigger with active counter badge, 1-tap Quick Sort toggle, and context-aware Scroll to Top.
 - **Behavioral Invariants (`@invariant`)**:
@@ -258,7 +258,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumBottomDock.test.tsx`](../../src/components/compendium/CompendiumBottomDock.test.tsx) (7 tests)
 
-#### [`src/components/compendium/CompendiumChartPrimitives.tsx`](../../src/components/compendium/CompendiumChartPrimitives.tsx)
+#### [`src/components/compendium/CompendiumChartPrimitives.tsx`](../../src/components/compendium/CompendiumChartPrimitives.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Shared zero-dependency SVG/CSS visualization primitives for `/compendium` author and collection statistics panels (`CHART_SLICE_COLORS`, `StatsKpiCard`, `StatsScopeNotice`, `RankedPopularityBarList`, `HorizontalMetricBarList`, `SemanticDonutCard`, `ClearanceMetersCard`).
 - **Behavioral Invariants (`@invariant`)**:
@@ -270,7 +270,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumChartPrimitives.test.tsx`](../../src/components/compendium/CompendiumChartPrimitives.test.tsx) (4 tests)
 
-#### [`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx)
+#### [`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Interactive client workspace for `/compendium` uniting the 8-tab Directory & Archive Explorer (`Authors`, `Reading Lists`, `Categories`, `Genres`, `Languages`, `Historical Eras`, `Timeline`, and lazy `Observatory`) with centered `<SectionHeader />`, `<EditorialUnderlineTabs variant="underline" />`, delegated inline `<CompendiumDirectoryFilterBar />` filter bar (primary `Filter` submit trigger + `CollectionSortDropdown` + `<Input variant="search" />`), `?author=<Name>` Author Bibliography (with `Bibliography` default | lazy `Statistics` sub-tab, Works vs. Related partitioning, and in-memory Contemporaries), `?collection=<slug>` inline `<CompendiumCollectionView />` (Reading Lists / Categories with sibling pills and live jurisdiction filtering), `?book=<ID>` `<CompendiumBookDossier />`, slide-in `<CompendiumFilterDrawer />`, and floating `<CompendiumBottomDock />` (dedicated drawer trigger).
 - **Behavioral Invariants (`@invariant`)**:
@@ -282,7 +282,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumClient.test.tsx`](../../src/components/compendium/CompendiumClient.test.tsx) (18 tests)
 
-#### [`src/components/compendium/CompendiumCollectionStats.tsx`](../../src/components/compendium/CompendiumCollectionStats.tsx)
+#### [`src/components/compendium/CompendiumCollectionStats.tsx`](../../src/components/compendium/CompendiumCollectionStats.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Lazy-loaded zero-dependency collection analytics panel for `/compendium?collection=<slug>` (Reading Lists & Archive Categories) combining a 4-KPI summary strip (`Indexed Volumes`, `Total Reads`, `Collection Rank`, `Unique Authors`), explicit full-catalog vs. sample-scope disclosure, and a 4-view switcher (`Popularity`, `Top Authors`, `Subjects & Eras`, `Formats & Languages` with 4-statute clearance meters) rendered via shared `CompendiumChartPrimitives`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -294,7 +294,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumCollectionStats.test.tsx`](../../src/components/compendium/CompendiumCollectionStats.test.tsx) (1 test)
 
-#### [`src/components/compendium/CompendiumCollectionView.tsx`](../../src/components/compendium/CompendiumCollectionView.tsx)
+#### [`src/components/compendium/CompendiumCollectionView.tsx`](../../src/components/compendium/CompendiumCollectionView.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Inline Reading List / Archive Category detail view (`data-testid="compendium-collection-view"`) for `/compendium?collection=<slug>` combining taxonomy metadata, public SEO hub link, sibling collection pills, `Volumes` / lazy `Statistics` sub-tabs (`next/dynamic` `CompendiumCollectionStats` + `useCollectionStats`), sort controls, and text-only edition tiles routing into `<CompendiumBookDossier />`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -306,7 +306,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumCollectionView.test.tsx`](../../src/components/compendium/CompendiumCollectionView.test.tsx) (3 tests)
 
-#### [`src/components/compendium/CompendiumDirectoryFilterBar.tsx`](../../src/components/compendium/CompendiumDirectoryFilterBar.tsx)
+#### [`src/components/compendium/CompendiumDirectoryFilterBar.tsx`](../../src/components/compendium/CompendiumDirectoryFilterBar.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Inline search, minimum-books, historical-era, sort filter form (`data-testid="compendium-filter-form"`) and A–Z initial-letter jump bar for `/compendium` directory browsing.
 - **Behavioral Invariants (`@invariant`)**:
@@ -318,7 +318,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumDirectoryFilterBar.test.tsx`](../../src/components/compendium/CompendiumDirectoryFilterBar.test.tsx) (3 tests)
 
-#### [`src/components/compendium/CompendiumDossierActionRail.tsx`](../../src/components/compendium/CompendiumDossierActionRail.tsx)
+#### [`src/components/compendium/CompendiumDossierActionRail.tsx`](../../src/components/compendium/CompendiumDossierActionRail.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Sticky left action rail for `CompendiumBookDossier` displaying the edition cover art (with restricted/offline visual state), ID/format/read-count/copyright status badges, 2-tier primary actions (`Read Online`, `Formats`, `Share`, `Save Offline`, `Favorite`, `Bookshelf`), and available export formats summary.
 - **Behavioral Invariants (`@invariant`)**:
@@ -330,7 +330,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumDossierActionRail.test.tsx`](../../src/components/compendium/CompendiumDossierActionRail.test.tsx) (2 tests)
 
-#### [`src/components/compendium/CompendiumFilterDrawer.tsx`](../../src/components/compendium/CompendiumFilterDrawer.tsx)
+#### [`src/components/compendium/CompendiumFilterDrawer.tsx`](../../src/components/compendium/CompendiumFilterDrawer.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Slide-in bottom-sheet filter & display drawer for `/compendium` built on `BottomSheetDrawerShell`, matching Catalog's `AdvancedFilterDrawer` with staged draft state, numeric type-in `minBooks` input (+ quick-fill chips), context-aware Era/Sort/Letter/Period/Bibliography sections, and `Pages` (default) vs. `Load More` browsing mode + `12/24/48` page-size controls.
 - **Behavioral Invariants (`@invariant`)**:
@@ -342,7 +342,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumFilterDrawer.test.tsx`](../../src/components/compendium/CompendiumFilterDrawer.test.tsx) (4 tests)
 
-#### [`src/components/compendium/CompendiumPublicDomainPassport.tsx`](../../src/components/compendium/CompendiumPublicDomainPassport.tsx)
+#### [`src/components/compendium/CompendiumPublicDomainPassport.tsx`](../../src/components/compendium/CompendiumPublicDomainPassport.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Regional-conglomerate 4-rule Public Domain Passport section (`data-testid="dossier-copyright-passport"`) displaying the contributor death-year anchor, `"Your Region"` pill, restriction alert, and collapsible `Covered Countries & Exceptions` chip breakdown.
 - **Behavioral Invariants (`@invariant`)**:
@@ -354,7 +354,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/compendium/CompendiumPublicDomainPassport.test.tsx`](../../src/components/compendium/CompendiumPublicDomainPassport.test.tsx) (1 test)
 
-#### [`src/components/layout/PublicShellClient.tsx`](../../src/components/layout/PublicShellClient.tsx)
+#### [`src/components/layout/PublicShellClient.tsx`](../../src/components/layout/PublicShellClient.tsx) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Minimal `'use client'` island for `(public)` ISR discovery hub layouts synchronizing the visitor's saved theme (`useThemeStore`) and mounting webdriver-filtered Vercel Web Analytics.
 - **Behavioral Invariants (`@invariant`)**:
@@ -390,7 +390,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/presentation/AppShellChromeProvider.test.tsx`](../../src/components/presentation/AppShellChromeProvider.test.tsx) (6 tests)
 
-#### [`src/components/presentation/BookCardTopicPills.tsx`](../../src/components/presentation/BookCardTopicPills.tsx)
+#### [`src/components/presentation/BookCardTopicPills.tsx`](../../src/components/presentation/BookCardTopicPills.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Single-row mobile/desktop subject & shelf tag pills with `+N` overflow trigger and upward-opening Framer popover dialog (`role="dialog"`, `id="book-card-topics-popover-${bookId}"`) for `BookCard`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -402,7 +402,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/presentation/BookCardTopicPills.test.tsx`](../../src/components/presentation/BookCardTopicPills.test.tsx) (1 test)
 
-#### [`src/components/presentation/BookIdCopyChip.tsx`](../../src/components/presentation/BookIdCopyChip.tsx)
+#### [`src/components/presentation/BookIdCopyChip.tsx`](../../src/components/presentation/BookIdCopyChip.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Compact `#<bookId>` clipboard copy button (`data-testid="book-card-copy-id-${bookId}"`) with timed confirmation state via `useCopyFeedback`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -414,7 +414,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/presentation/BookIdCopyChip.test.tsx`](../../src/components/presentation/BookIdCopyChip.test.tsx) (1 test)
 
-#### [`src/components/presentation/BookStatusBadge.tsx`](../../src/components/presentation/BookStatusBadge.tsx)
+#### [`src/components/presentation/BookStatusBadge.tsx`](../../src/components/presentation/BookStatusBadge.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Pure Server/Client-safe status badge primitive (`BookStatusBadge`) rendering `Protected (XX)`, `Not Downloaded`, and `Public Domain` pills or inline toplines with unified light, dark, and sepia contrast tokens.
 - **Behavioral Invariants (`@invariant`)**:
@@ -426,7 +426,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/presentation/BookStatusBadge.test.tsx`](../../src/components/presentation/BookStatusBadge.test.tsx) (2 tests)
 
-#### [`src/components/presentation/DiscoveryDirectoryShell.tsx`](../../src/components/presentation/DiscoveryDirectoryShell.tsx)
+#### [`src/components/presentation/DiscoveryDirectoryShell.tsx`](../../src/components/presentation/DiscoveryDirectoryShell.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Reusable Server Component shell for cookie-free `(public)` SEO discovery directories (`/genres`, `/collections`, `/authors`, `/eras`) rendering dual XSS-safe JSON-LD scripts, sticky navigation header, hero section, cross-directory pill links, and footer.
 - **Behavioral Invariants (`@invariant`)**:
@@ -438,7 +438,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/presentation/DiscoveryDirectoryShell.test.tsx`](../../src/components/presentation/DiscoveryDirectoryShell.test.tsx) (1 test)
 
-#### [`src/components/presentation/DiscoveryHubView.tsx`](../../src/components/presentation/DiscoveryHubView.tsx)
+#### [`src/components/presentation/DiscoveryHubView.tsx`](../../src/components/presentation/DiscoveryHubView.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Pure Server Component rendering zero-JS `(public)` ISR discovery hub listings (genres, collections, authors, eras, popular, languages) with deterministic archival CSS spine/monogram bookplates and direct Compendium Dossier links.
 - **Behavioral Invariants (`@invariant`)**:
@@ -462,7 +462,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/presentation/DownloadDrawer.test.tsx`](../../src/components/presentation/DownloadDrawer.test.tsx) (18 tests)
 
-#### [`src/components/presentation/HomeClient.tsx`](../../src/components/presentation/HomeClient.tsx)
+#### [`src/components/presentation/HomeClient.tsx`](../../src/components/presentation/HomeClient.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Primary client workspace shell coordinating Catalog browse/search, Bookshelf, Favorites, Notebook, Bookmarks, and lazy-loaded Focus Reader views while registering live state with persistent `<AppShellChromeProvider />`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -482,11 +482,11 @@
 - **Design Rationale (`@rationale`)**:
   - Coupling server auth hints, touch/pointer/keyboard accessibility, and capability-gated layout measurement eliminates hydration CTA flicker, sticky mobile hover traps, keyboard nav gaps, and main-thread jank on lower-tier devices.
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-055](../decisions/adr-036-065.md), [ADR-072](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
-- **AST Blast Radius**: 9 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/u/[username]/page.tsx`](<../../src/app/(app)/u/[username]/page.tsx>), [`src/app/(public)/copyright/page.tsx`](<../../src/app/(public)/copyright/page.tsx>), …)
+- **AST Blast Radius**: 11 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/u/[username]/page.tsx`](<../../src/app/(app)/u/[username]/page.tsx>), [`src/app/(public)/about/page.tsx`](<../../src/app/(public)/about/page.tsx>), …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-auth-hint`
 - **Test Contract**: [`src/components/presentation/Navbar.test.tsx`](../../src/components/presentation/Navbar.test.tsx) (49 tests)
 
-#### [`src/components/profile/PublicProfileHeaderCard.tsx`](../../src/components/profile/PublicProfileHeaderCard.tsx)
+#### [`src/components/profile/PublicProfileHeaderCard.tsx`](../../src/components/profile/PublicProfileHeaderCard.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Identity header card (`<header>`) for `PublicProfileView` displaying monogram seal, zero-PII display name/handle, verification meta strip, Reader Circle/Symposium/Share action row, error alert, and Scholar Bio/Motto attribution with offline-aware reading link.
 - **Behavioral Invariants (`@invariant`)**:
@@ -630,7 +630,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/ui/Button.test.tsx`](../../src/components/ui/Button.test.tsx) (6 tests)
 
-#### [`src/components/ui/CompendiumAuthorLinks.tsx`](../../src/components/ui/CompendiumAuthorLinks.tsx)
+#### [`src/components/ui/CompendiumAuthorLinks.tsx`](../../src/components/ui/CompendiumAuthorLinks.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Reusable inline renderer turning raw author names/objects into `prefetch={false}` links pointing to `/compendium?author=<Name>` with offline and placeholder-author degradation.
 - **Behavioral Invariants (`@invariant`)**:

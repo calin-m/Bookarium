@@ -453,9 +453,9 @@ export const HeroFeaturedBook3D: React.FC<HeroFeaturedBook3DProps> = ({
                   </span>
                 </div>
 
-                <h3 className="text-2xl sm:text-3xl font-serif font-bold text-white leading-tight mb-1.5 text-balance">
+                <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white leading-tight mb-1.5 text-balance">
                   {featuredBook.title}
-                </h3>
+                </h2>
                 <p className="text-xs font-mono uppercase tracking-wider text-stone-300">
                   {featuredBook.author} • {featuredBook.year}
                 </p>

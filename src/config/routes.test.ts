@@ -14,6 +14,8 @@ describe('ROUTES Configuration', () => {
     expect(ROUTES.FAVORITES).toBe('/favorites');
     expect(ROUTES.NOTEBOOK).toBe('/notebook');
     expect(ROUTES.BOOKMARKS).toBe('/bookmarks');
+    expect(ROUTES.ABOUT).toBe('/about');
+    expect(ROUTES.CONTACT).toBe('/contact');
     expect(ROUTES.PRIVACY).toBe('/privacy');
     expect(ROUTES.TERMS).toBe('/terms');
     expect(ROUTES.COPYRIGHT).toBe('/copyright');

@@ -28,13 +28,13 @@
 
 | Layer / Asset | Count | Canonical Doc |
 | :--- | ---: | :--- |
-| **App Router Pages, Layouts & Metadata** | `46` | [`architecture/routes-hooks-and-engines.md`](architecture/routes-hooks-and-engines.md) |
+| **App Router Pages, Layouts & Metadata** | `50` | [`architecture/routes-hooks-and-engines.md`](architecture/routes-hooks-and-engines.md) |
 | **API & Asset Route Handlers** | `9` | [`architecture/routes-hooks-and-engines.md`](architecture/routes-hooks-and-engines.md) |
 | **UI & Feature Components** | `183` | [`architecture/reader-components-and-state.md`](architecture/reader-components-and-state.md) |
 | **Custom React Hooks & Queries** | `59` | [`architecture/routes-hooks-and-engines.md`](architecture/routes-hooks-and-engines.md) |
 | **Zustand State Stores** | `10` | [`architecture/reader-components-and-state.md`](architecture/reader-components-and-state.md) |
-| **Domain Engines & Utilities** | `94` | [`architecture/routes-hooks-and-engines.md`](architecture/routes-hooks-and-engines.md) |
+| **Domain Engines & Utilities** | `95` | [`architecture/routes-hooks-and-engines.md`](architecture/routes-hooks-and-engines.md) |
 | **PostgreSQL RLS Tables / Indexes / Functions** | `16` / `24` / `21` | [`architecture/database-and-pipelines.md`](architecture/database-and-pipelines.md) |
 | **GitHub Actions Workflows** | `11` | [`GITHUB_ACTIONS.md`](GITHUB_ACTIONS.md) |
-| **Co-Located Vitest Suites** | `471` | [`QUALITY_AUDIT_REPORT.md`](QUALITY_AUDIT_REPORT.md) |
+| **Co-Located Vitest Suites** | `476` | [`QUALITY_AUDIT_REPORT.md`](QUALITY_AUDIT_REPORT.md) |
 | **Behavioral Contracts & Decisions** | Hub + Slices | [`SYSTEM_CONTRACTS.md`](SYSTEM_CONTRACTS.md) · [`DECISIONS.md`](DECISIONS.md) |

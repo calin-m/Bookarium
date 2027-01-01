@@ -306,7 +306,7 @@ describe('scripts/plan-impact.js', () => {
     ]);
   });
 
-  it('classifies decomposed scripts/lib/{verify,sast,architecture}/ and approval-gate.js as T4', () => {
+  it('classifies decomposed scripts/lib/{verify,sast,architecture}/ and approval-gate.js as T4 and dependabot.yml as T5', () => {
     for (const rel of [
       'scripts/lib/verify/sql-security-validator.js',
       'scripts/lib/sast/runtime-boundaries.js',
@@ -317,5 +317,30 @@ describe('scripts/plan-impact.js', () => {
     ]) {
       expect(planImpact.classifyTriggers([rel])).toContain('T4');
     }
+    expect(planImpact.classifyTriggers(['.github/dependabot.yml'])).toContain('T5');
+  });
+
+  it('scans .github/ISSUE_TEMPLATE/*.yml and .github/FUNDING.yml as Stage 4c guide hits', () => {
+    const tmpDir = createTempFixture();
+    writeFixtureFile(
+      tmpDir,
+      '.github/ISSUE_TEMPLATE/bug_report.yml',
+      'See scripts/sample-helper.js\n'
+    );
+    writeFixtureFile(
+      tmpDir,
+      '.github/FUNDING.yml',
+      'github: [sample-helper.js]\n'
+    );
+    writeFixtureFile(tmpDir, 'scripts/sample-helper.js', 'module.exports = {};\n');
+
+    const res = planImpact.analyzePlanImpact({
+      rootDir: tmpDir,
+      targetPaths: ['scripts/sample-helper.js'],
+    });
+    expect(res.stage4cHits.map((h) => h.file)).toEqual([
+      '.github/ISSUE_TEMPLATE/bug_report.yml',
+      '.github/FUNDING.yml',
+    ]);
   });
 });

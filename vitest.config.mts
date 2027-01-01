@@ -30,6 +30,7 @@ const PURE_NODE_LIB_SUITES = [
   'fellowship-mutations',
   'gutenberg-parser',
   'in-book-search',
+  'markdown-negotiation',
   'notebook-sorting',
   'og-card-renderer',
   'password',

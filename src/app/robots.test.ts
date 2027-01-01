@@ -21,6 +21,9 @@ describe('robots() route handler', () => {
     const disallowed = Array.isArray(rules.disallow) ? rules.disallow : [rules.disallow];
 
     expect(allowed).toContain('/');
+    expect(allowed).toContain('/about');
+    expect(allowed).toContain('/contact');
+    expect(allowed).toContain('/llms.txt');
     expect(allowed).toContain('/privacy');
     expect(allowed).toContain('/terms');
     expect(allowed).toContain('/copyright');

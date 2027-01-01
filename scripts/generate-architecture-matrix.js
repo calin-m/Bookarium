@@ -837,16 +837,34 @@ function extractNodeScriptsCatalog(
   });
 }
 
-function extractWorkspaceConfigAndGovernanceCatalog(rootDirPath, suiteCounts = {}) {
+function extractWorkspaceConfigAndGovernanceCatalog(
+  rootDirPath,
+  suiteCounts = {},
+  dependabotUpdates = []
+) {
   const nodeSuites = suiteCounts.nodeSuites ?? 136;
   const jsdomSuites = suiteCounts.jsdomSuites ?? 320;
+  const npmDep = dependabotUpdates.find((u) => u.ecosystem === 'npm');
+  const actionsDep = dependabotUpdates.find((u) => u.ecosystem === 'github-actions');
+  const npmDays =
+    Number.isInteger(npmDep?.cooldownDays) && npmDep.cooldownDays > 0 ? npmDep.cooldownDays : null;
+  const actionsDays =
+    Number.isInteger(actionsDep?.cooldownDays) && actionsDep.cooldownDays > 0
+      ? actionsDep.cooldownDays
+      : null;
+  const dependabotCooldownLabel =
+    npmDays !== null && actionsDays !== null
+      ? npmDays === actionsDays
+        ? `${npmDays}-day`
+        : `npm ${npmDays}-day / actions ${actionsDays}-day`
+      : `${npmDays ?? actionsDays ?? 3}-day`;
   const candidates = [
     {
       name: 'next.config.ts',
       file: 'next.config.ts',
       layer: 'Next.js 16 Build, Rewrites & OWASP Headers',
       responsibility:
-        'Configures Next.js 16 App Router (`poweredByHeader: false`, `experimental.globalNotFound: true`), tightened image remote patterns (`remotePatterns: []` — zero external PG hosts), strict zero-`\'unsafe-inline\'` fallback `script-src` CSP on `/(.*)` (`worker-src \'self\' blob:`, `style-src \'self\' \'unsafe-inline\'`, `font-src \'self\' data:`, `img-src \'self\' data: blob:` paired with per-request `\'nonce-...\' \'strict-dynamic\'` document CSP in `src/proxy.ts`), path-scoped `publicIsrCspHeader` (`script-src \'self\' \'unsafe-inline\'`, zero prod `\'unsafe-eval\'`, production `upgrade-insecure-requests`) strictly across the 9 zero-auth `(public)` static/ISR prefixes (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, `/privacy`, `/terms`, `/copyright`), clean path Edge rewrites (`/catalog`, `/bookshelf`, `/notebook`, `/bookmarks`, plus legacy `/favorites` alias opening Bookshelf\'s virtual `Favorites` shelf -> `/`), `/auth/verify` (`Cache-Control: no-store, max-age=0`, `Referrer-Policy: origin`), static `/og/site.png` Edge headers (`CORP: cross-origin`, `max-age=86400, s-maxage=604800, swr=86400`), and all 7 mandatory OWASP HTTP security headers (`Content-Security-Policy` with `object-src \'none\'`, `frame-ancestors \'none\'`, and production `unsafe-eval` stripping, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, plus `X-DNS-Prefetch-Control: on`).',
+        'Configures Next.js 16 App Router (`poweredByHeader: false`, `experimental.globalNotFound: true`), tightened image remote patterns (`remotePatterns: []` — zero external PG hosts), strict zero-`\'unsafe-inline\'` fallback `script-src` CSP on `/(.*)` (`worker-src \'self\' blob:`, `style-src \'self\' \'unsafe-inline\'`, `font-src \'self\' data:`, `img-src \'self\' data: blob:` paired with per-request `\'nonce-...\' \'strict-dynamic\'` document CSP in `src/proxy.ts`), path-scoped `publicIsrCspHeader` (`script-src \'self\' \'unsafe-inline\'`, zero prod `\'unsafe-eval\'`, production `upgrade-insecure-requests`) strictly across the 11 zero-auth `(public)` static/ISR prefixes (`/genres`, `/collections`, `/authors`, `/eras`, `/popular`, `/languages`, `/privacy`, `/terms`, `/copyright`, `/about`, `/contact`), clean path Edge rewrites (`/catalog`, `/bookshelf`, `/notebook`, `/bookmarks`, plus legacy `/favorites` alias opening Bookshelf\'s virtual `Favorites` shelf -> `/`), `/auth/verify` (`Cache-Control: no-store, max-age=0`, `Referrer-Policy: origin`), static `/og/site.png` Edge headers (`CORP: cross-origin`, `max-age=86400, s-maxage=604800, swr=86400`), static `/llms.txt` Edge headers (`text/plain; charset=utf-8`, `CORP: cross-origin`, `max-age=3600, s-maxage=86400, swr=604800`), and all 7 mandatory OWASP HTTP security headers (`Content-Security-Policy` with `object-src \'none\'`, `frame-ancestors \'none\'`, and production `unsafe-eval` stripping, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, plus `X-DNS-Prefetch-Control: on`).',
     },
     {
       name: 'vercel.json',
@@ -943,21 +961,21 @@ function extractWorkspaceConfigAndGovernanceCatalog(rootDirPath, suiteCounts = {
       file: '.github/dependabot.yml',
       layer: 'Automated Dependency Maintenance Config',
       responsibility:
-        'Weekly Dependabot configuration monitoring npm packages and GitHub Actions versions for security patches and supply-chain freshness with a 3-day release `cooldown`.',
+        `Weekly Dependabot configuration monitoring npm packages (grouped \`nextjs\`, \`react\`, \`babel\`, \`vitest-testing\`, \`tailwind\`) and GitHub Actions versions for security patches and supply-chain freshness with a ${dependabotCooldownLabel} release \`cooldown\`.`,
     },
     {
       name: '.github/ISSUE_TEMPLATE/bug_report.yml',
       file: '.github/ISSUE_TEMPLATE/bug_report.yml',
       layer: 'Issue Intake Form (Bug Report)',
       responsibility:
-        'Structured YAML issue form with quoted environment choices, `Affected Area / View`, platform-agnostic/orientation-agnostic defaults, and SemVer-free version placeholder (`e.g. v2.x, latest master, or deployed URL`).',
+        'Structured YAML issue form (`labels: ["bug"]`) with security/legal private-disclosure routing (`SECURITY.md` Advisories, `/contact`, `/copyright#sec-5`), `16` live `Affected Area / View` domains (incl. `/compendium`, `(public)` hubs, Fellowship, TTS, & Copyright `HTTP 451`), and SemVer-free version placeholder (`e.g. v2.x, latest master, or your deployed URL`).',
     },
     {
       name: '.github/ISSUE_TEMPLATE/feature_request.yml',
       file: '.github/ISSUE_TEMPLATE/feature_request.yml',
       layer: 'Public-Domain Aligned Feature Intake Form',
       responsibility:
-        'Structured proposal form (`Proposal Category`, expanded domains including Global UI, `/account`, Collections, and CI/Docs) guarding end-user keyless reading, offline-first PWA, self-hosted Cloudflare R2, and Project Gutenberg compliance boundaries.',
+        'Structured proposal form (`labels: ["enhancement"]`, `19` domains incl. `/compendium`, `(public)` hubs & `/llms.txt`, `/u/[username]`, EPUB/HTML archives, and R2/PWA) with `3` required compliance checkboxes guarding `copyright=false`, end-user keyless reading, and strict private Cloudflare R2 delivery.',
     },
     {
       name: '.github/ISSUE_TEMPLATE/good_first_issue.yml',
@@ -985,7 +1003,7 @@ function extractWorkspaceConfigAndGovernanceCatalog(rootDirPath, suiteCounts = {
       file: '.github/assets/README.md',
       layer: 'Documentation & Showcase Visual Index',
       responsibility:
-        'Documents static showcase screenshots and brand banners referenced by root GitHub documentation.',
+        'Specifies optional GitHub social preview and README demo capture guidelines (none committed by default; live app OG card sits at `public/og/site.png`).',
     },
   ];
 
@@ -998,16 +1016,16 @@ function extractRepositoryTopologyAndDocsCatalog(rootDirPath, counts = {}) {
   const adrRangeEnd = decisionsCorpus.latestAdrId || `ADR-${String(adrCount).padStart(3, '0')}`;
 
   const directories = [
-    { path: 'src/app/', role: 'Next.js 16 App Router dual root layouts (`(app)` dynamic strict-nonce shell with persistent `<AppShellChromeProvider />` & `<Navbar />` + `(public)` 24h Edge-cached ISR shell), `/compendium` Reference Atlas, global 404/error boundaries (`global-not-found.tsx`, `global-error.tsx`), 13 `(public)` ISR discovery hubs (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages/[code]`), metadata routes (`manifest.ts`, `robots.ts`, `sitemap.ts`), global providers (`providers.tsx`), edge/crawler asset handlers (`/covers/[file]`, `/og/books/[file]`), and serverless API route handlers (`/api/books/**`, `/api/profiles/**`, `/auth/callback`).' },
+    { path: 'src/app/', role: 'Next.js 16 App Router dual root layouts (`(app)` dynamic strict-nonce shell with persistent `<AppShellChromeProvider />` & `<Navbar />` + `(public)` 7d Edge-cached ISR shell), `/compendium` Reference Atlas, global 404/error boundaries (`global-not-found.tsx`, `global-error.tsx`), 13 `(public)` ISR discovery hubs (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages/[code]`), 5 build-time static info/legal pages (`/about`, `/contact`, `/privacy`, `/terms`, `/copyright`), metadata routes (`manifest.ts`, `robots.ts`, `sitemap.ts`), global providers (`providers.tsx`), edge/crawler asset handlers (`/covers/[file]`, `/og/books/[file]`), and serverless API route handlers (`/api/books/**`, `/api/profiles/**`, `/auth/callback`).' },
     { path: 'src/components/', role: `${counts.componentCount || 179} production React 19 UI components & motion config primitives organized across \`account/\` (incl. \`symposium/\`), \`accolades/\`, \`auth/\`, \`bookshelf/\`, \`compendium/\`, \`layout/\`, \`motion/\`, \`presentation/\` (including \`bookshelf/\`, \`notebook/\`), \`profile/\`, \`pwa/\`, \`reader/\`, \`share/\`, \`symposium/\`, and \`ui/\`, each paired with co-located \`*.test.{ts,tsx}\` suites.` },
     { path: 'src/stores/', role: `${counts.storeCount || 10} Zustand client-side state stores (\`useBookshelfStore\`, \`useReaderStore\`, \`useAuthStore\`, \`useFellowshipStore\`, \`useAnnotationStore\`, \`useAccoladesStore\`, \`useHabitsStore\`, \`useJurisdictionStore\`, \`usePreferencesStore\`, \`useThemeStore\`) with \`localStorage\` persistence and bi-directional Supabase cloud outbox synchronization.` },
     { path: 'src/hooks/', role: `${counts.hookCount || 49} custom React hooks organized into \`queries/\` (TanStack Query v5 data fetching), \`reader/\` (Web Speech TTS, session coordinates, gestures, worker AST, reading ledger), and root UI/network/copyright hooks (\`useHourlyClock\`, \`useNetworkStatus\`, \`useOfflineBooks\`, \`useBookCopyright\`, \`useCatalogFilters\`, \`useCollectionAutoHeal\`).` },
-    { path: 'src/lib/', role: `${counts.utilityCount || 76} domain computational engines, App Router route helpers, and adapters covering Gutenberg AST segmentation/pagination/reflow (\`gutenberg/\`), bounded client-side EPUB/HTML-ZIP parsing, pure block pagination & cross-conversion (\`epub/\`: \`epub-reader.ts\`, \`epub-pagination.ts\`, \`export-rich-formats.ts\`), authoritative Supabase & bundled curated-fallback catalog resolution (\`catalog/\`: \`supabase-provider.ts\`, \`translation-cluster-index.ts\`, \`supabase-query-builder.ts\`, \`book-hydrator.ts\`, \`catalog-mappers.ts\`), shared LRU/coalescing & sync primitives (\`bounded-lru.ts\`, \`sync-primitives.ts\`), Satori OG PNG rendering (\`og-card-renderer.ts\`), isomorphic public sanctuary queries (\`public-profile-queries.ts\`), tab scrubbing (\`tab-scrubber.ts\`), Cloudflare R2 S3 SigV4 storage (\`r2-client.ts\`), Supabase SSR/browser clients (\`supabase/\`), multi-jurisdictional copyright (\`copyright-engine.ts\`), IndexedDB storage & cover LRU caching (\`offline-storage.ts\`, \`offline-cover-cache.ts\`), interval annotation partitioning & selection bounds (\`reader-annotator.ts\`, \`reader-selection-bounds.ts\`), pure reader session coordinates (\`reader-session-coordinates.ts\`), Compendium reference & author/collection/corpus stats aggregation (\`compendium-utils.ts\`, \`compendium-stats-helpers.ts\`, \`compendium-author-stats.ts\`, \`compendium-collection-stats.ts\`, \`compendium-corpus-stats.ts\`), cloud & cross-tab sync engines (\`bookshelf-outbox.ts\`, \`bookshelf-shelf-crud.ts\`, \`bookshelf-cloud-sync.ts\`, \`fellow-marginalia-sync.ts\`, \`fellowship-mutations.ts\`, \`reader-cloud-sync.ts\`, \`auth-profile-sync.ts\`, \`auth-credentials-actions.ts\`, \`preferences-cross-tab.ts\`), and co-located \`src/app/**\` server route utilities (\`metadata-cache.ts\`, \`cover-asset.ts\`, \`asset-renders.ts\`, \`reader-layout-utils.ts\`, \`profile-layout-utils.ts\`, \`profile-card-render.ts\`).` },
+    { path: 'src/lib/', role: `${counts.utilityCount || 76} domain computational engines, App Router route helpers, and adapters covering Gutenberg AST segmentation/pagination/reflow (\`gutenberg/\`), bounded client-side EPUB/HTML-ZIP parsing, pure block pagination & cross-conversion (\`epub/\`: \`epub-reader.ts\`, \`epub-pagination.ts\`, \`export-rich-formats.ts\`), authoritative Supabase & bundled curated-fallback catalog resolution (\`catalog/\`: \`supabase-provider.ts\`, \`translation-cluster-index.ts\`, \`supabase-query-builder.ts\`, \`book-hydrator.ts\`, \`catalog-mappers.ts\`), shared LRU/coalescing & sync primitives (\`bounded-lru.ts\`, \`sync-primitives.ts\`), Satori OG PNG rendering (\`og-card-renderer.ts\`), RFC 9110 Markdown negotiation (\`markdown-negotiation.ts\`), isomorphic public sanctuary queries (\`public-profile-queries.ts\`), tab scrubbing (\`tab-scrubber.ts\`), Cloudflare R2 S3 SigV4 storage (\`r2-client.ts\`), Supabase SSR/browser clients (\`supabase/\`), multi-jurisdictional copyright (\`copyright-engine.ts\`), IndexedDB storage & cover LRU caching (\`offline-storage.ts\`, \`offline-cover-cache.ts\`), interval annotation partitioning & selection bounds (\`reader-annotator.ts\`, \`reader-selection-bounds.ts\`), pure reader session coordinates (\`reader-session-coordinates.ts\`), Compendium reference & author/collection/corpus stats aggregation (\`compendium-utils.ts\`, \`compendium-stats-helpers.ts\`, \`compendium-author-stats.ts\`, \`compendium-collection-stats.ts\`, \`compendium-corpus-stats.ts\`), cloud & cross-tab sync engines (\`bookshelf-outbox.ts\`, \`bookshelf-shelf-crud.ts\`, \`bookshelf-cloud-sync.ts\`, \`fellow-marginalia-sync.ts\`, \`fellowship-mutations.ts\`, \`reader-cloud-sync.ts\`, \`auth-profile-sync.ts\`, \`auth-credentials-actions.ts\`, \`preferences-cross-tab.ts\`), and co-located \`src/app/**\` server route utilities (\`metadata-cache.ts\`, \`cover-asset.ts\`, \`asset-renders.ts\`, \`reader-layout-utils.ts\`, \`profile-layout-utils.ts\`, \`profile-card-render.ts\`).` },
     { path: 'src/config/', role: `${counts.configCount || 13} centralized design token, routing, theme, language, era, literary quote, and ${counts.featuredHeroBookCount || runtimeSpec.featuredHeroBookCount}-masterwork curated anthology configuration modules.` },
     { path: 'src/types/', role: `${counts.typeCount || 4} canonical TypeScript type contract modules (\`book.types.ts\`, \`database.types.ts\`, \`catalog.types.ts\`, \`accolades.types.ts\`) defining zero-any domain and PostgreSQL row schemas.` },
     { path: 'src/workers/', role: 'Dedicated off-thread Web Worker (`gutenberg.worker.ts`) executing Gutenberg plain-text segmentation and virtual page layout calculations.' },
     { path: 'src/mocks/ & src/test/', role: 'Hermetic MSW v3 Node interception server (`server.ts`, `handlers.ts`, `handlers.test.ts`, fail-closed `handleUnhandledMswFrame` / `assertUnhandledMswFrameAllowed` / `handleUnhandledMswRequest`), dual-environment test bootstraps (`setup.ts` for JSDOM, `setup-node.ts` for pure-Node), and zero-`any` typed fixture factories (`factories.ts`).' },
-    { path: 'public/', role: `Progressive Web App Service Worker (\`public/sw.js\` \`${counts.swVersionLabel || 'v12'}\`), static OpenGraph card (\`public/og/site.png\`), and multi-resolution soaring open book brand emblem icons (\`favicon.ico\`, \`icon.svg\`, \`public/icons/*.png\`).` },
+    { path: 'public/', role: `Progressive Web App Service Worker (\`public/sw.js\` \`${counts.swVersionLabel || 'v12'}\`), static OpenGraph card (\`public/og/site.png\`), static AI agent directory (\`public/llms.txt\`), and multi-resolution soaring open book brand emblem icons (\`favicon.ico\`, \`icon.svg\`, \`public/icons/*.png\`).` },
     { path: 'supabase/', role: `Idempotent PostgreSQL schema (\`schema.sql\`) with ${counts.dbTableCount || 16} tables, ${counts.dbPolicyCount || 48} RLS policies, ${counts.dbFunctionCount || 19} functions/guards, and ${counts.dbIndexCount || 24} explicit indexes, plus offline SQL seeds (\`seed_books.sql\`, \`seed_translations.sql\`).` },
     { path: 'scripts/', role: `${counts.nodeScriptCount || 29} Node.js CLI automation, Babel AST documentation compilation, stateless SAST & custom ESLint security rules, 7-Gateway verification, Cloudflare R2 / Project Gutenberg \`rsync\` sync, Wikidata FRBR translation clustering, and featured quotes extraction modules, plus offline authority caches & archived release data (\`scripts/data/\`) and co-located CLI test suites — see the AST-compiled CLI Scripts Catalog below.` },
     { path: 'docs/', role: `Living architectural hub (\`ARCHITECTURE.md\`) + 7 modular subsystem docs in \`docs/architecture/\`, ${adrCount} Architecture Decision Records (\`DECISIONS.md\` Hub Index: ${decisionsCorpus.activeAdrs.length} active across ${decisionsCorpus.subDocs.length} slices in \`docs/decisions/\` + ${decisionsCorpus.archivedAdrs.length} archived in \`docs/decisions/archive/\`), AST-compiled parser & behavioral contract specifications (\`GUTENBERG_PARSER.md\`, \`SYSTEM_CONTRACTS.md\` + 6 slices in \`docs/contracts/\`), 1-page subsystem routing index (\`CODEBASE_MAP.md\`), CI/CD runbook (\`PIPELINE_GUIDE.md\`), GitHub Actions operator runbook (\`GITHUB_ACTIONS.md\`), infrastructure tiers & platform guardrails guide (\`INFRASTRUCTURE.md\`), and live 7-Gateway quality telemetry (\`QUALITY_AUDIT_REPORT.md\`, \`quality-audit-results.json\`).` },
@@ -1087,16 +1105,20 @@ function generateMarkdown() {
   const testHarness = extractTestHarnessCatalog(srcDir, rootDir);
   const harnessAstDeps = extractTestHarnessAstDependencies(rootDir, graph);
   const publicAssets = extractPublicAssetsCatalog(rootDir);
-  const workspaceConfigs = extractWorkspaceConfigAndGovernanceCatalog(rootDir, {
-    nodeSuites: testHarness.nodeSuites,
-    jsdomSuites: testHarness.jsdomSuites,
-  });
+  const workflowCatalog = extractWorkflowSpecCatalog(rootDir);
+  const discoveredWorkflowCount = workflowCatalog.workflows.length;
+  const workspaceConfigs = extractWorkspaceConfigAndGovernanceCatalog(
+    rootDir,
+    {
+      nodeSuites: testHarness.nodeSuites,
+      jsdomSuites: testHarness.jsdomSuites,
+    },
+    workflowCatalog.dependabotUpdates
+  );
   const envCatalog = extractEnvironmentDependencyCatalog(rootDir, srcDir);
   const dbCatalog = extractDatabaseCatalog(rootDir);
   const contractScopeByFile = buildContractScopeMap(srcDir, rootDir);
   const nodeScripts = extractNodeScriptsCatalog(rootDir, contractScopeByFile, scriptsGraph);
-  const workflowCatalog = extractWorkflowSpecCatalog(rootDir);
-  const discoveredWorkflowCount = workflowCatalog.workflows.length;
   const repoTopology = extractRepositoryTopologyAndDocsCatalog(rootDir, {
     componentCount: components.length,
     storeCount: stores.length,

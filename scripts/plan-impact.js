@@ -44,6 +44,13 @@ const EDITABLE_GUIDE_CANDIDATES = [
   '.agents/PLAN_TEMPLATE.md',
   '.agents/AUDIT_TEMPLATE.md',
   '.github/pull_request_template.md',
+  '.github/ISSUE_TEMPLATE/bug_report.yml',
+  '.github/ISSUE_TEMPLATE/feature_request.yml',
+  '.github/ISSUE_TEMPLATE/good_first_issue.yml',
+  '.github/ISSUE_TEMPLATE/config.yml',
+  '.github/dependabot.yml',
+  '.github/FUNDING.yml',
+  '.github/assets/README.md',
   'docs/INFRASTRUCTURE.md',
   'docs/PIPELINE_GUIDE.md',
   'docs/GITHUB_ACTIONS.md',
@@ -205,7 +212,11 @@ function classifyTriggers(targetPaths, { ciGeneratedArtifacts = [] } = {}) {
       triggers.add('T4');
     }
 
-    if (relPath.startsWith('.github/workflows/') || relPath === '.env.example') {
+    if (
+      relPath.startsWith('.github/workflows/') ||
+      relPath === '.github/dependabot.yml' ||
+      relPath === '.env.example'
+    ) {
       triggers.add('T5');
     }
 

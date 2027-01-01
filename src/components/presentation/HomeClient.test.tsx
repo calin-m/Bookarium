@@ -83,6 +83,12 @@ vi.mock('@/components/presentation/Footer', () => ({
   Footer: () => <footer data-testid="footer-mock">Footer</footer>,
 }));
 
+vi.mock('@/components/reader/BookReaderClient', () => ({
+  BookReaderClient: ({ bookId }: { bookId?: string }) => (
+    <div data-testid="mock-book-reader-client">Reader {bookId}</div>
+  ),
+}));
+
 vi.mock('@/components/presentation/HeroFeaturedBook3D', () => ({
   HeroFeaturedBook3D: ({ onReadFeaturedBook, featuredBook }: { onReadFeaturedBook?: (b: any) => void; featuredBook?: any }) => (
     <div data-testid="mock-hero-3d-book">
@@ -1419,7 +1425,7 @@ describe('Home page integration', () => {
     expect(screen.getByTestId('sticky-catalog-toolbar')).toBeInTheDocument();
   });
 
-  it('renders Reader view when served as offline App Shell fallback for /read/[id] route', () => {
+  it('renders Reader view when served as offline App Shell fallback for /read/[id] route', async () => {
     const originalPathname = window.location.pathname;
     Object.defineProperty(window, 'location', {
       value: {
@@ -1435,6 +1441,7 @@ describe('Home page integration', () => {
 
     // Should mount the dynamic reader rather than the sticky catalog toolbar
     expect(screen.queryByTestId('sticky-catalog-toolbar')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('mock-book-reader-client')).toBeInTheDocument();
 
     Object.defineProperty(window, 'location', {
       value: {

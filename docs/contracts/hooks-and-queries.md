@@ -290,7 +290,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useAmbientDockScrollState.test.ts`](../../src/hooks/useAmbientDockScrollState.test.ts) (1 test)
 
-#### [`src/hooks/useAuthModalController.ts`](../../src/hooks/useAuthModalController.ts)
+#### [`src/hooks/useAuthModalController.ts`](../../src/hooks/useAuthModalController.ts) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Headless authentication modal controller managing `useAuthStore` bindings, form & transient state resets, Turnstile widget token handling, email verification resend cooldowns, strong password generation, strength scoring, password/magic-link/recovery/OAuth submission flows, and `authContentKey` transitions.
 - **Behavioral Invariants (`@invariant`)**:
@@ -341,7 +341,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useCatalogFilters.test.ts`](../../src/hooks/useCatalogFilters.test.ts) (31 tests)
 
-#### [`src/hooks/useCatalogWindowedPagination.ts`](../../src/hooks/useCatalogWindowedPagination.ts)
+#### [`src/hooks/useCatalogWindowedPagination.ts`](../../src/hooks/useCatalogWindowedPagination.ts) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Windowed 24-batch sub-pagination, predictive next-page prefetching (`usePrefetchNextPage`), defensive partial-batch auto-clamping, smooth `#catalog-section` scrolling, and sort scroll-lock RAF restoration for `HomeClient`.
 - **Behavioral Invariants (`@invariant`)**:
@@ -428,7 +428,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useHasMounted.test.ts`](../../src/hooks/useHasMounted.test.ts) (1 test)
 
-#### [`src/hooks/useHourlyClock.ts`](../../src/hooks/useHourlyClock.ts)
+#### [`src/hooks/useHourlyClock.ts`](../../src/hooks/useHourlyClock.ts) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Shared reference-counted hourly clock hook (`useHourlyIndex`, `useHourlyTimestamp`) consolidating spotlight and quote rotation timers into a single module-level interval.
 - **Behavioral Invariants (`@invariant`)**:
@@ -473,7 +473,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useNotebookMetadataResolver.test.ts`](../../src/hooks/useNotebookMetadataResolver.test.ts) (3 tests)
 
-#### [`src/hooks/useNotebookViewController.ts`](../../src/hooks/useNotebookViewController.ts)
+#### [`src/hooks/useNotebookViewController.ts`](../../src/hooks/useNotebookViewController.ts) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Headless Literary Notebook controller managing annotation/fellow cloud sync, search/color/source/group/sort/pagination/modal state, render-phase `filterKey` page-1 reset, memoized pairing/filtering/grouping/sorting/pagination pipelines, and highlight/reflection CRUD and reader deep-link handlers.
 - **Behavioral Invariants (`@invariant`)**:
@@ -554,7 +554,7 @@
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/usePersonalCollectionsController.test.ts`](../../src/hooks/usePersonalCollectionsController.test.ts) (7 tests)
 
-#### [`src/hooks/usePublicProfileFellowshipActions.ts`](../../src/hooks/usePublicProfileFellowshipActions.ts)
+#### [`src/hooks/usePublicProfileFellowshipActions.ts`](../../src/hooks/usePublicProfileFellowshipActions.ts) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Reader Circle & Literary Symposium action controller for `PublicProfileView` managing `useFellowshipStore` mutations, invite/accept/decline/cancel states, symposium invite modal open/book selection state, and confirmation modal copy/execution.
 - **Behavioral Invariants (`@invariant`)**:

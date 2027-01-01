@@ -1,6 +1,6 @@
 /**
  * @module src/app/(public)/layout
- * @scope Static/ISR-compatible Next.js App Router root layout serving Bookarium's 13 zero-auth, cookie-free SEO discovery hubs (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages/*`) and 3 build-time static legal documents (`/privacy`, `/terms`, `/copyright`).
+ * @scope Static/ISR-compatible Next.js App Router root layout serving Bookarium's 13 zero-auth, cookie-free SEO discovery hubs (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages/*`) and 5 build-time static info/legal documents (`/about`, `/contact`, `/privacy`, `/terms`, `/copyright`).
  * @invariant Never export `dynamic = 'force-dynamic'`, never call `cookies()` or `headers()`, and never mount `<Providers>`, `<AuthModal>`, or Service Worker sync hooks so child discovery hubs compile cleanly to 7d Edge-cached ISR HTML (`revalidate = 604800`) and legal documents compile to static HTML (`revalidate = false`); emit the same fonts, metadata defaults, and `Organization` + `WebSite` + `WebApplication` JSON-LD `@graph` via `serializeJsonLd` alongside `<PublicShellClient />`.
  * @rationale Isolating cookie-free read-only SEO discovery hubs and statutory legal pages from the `(app)` nonce-CSP dynamic root layout unlocks Vercel Edge CDN HTML caching across public traffic without weakening per-request CSP nonces on authenticated or interactive routes.
  * @adr ADR-016, ADR-080, ADR-090, ADR-091, ADR-092
@@ -111,6 +111,12 @@ const publicRootStructuredData = {
       name: SITE_CONFIG.NAME,
       url: SITE_CONFIG.SITE_URL,
       logo: `${SITE_CONFIG.SITE_URL}/icons/apple-touch-icon.png?v=4`,
+      sameAs: [SITE_CONFIG.GITHUB_REPO],
+      contactPoint: {
+        '@type': 'ContactPoint',
+        contactType: 'customer support',
+        url: `${SITE_CONFIG.SITE_URL}${ROUTES.CONTACT}`,
+      },
     },
     {
       '@type': 'WebSite',

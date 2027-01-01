@@ -136,9 +136,9 @@ export const EditorialQuoteSection: React.FC<EditorialQuoteSectionProps> = ({
                 Classic of the Day
               </div>
               <div>
-                <h4 className="font-serif font-bold text-lg leading-tight line-clamp-3">
+                <h2 className="font-serif font-bold text-lg leading-tight line-clamp-3">
                   {book.title}
-                </h4>
+                </h2>
                 <p className="text-xs text-stone-300 font-mono mt-1">
                   {book.author}
                 </p>

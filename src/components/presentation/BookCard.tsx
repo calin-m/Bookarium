@@ -287,12 +287,13 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
                     />
                   )}
                 </div>
-                <h4
-                  className="font-serif font-bold text-sm sm:text-base line-clamp-4 leading-snug"
+                <span
+                  aria-hidden="true"
+                  className="block font-serif font-bold text-sm sm:text-base line-clamp-4 leading-snug"
                   title={book.title}
                 >
                   {book.title}
-                </h4>
+                </span>
               </div>
               <p
                 className="text-xs text-stone-300 font-serif italic line-clamp-2"

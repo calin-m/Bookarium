@@ -14,7 +14,9 @@ const EXPLORE_LINKS = [
   { href: ROUTES.ERAS, label: 'Historical Eras' },
 ] as const;
 
-const LEGAL_LINKS = [
+const ABOUT_AND_LEGAL_LINKS = [
+  { href: ROUTES.ABOUT, label: 'About Bookarium' },
+  { href: ROUTES.CONTACT, label: 'Contact & Inquiries' },
   { href: ROUTES.PRIVACY, label: 'Privacy & Data Architecture' },
   { href: ROUTES.TERMS, label: 'Terms of Service' },
   { href: ROUTES.COPYRIGHT, label: 'Copyright & Licensing' },
@@ -107,13 +109,13 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* Col 4: Legal & Governance */}
+          {/* Col 4: About & Legal */}
           <div className="space-y-3">
             <h2 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground mb-4 pb-1 border-b border-border">
-              Legal & Governance
+              About &amp; Legal
             </h2>
             <ul className="space-y-1 text-xs text-muted-foreground font-sans">
-              {LEGAL_LINKS.map((item) => (
+              {ABOUT_AND_LEGAL_LINKS.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}

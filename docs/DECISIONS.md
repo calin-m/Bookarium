@@ -12,7 +12,7 @@
 | [`decisions/adr-036-065.md`](decisions/adr-036-065.md) | `ADR-036–ADR-065` | 8 | 60.6 KB | Copyright, Catalog, Legal, Tags, Symposium & WCAG |
 | [`decisions/adr-066-079.md`](decisions/adr-066-079.md) | `ADR-066–ADR-079` | 7 | 116.5 KB | Offline PWA, Outbox Sync, 9-Rule AST SAST & 360° Architecture |
 | [`decisions/adr-080-084.md`](decisions/adr-080-084.md) | `ADR-080–ADR-084` | 5 | 339.6 KB | 3D Hero/Catalog, System Contracts & Private R2 Delivery |
-| [`decisions/adr-085-092.md`](decisions/adr-085-092.md) | `ADR-085–ADR-092` | 7 | 96.4 KB | Active Era — Pipelines, Caching, PG Quotas, Rich Formats & ISR Hubs |
+| [`decisions/adr-085-092.md`](decisions/adr-085-092.md) | `ADR-085–ADR-092` | 7 | 96.8 KB | Active Era — Pipelines, Caching, PG Quotas, Rich Formats & ISR Hubs |
 | [`decisions/adr-093-110.md`](decisions/adr-093-110.md) | `ADR-093–ADR-110` | 1 | 10.1 KB | Active Era — Literary Compendium Reference Atlas & Card Navigation |
 
 ---

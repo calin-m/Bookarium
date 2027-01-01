@@ -1,13 +1,15 @@
 name: 🐛 Bug Report
 description: Report an issue, rendering glitch, or unexpected behavior in Bookarium.
 title: "[BUG]: "
-labels: ["bug", "triage"]
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
         Thank you for reporting an issue in **Bookarium**!
         Please ensure you are testing against the latest deployment or `master` branch.
+
+        > **Security or Legal Notice?** Do **not** open a public issue for security vulnerabilities — report privately via [GitHub Security Advisories](https://github.com/calin-m/Bookarium/security/advisories) (see `SECURITY.md`). For confidential copyright/DMCA or legal notices, use `/contact` or `/copyright#sec-5`.
 
   - type: input
     id: version
@@ -48,14 +50,20 @@ body:
       options:
         - "Entire Website / General UI"
         - "Catalog Discovery & Hero"
+        - "Literary Compendium Reference Atlas (/compendium)"
+        - "Public Discovery Hubs, Info & Legal Pages (/genres, /authors, /about, /contact, /llms.txt)"
         - "Bookshelf (Shelves, Favorites & Book Cards)"
-        - "Commonplace Notebook"
-        - "Bookmarks Ledger"
-        - "Account Sanctuary (/account)"
-        - "In-Browser Reader (/read/[id])"
-        - "Auth & Cloud Sync"
-        - "Offline PWA & Service Worker"
-        - "CI Pipelines, Scripts & Documentation"
+        - "Commonplace Notebook (/notebook)"
+        - "Bookmarks Ledger (/bookmarks)"
+        - "In-Browser Focus Reader, EPUB/HTML Archives & Exports (/read/[id])"
+        - "Read-Aloud Audio (Text-to-Speech)"
+        - "Scholar Fellowship, Symposium & Shared Marginalia"
+        - "Account & Scholar Workspace (/account)"
+        - "Public Scholar Sanctuary & Share Cards (/u/[username], /og/*)"
+        - "Multi-Jurisdictional Copyright & Territorial Access (HTTP 451)"
+        - "Auth & Cloud Sync (Supabase)"
+        - "Offline PWA & Service Worker (IndexedDB)"
+        - "CI Pipelines, Sync Scripts & Documentation"
     validations:
       required: true
 
