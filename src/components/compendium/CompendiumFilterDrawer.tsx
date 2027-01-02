@@ -243,6 +243,37 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
     onResetAll();
   };
 
+  const handleRadioGroupKeyDown = <T extends string>(
+    event: React.KeyboardEvent<HTMLDivElement>,
+    options: readonly T[],
+    current: T,
+    onSelect: (value: T) => void
+  ) => {
+    if (options.length === 0) return;
+    let nextIndex = options.indexOf(current);
+    if (nextIndex === -1) nextIndex = 0;
+
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      nextIndex = (nextIndex + 1) % options.length;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      nextIndex = (nextIndex - 1 + options.length) % options.length;
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      nextIndex = options.length - 1;
+    } else {
+      return;
+    }
+
+    onSelect(options[nextIndex]);
+    const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    buttons[nextIndex]?.focus();
+  };
+
   return (
     <BottomSheetDrawerShell
       isOpen={isOpen}
@@ -271,7 +302,19 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-primary">
             {isCollectionView ? 'Collection Sort' : 'Bibliography Sort'}
           </h4>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={isCollectionView ? 'Collection sort order' : 'Bibliography sort order'}>
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="radiogroup"
+            aria-label={isCollectionView ? 'Collection sort order' : 'Bibliography sort order'}
+            onKeyDown={(e) =>
+              handleRadioGroupKeyDown(
+                e,
+                BIB_SORT_OPTIONS.map((o) => o.value),
+                draftBibSort,
+                setDraftBibSort
+              )
+            }
+          >
             {BIB_SORT_OPTIONS.map((option) => {
               const selected = draftBibSort === option.value;
               return (
@@ -280,6 +323,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => setDraftBibSort(option.value)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium border transition-colors cursor-pointer ${
                     selected
@@ -355,7 +399,19 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-primary flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" /> Historical Era
           </h4>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Historical era">
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="radiogroup"
+            aria-label="Historical era"
+            onKeyDown={(e) =>
+              handleRadioGroupKeyDown(
+                e,
+                LITERARY_ERAS.map((era) => era.id),
+                draftEraId,
+                setDraftEraId
+              )
+            }
+          >
             {LITERARY_ERAS.map((era) => {
               const selected = draftEraId === era.id;
               return (
@@ -364,6 +420,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => setDraftEraId(era.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium border transition-colors cursor-pointer ${
                     selected
@@ -385,7 +442,19 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-primary">
             Sort Order
           </h4>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Author sort order">
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="radiogroup"
+            aria-label="Author sort order"
+            onKeyDown={(e) =>
+              handleRadioGroupKeyDown(
+                e,
+                AUTHOR_SORT_OPTIONS.map((o) => o.value),
+                draftAuthorSort,
+                setDraftAuthorSort
+              )
+            }
+          >
             {AUTHOR_SORT_OPTIONS.map((option) => {
               const selected = draftAuthorSort === option.value;
               return (
@@ -394,6 +463,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => setDraftAuthorSort(option.value)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium border transition-colors cursor-pointer ${
                     selected
@@ -434,7 +504,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
                 type="button"
                 aria-pressed={draftLetter === letter}
                 onClick={() => setDraftLetter(draftLetter === letter ? '' : letter)}
-                className={`w-7 h-7 rounded text-[11px] font-mono border transition-colors cursor-pointer ${
+                className={`w-8 h-8 rounded text-[11px] font-mono border transition-colors cursor-pointer ${
                   draftLetter === letter
                     ? 'border-primary bg-primary text-primary-foreground font-bold'
                     : 'border-border bg-card text-muted-foreground hover:text-foreground'
@@ -457,7 +527,19 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-primary">
             Sort Order
           </h4>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Directory sort order">
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="radiogroup"
+            aria-label="Directory sort order"
+            onKeyDown={(e) =>
+              handleRadioGroupKeyDown(
+                e,
+                TAXONOMY_SORT_OPTIONS.map((o) => o.value),
+                draftTaxonomySort,
+                setDraftTaxonomySort
+              )
+            }
+          >
             {TAXONOMY_SORT_OPTIONS.map((option) => {
               const selected = draftTaxonomySort === option.value;
               return (
@@ -466,6 +548,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => setDraftTaxonomySort(option.value)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium border transition-colors cursor-pointer ${
                     selected
@@ -487,11 +570,24 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-primary">
             Historical Period
           </h4>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Timeline historical period">
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="radiogroup"
+            aria-label="Timeline historical period"
+            onKeyDown={(e) =>
+              handleRadioGroupKeyDown(
+                e,
+                ['', ...timelineBuckets.map((b) => b.id)],
+                draftTimelineBucketId,
+                setDraftTimelineBucketId
+              )
+            }
+          >
             <button
               type="button"
               role="radio"
               aria-checked={draftTimelineBucketId === ''}
+              tabIndex={draftTimelineBucketId === '' ? 0 : -1}
               onClick={() => setDraftTimelineBucketId('')}
               className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium border transition-colors cursor-pointer ${
                 draftTimelineBucketId === ''
@@ -509,6 +605,7 @@ export const CompendiumFilterDrawer: React.FC<CompendiumFilterDrawerProps> = ({
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => setDraftTimelineBucketId(bucket.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium border transition-colors cursor-pointer ${
                     selected

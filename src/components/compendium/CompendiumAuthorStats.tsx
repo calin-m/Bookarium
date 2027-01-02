@@ -57,9 +57,9 @@ const STATUTORY_RULE_STYLES: Record<
     dot: 'bg-amber-500',
   },
   LIFE_100: {
-    pill: 'border-primary/40 bg-primary/10 text-primary',
-    marker: 'bg-primary/80',
-    dot: 'bg-primary',
+    pill: 'border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 sepia:text-indigo-300',
+    marker: 'bg-indigo-500/80',
+    dot: 'bg-indigo-500',
   },
 };
 
@@ -452,7 +452,11 @@ export const CompendiumAuthorStats: React.FC<CompendiumAuthorStatsProps> = ({
                         </span>
                       </div>
 
-                      <div className="relative flex-1 h-4 rounded-full bg-muted overflow-hidden">
+                      <div
+                        role="img"
+                        aria-label={`${row.label}, ${dateLabel}`}
+                        className="relative flex-1 h-4 rounded-full bg-muted overflow-hidden"
+                      >
                         <div
                           className={`absolute top-0.5 bottom-0.5 rounded-full ${
                             row.isPrimary ? 'bg-primary' : 'bg-foreground/40 group-hover:bg-primary/70'

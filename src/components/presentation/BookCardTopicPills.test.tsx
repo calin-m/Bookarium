@@ -33,10 +33,12 @@ describe('BookCardTopicPills', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     const dialog = screen.getByRole('dialog', { name: 'All topics for Pride and Prejudice' });
     expect(dialog).toHaveAttribute('id', 'book-card-topics-popover-1342');
+    expect(screen.getByRole('button', { name: 'Close topic list' })).toHaveFocus();
 
-    // Escape closes popover
+    // Escape closes popover and restores focus to trigger
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
 
     // Outside pointerdown closes popover
     fireEvent.click(trigger);

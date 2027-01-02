@@ -72,6 +72,7 @@ describe('CompendiumBottomDock', () => {
     );
 
     expect(screen.getByTestId('compendium-dock-filters-badge')).toHaveTextContent('2');
+    expect(screen.getByTestId('compendium-dock-filters-btn')).toHaveClass('w-10', 'h-10');
     fireEvent.click(screen.getByTestId('compendium-dock-filters-btn'));
     expect(onOpenFilters).toHaveBeenCalledTimes(1);
 

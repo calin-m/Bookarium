@@ -260,4 +260,44 @@ describe('BookshelfSpineHoverCard', () => {
       expect(onToggleOffline).toHaveBeenCalled();
     }
   });
+
+  it('opens downward on the first shelf row and triggers onEscapeDismiss on Escape', () => {
+    const onEscapeDismiss = vi.fn();
+    render(
+      <BookshelfSpineHoverCard
+        book={sampleBook}
+        fallbackAuthorName="Austen"
+        horizontalPositionClass="left-0 translate-x-0"
+        isFirstRow={true}
+        onEscapeDismiss={onEscapeDismiss}
+        progressPercent={42}
+        rating={4}
+        readingStatus={null}
+        country="US"
+        isRestricted={false}
+        ruleDescription="US Public Domain"
+        isOffline={false}
+        isDownloadingOffline={false}
+        isUnavailableOffline={false}
+        isNetworkOffline={false}
+        isSaved={false}
+        isFavorite={false}
+        hasSymposium={false}
+        hasActiveSymposium={false}
+        hasPendingSymposium={false}
+        hasPreviewActivated={false}
+        cloudBookshelves={[]}
+        cloudBookshelfItems={[]}
+        onSetBookRating={vi.fn()}
+        onToggleSave={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        onRequestRemoval={vi.fn()}
+      />
+    );
+
+    const card = screen.getByTestId('spine-hover-card-1342');
+    expect(card).toHaveClass('top-full', 'mt-3');
+    fireEvent.keyDown(card, { key: 'Escape' });
+    expect(onEscapeDismiss).toHaveBeenCalledTimes(1);
+  });
 });

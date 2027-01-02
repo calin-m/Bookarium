@@ -51,11 +51,12 @@ export const CompendiumAcademicCitations: React.FC<CompendiumAcademicCitationsPr
         <h2 className="text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
           Academic Citations
         </h2>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1" role="group" aria-label="Citation format">
           {CITATION_TABS.map((tab) => (
             <button
               key={tab.id}
               type="button"
+              aria-pressed={citationStyle === tab.id}
               onClick={() => {
                 setCitationStyle(tab.id);
                 setCopiedKey(null);
@@ -83,10 +84,10 @@ export const CompendiumAcademicCitations: React.FC<CompendiumAcademicCitationsPr
             className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border bg-card text-[10px] font-mono uppercase hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
           >
             {copiedCitation ? (
-              <>
-                <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-300" />
+              <span role="status" aria-live="polite" className="inline-flex items-center gap-1">
+                <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-300" aria-hidden="true" />
                 Copied
-              </>
+              </span>
             ) : (
               <>
                 <Copy className="w-3 h-3" />

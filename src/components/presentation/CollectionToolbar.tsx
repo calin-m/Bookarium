@@ -152,12 +152,12 @@ export const CollectionToolbar: React.FC<CollectionToolbarProps> = ({
         }
         placeholder={searchPlaceholder}
         typewriterPlaceholder={searchTypewriter}
-        overlayClassName="pl-9 pr-8 text-xs font-sans text-muted-foreground/70"
+        overlayClassName="pl-9 pr-8 text-base sm:text-xs font-sans text-muted-foreground/70"
         inactivePlaceholderClassName="placeholder:text-muted-foreground/70"
         aria-label={searchAriaLabel}
         className={`w-full h-9 pl-9 ${
           isFiltering && hasCountBadge ? 'pr-20 sm:pr-24' : 'pr-8'
-        } text-xs font-sans rounded-lg border border-border bg-background hover:border-primary/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:truncate transition-all shadow-2xs`}
+        } text-base sm:text-xs font-sans rounded-lg border border-border bg-background hover:border-primary/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:truncate transition-all shadow-2xs`}
       />
 
       {/* Utility Controls Row (Row 2 on Mobile/Tablet when wrapped, Right-side on Desktop/Single-Row) */}

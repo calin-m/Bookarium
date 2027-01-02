@@ -45,6 +45,8 @@ describe('BookshelfHeaderBar', () => {
     );
 
     expect(screen.getByRole('button', { name: 'General' })).toHaveTextContent('General(12)');
+    expect(screen.getByRole('button', { name: 'General' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('favorites-shelf-pill')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByTestId('all-restricted-offline-notice')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'General' }));

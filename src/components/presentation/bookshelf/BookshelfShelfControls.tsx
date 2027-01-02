@@ -190,6 +190,11 @@ export const BookshelfShelfControls: React.FC<BookshelfShelfControlsProps> = ({
         }}
         onRenameShelf={handleRenameShelf}
         deletingShelfId={deletingShelfId}
+        deletingShelfName={
+          deletingShelfId
+            ? cloudBookshelves.find((s) => s.id === deletingShelfId)?.name
+            : undefined
+        }
         onCloseDeleteShelf={() => setDeletingShelfId(null)}
         onDeleteShelf={handleDeleteShelf}
         isSubmitting={isSubmitting}

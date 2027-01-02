@@ -1,7 +1,7 @@
 /**
  * @module src/app/(public)/layout
  * @scope Static/ISR-compatible Next.js App Router root layout serving Bookarium's 13 zero-auth, cookie-free SEO discovery hubs (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages/*`) and 5 build-time static info/legal documents (`/about`, `/contact`, `/privacy`, `/terms`, `/copyright`).
- * @invariant Never export `dynamic = 'force-dynamic'`, never call `cookies()` or `headers()`, and never mount `<Providers>`, `<AuthModal>`, or Service Worker sync hooks so child discovery hubs compile cleanly to 7d Edge-cached ISR HTML (`revalidate = 604800`) and legal documents compile to static HTML (`revalidate = false`); emit the same fonts, metadata defaults, and `Organization` + `WebSite` + `WebApplication` JSON-LD `@graph` via `serializeJsonLd` alongside `<PublicShellClient />`.
+ * @invariant Never export `dynamic = 'force-dynamic'`, never call `cookies()` or `headers()`, and never mount `<Providers>`, `<AuthModal>`, or Service Worker sync hooks so child discovery hubs compile cleanly to 7d Edge-cached ISR HTML (`revalidate = 604800`) and legal documents compile to static HTML (`revalidate = false`); emit the same fonts, metadata defaults (including `appleWebApp`), deterministic SHA-256-hashed `PUBLIC_PREPAINT_THEME_SCRIPT` (zero FOUC), and `Organization` + `WebSite` + `WebApplication` JSON-LD `@graph` via `serializeJsonLd` alongside `<PublicShellClient />`.
  * @rationale Isolating cookie-free read-only SEO discovery hubs and statutory legal pages from the `(app)` nonce-CSP dynamic root layout unlocks Vercel Edge CDN HTML caching across public traffic without weakening per-request CSP nonces on authenticated or interactive routes.
  * @adr ADR-016, ADR-080, ADR-090, ADR-091, ADR-092
  */
@@ -11,7 +11,7 @@ import { Playfair_Display, Inter, JetBrains_Mono } from 'next/font/google';
 import { SITE_CONFIG, resolveGoogleSiteVerification } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
 import { CARD_DIMENSIONS } from '@/lib/share-card-primitives';
-import { serializeJsonLd } from '@/lib/csp';
+import { PUBLIC_PREPAINT_THEME_SCRIPT, serializeJsonLd } from '@/lib/csp';
 import { PublicShellClient } from '@/components/layout/PublicShellClient';
 import '../globals.css';
 
@@ -93,6 +93,11 @@ export const metadata: Metadata = {
     },
   },
   manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: SITE_CONFIG.NAME,
+    statusBarStyle: 'default',
+  },
   icons: {
     icon: [
       { url: '/icon.svg?v=4', type: 'image/svg+xml' },
@@ -158,6 +163,7 @@ export default function PublicRootLayout({
       className={`${playfair.variable} ${inter.variable} ${jetbrainsMono.variable}`.trim()}
     >
       <head>
+        <script>{PUBLIC_PREPAINT_THEME_SCRIPT}</script>
         <script type="application/ld+json">
           {serializeJsonLd(publicRootStructuredData)}
         </script>

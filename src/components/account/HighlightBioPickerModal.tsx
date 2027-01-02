@@ -145,6 +145,7 @@ export const HighlightBioPickerModal: React.FC<HighlightBioPickerModalProps> = (
   const [searchQuery, setSearchQuery] = useState('');
   const hasMounted = useHasMounted();
   const rawAnnotations = useAnnotationStore((s) => s.annotations);
+  const isAnnotationsSyncing = useAnnotationStore((s) => s.isSyncing);
   const annotations = useMemo(
     () => (hasMounted ? rawAnnotations : []),
     [hasMounted, rawAnnotations]
@@ -249,7 +250,7 @@ export const HighlightBioPickerModal: React.FC<HighlightBioPickerModalProps> = (
 
           {entries.length > 0 && (
             <div className="flex items-center justify-between text-[11px] font-mono text-muted-foreground px-1">
-              <span>
+              <span role="status" aria-live="polite">
                 Showing {filteredEntries.length} of {entries.length}{' '}
                 {entries.length === 1 ? 'highlight' : 'highlights'}
               </span>
@@ -258,7 +259,21 @@ export const HighlightBioPickerModal: React.FC<HighlightBioPickerModalProps> = (
           )}
         </div>
 
-        {entries.length === 0 ? (
+        {entries.length === 0 && isAnnotationsSyncing ? (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="highlight-picker-syncing"
+            className="rounded-2xl border border-dashed border-border bg-muted/20 p-8 text-center space-y-2"
+          >
+            <p className="text-sm font-serif font-bold text-foreground">
+              Loading your saved highlights…
+            </p>
+            <p className="text-xs text-muted-foreground font-sans">
+              Syncing your Commonplace Notebook from the cloud.
+            </p>
+          </div>
+        ) : entries.length === 0 ? (
           <div
             data-testid="highlight-picker-empty"
             className="rounded-2xl border border-dashed border-border bg-muted/20 p-8 text-center space-y-2"

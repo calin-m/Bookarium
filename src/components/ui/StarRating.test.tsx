@@ -66,20 +66,33 @@ describe('StarRating', () => {
     expect(screen.getByText('2/5')).toBeInTheDocument();
   });
 
-  it('supports keyboard navigation with arrow keys and enter', () => {
+  it('supports keyboard navigation with arrow keys, Home, End, focus tracking, and 24px minimum target sizing', () => {
     const handleChange = vi.fn();
-    render(<StarRating value={2} onChange={handleChange} />);
+    render(<StarRating value={2} size="sm" onChange={handleChange} />);
 
     const stars = screen.getAllByRole('radio');
     const selectedStar = stars[1];
+    expect(selectedStar).toHaveClass('min-w-6', 'min-h-6');
 
-    // Arrow Right increments
+    // Arrow Right increments and moves focus
     fireEvent.keyDown(selectedStar, { key: 'ArrowRight' });
     expect(handleChange).toHaveBeenCalledWith(3);
+    expect(document.activeElement).toBe(stars[2]);
 
-    // Arrow Left decrements
+    // Arrow Left decrements and moves focus
     fireEvent.keyDown(selectedStar, { key: 'ArrowLeft' });
     expect(handleChange).toHaveBeenCalledWith(1);
+    expect(document.activeElement).toBe(stars[0]);
+
+    // End jumps to 5 and moves focus
+    fireEvent.keyDown(selectedStar, { key: 'End' });
+    expect(handleChange).toHaveBeenCalledWith(5);
+    expect(document.activeElement).toBe(stars[4]);
+
+    // Home jumps to 1 and moves focus
+    fireEvent.keyDown(selectedStar, { key: 'Home' });
+    expect(handleChange).toHaveBeenCalledWith(1);
+    expect(document.activeElement).toBe(stars[0]);
 
     // Enter toggles / selects
     fireEvent.keyDown(selectedStar, { key: 'Enter' });

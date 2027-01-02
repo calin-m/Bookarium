@@ -51,6 +51,8 @@ export interface ReaderControlsProps {
   onResetToFactoryDefaults?: () => void;
   exitBookmarkReminderEnabled?: boolean;
   onExitBookmarkReminderChange?: (enabled: boolean) => void;
+  singleKeyShortcutsEnabled?: boolean;
+  onSingleKeyShortcutsChange?: (enabled: boolean) => void;
 }
 
 export const ReaderControls: React.FC<ReaderControlsProps> = ({
@@ -84,6 +86,8 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
   onResetToFactoryDefaults,
   exitBookmarkReminderEnabled = true,
   onExitBookmarkReminderChange,
+  singleKeyShortcutsEnabled = true,
+  onSingleKeyShortcutsChange,
 }) => {
   const activeTheme = getReaderTheme(theme);
 
@@ -99,18 +103,19 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
       ariaLabel="Reading Controls"
       closeAriaLabel="Close Appearance Controls"
       backdropTestId="controls-backdrop"
-      role="region"
+      role="dialog"
     >
 
       <div className={`flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-3 text-xs font-mono ${activeTheme.scrollbarClass}`}>
         {/* Surface Theme */}
         <div>
-          <label className={`block ${activeTheme.textMuted} mb-1.5 uppercase tracking-wider text-[10px]`}>
+          <span className={`block ${activeTheme.textMuted} mb-1.5 uppercase tracking-wider text-[10px]`}>
             Reading Surface
-          </label>
+          </span>
           <SegmentedControl<ReaderTheme>
             value={theme}
             onChange={onThemeChange}
+            ariaLabel="Reading surface theme"
             className="grid grid-cols-3 gap-2"
             optionClassName="p-2 rounded-lg border flex items-center justify-center gap-1.5 transition-colors"
             inactiveClassName={`${activeTheme.pill} ${activeTheme.inactivePill}`}
@@ -158,12 +163,13 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
 
         {/* Font Family */}
         <div>
-          <label className={`block ${activeTheme.textMuted} mb-2 uppercase tracking-wider text-[10px]`}>
+          <span className={`block ${activeTheme.textMuted} mb-2 uppercase tracking-wider text-[10px]`}>
             Typeface
-          </label>
+          </span>
           <SegmentedControl<ReaderFontFamily>
             value={fontFamily}
             onChange={onFontFamilyChange}
+            ariaLabel="Typeface"
             className="grid grid-cols-3 gap-2"
             optionClassName="p-2 rounded-lg border text-sm capitalize transition-colors"
             activeClassName={`${activeTheme.activePill} ${
@@ -216,10 +222,11 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
         {/* Reading Mode & Page Width */}
         <div className={`pt-3 border-t ${activeTheme.border} grid grid-cols-2 gap-3`}>
           <div>
-            <label className={`block ${activeTheme.textMuted} mb-1.5 uppercase text-[10px]`}>Paging</label>
+            <span className={`block ${activeTheme.textMuted} mb-1.5 uppercase text-[10px]`}>Paging</span>
             <SegmentedControl<'paginated' | 'scroll'>
               value={readingMode}
               onChange={onReadingModeChange}
+              ariaLabel="Reading mode"
               className="grid grid-cols-2 gap-1"
               optionClassName="p-1.5 rounded text-[11px] border flex items-center justify-center gap-1 transition-colors"
               activeClassName={`${activeTheme.activePill} ${
@@ -234,10 +241,11 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
           </div>
 
           <div>
-            <label className={`block ${activeTheme.textMuted} mb-1.5 uppercase text-[10px]`}>Width</label>
+            <span className={`block ${activeTheme.textMuted} mb-1.5 uppercase text-[10px]`}>Width</span>
             <SegmentedControl<'narrow' | 'normal' | 'wide'>
               value={columnWidth}
               onChange={onColumnWidthChange}
+              ariaLabel="Column width"
               className="grid grid-cols-3 gap-1"
               optionClassName="py-1.5 px-1 rounded text-[10px] sm:text-[11px] font-mono border capitalize text-center transition-colors"
               activeClassName={`${activeTheme.activePill} ${
@@ -256,9 +264,9 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
         {onPageLayoutChange && (
           <div className={`pt-3 border-t ${activeTheme.border}`}>
             <div className="flex items-center justify-between mb-1.5">
-              <label className={`block ${activeTheme.textMuted} uppercase text-[10px]`}>
+              <span className={`block ${activeTheme.textMuted} uppercase text-[10px]`}>
                 Page Layout
-              </label>
+              </span>
               {readingMode === 'scroll' ? (
                 <span className={`text-[10px] ${activeTheme.textMuted}`}>Paged mode</span>
               ) : !isSpreadViewport ? (
@@ -291,9 +299,9 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
         {onPageTransitionChange && (
           <div className={`pt-3 border-t ${activeTheme.border}`}>
             <div className="flex items-center justify-between mb-1.5">
-              <label className={`block ${activeTheme.textMuted} uppercase text-[10px]`}>
+              <span className={`block ${activeTheme.textMuted} uppercase text-[10px]`}>
                 Page Turn
-              </label>
+              </span>
               {readingMode === 'scroll' ? (
                 <span className={`text-[10px] ${activeTheme.textMuted}`}>Paged mode</span>
               ) : isSpreadActive && pageTransition === '3d' ? (
@@ -344,6 +352,34 @@ export const ReaderControls: React.FC<ReaderControlsProps> = ({
               dataTestId="reader-toggle-exit-bookmark-prompt"
               className={
                 exitBookmarkReminderEnabled
+                  ? theme === 'sepia'
+                    ? 'bg-[#f59e0b]'
+                    : 'bg-primary'
+                  : 'bg-muted-foreground/30'
+              }
+            />
+          </div>
+        )}
+
+        {/* WCAG 2.1.4 Single-Key Shortcut Opt-Out */}
+        {onSingleKeyShortcutsChange && (
+          <div className={`pt-3 border-t ${activeTheme.border} flex items-center justify-between gap-3`}>
+            <div>
+              <span className="block font-medium text-[11px] text-inherit">
+                Quick / Search Shortcut
+              </span>
+              <span className={`block text-[10px] ${activeTheme.textMuted} leading-tight`}>
+                Allow pressing &ldquo;/&rdquo; to open search (Ctrl/Cmd+F stays active)
+              </span>
+            </div>
+            <Switch
+              mode="button"
+              checked={singleKeyShortcutsEnabled}
+              onCheckedChange={onSingleKeyShortcutsChange}
+              ariaLabel="Toggle Quick Slash Search Shortcut"
+              dataTestId="reader-toggle-single-key-shortcuts"
+              className={
+                singleKeyShortcutsEnabled
                   ? theme === 'sepia'
                     ? 'bg-[#f59e0b]'
                     : 'bg-primary'

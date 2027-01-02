@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowUp } from 'lucide-react';
 import { motionTokens } from '@/components/motion/motion-config';
 import { resolveAccessibleScrollBehavior } from '@/lib/scroll-utils';
@@ -15,6 +15,7 @@ export const BackToTop: React.FC<BackToTopProps> = ({
   threshold = 300,
   className = '',
 }) => {
+  const shouldReduceMotion = useReducedMotion();
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
@@ -44,10 +45,14 @@ export const BackToTop: React.FC<BackToTopProps> = ({
         <motion.button
           type="button"
           onClick={scrollToTop}
-          initial={{ opacity: 0, scale: 0.8, y: 10 }}
+          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.8, y: 10 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.8, y: 10 }}
-          transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.smooth }}
+          exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.8, y: 10 }}
+          transition={
+            shouldReduceMotion
+              ? { duration: 0 }
+              : { duration: motionTokens.duration.fast, ease: motionTokens.ease.smooth }
+          }
           className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] right-4 sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:right-6 z-40 p-3 rounded-full bg-card hover:bg-muted text-foreground border border-border shadow-booksaw hover:shadow-booksaw-hover transition-colors active:scale-95 group cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${className}`}
           aria-label="Back to top"
           title="Back to top"

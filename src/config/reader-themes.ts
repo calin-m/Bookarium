@@ -74,7 +74,7 @@ export const READER_THEMES: Record<ReaderTheme, ReaderThemeConfig> = {
     scrollbarClass: 'reader-surface-sepia',
     iconAccent: 'text-amber-500',
     speechHighlight: 'bg-amber-500/30 text-[#fef6eb]',
-    popoverBg: 'bg-[#f4ebd9] border-[#d8caa8] text-[#433422] shadow-xl',
+    popoverBg: 'bg-[#3c281e] border-[#563a2b] text-[#fef6eb] shadow-2xl',
   },
   dark: {
     surface: 'bg-[#0e1117] text-[#f5f5f4]',

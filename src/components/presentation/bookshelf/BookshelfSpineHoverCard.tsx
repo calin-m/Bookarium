@@ -43,6 +43,8 @@ export interface BookshelfSpineHoverCardProps {
   book: CatalogBook;
   fallbackAuthorName: string;
   horizontalPositionClass: string;
+  isFirstRow?: boolean;
+  onEscapeDismiss?: () => void;
   formatBadgeLabel?: string;
   progressPercent: number | null;
   rating: number | null;
@@ -87,6 +89,8 @@ export const BookshelfSpineHoverCard: React.FC<BookshelfSpineHoverCardProps> = R
   book,
   fallbackAuthorName,
   horizontalPositionClass,
+  isFirstRow = false,
+  onEscapeDismiss,
   formatBadgeLabel,
   progressPercent,
   rating,
@@ -223,9 +227,21 @@ export const BookshelfSpineHoverCard: React.FC<BookshelfSpineHoverCardProps> = R
       {/* Plumb (0 deg) Hover Floating Card Preview / Quick Actions (Desktop Hover & Focus) */}
       <div
         data-testid={`spine-hover-card-${book.id}`}
-        className={`absolute ${horizontalPositionClass} bottom-full mb-3 hidden lg:group-hover:flex lg:group-focus-within:flex flex-col w-72 p-3 bg-card rounded-xl shadow-2xl border border-border z-50 text-left pointer-events-auto cursor-default transition-all animate-in fade-in zoom-in-95 duration-150 ring-1 ring-black/10 after:content-[''] after:absolute after:inset-x-0 after:top-full after:h-6`}
+        className={`absolute ${horizontalPositionClass} ${
+          isFirstRow
+            ? "top-full mt-3 after:content-[''] after:absolute after:inset-x-0 after:bottom-full after:h-6"
+            : "bottom-full mb-3 after:content-[''] after:absolute after:inset-x-0 after:top-full after:h-6"
+        } hidden lg:group-hover:flex lg:group-focus-within:flex flex-col w-72 p-3 bg-card rounded-xl shadow-2xl border border-border z-50 text-left pointer-events-auto cursor-default transition-all animate-in fade-in zoom-in-95 duration-150 ring-1 ring-black/10`}
         onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            onEscapeDismiss?.();
+            return;
+          }
+          e.stopPropagation();
+        }}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
       >
@@ -298,11 +314,12 @@ export const BookshelfSpineHoverCard: React.FC<BookshelfSpineHoverCardProps> = R
 
             <div className="flex-1 min-w-0">
               <div className="rounded-md -mx-1 px-1 py-0.5 mb-1.5">
-                <h4 className="font-serif font-bold text-foreground text-xs line-clamp-2 leading-tight mb-0.5">
+                <h4 className="font-serif font-bold text-foreground text-xs line-clamp-2 leading-tight mb-0.5" title={book.title}>
                   {!isNetworkOffline ? (
                     <Link
                       href={ROUTES.COMPENDIUM_BOOK(book.id)}
                       prefetch={false}
+                      title={book.title}
                       onClick={(e) => e.stopPropagation()}
                       className="hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
                     >
@@ -313,7 +330,7 @@ export const BookshelfSpineHoverCard: React.FC<BookshelfSpineHoverCardProps> = R
                   )}
                 </h4>
                 <div className="text-[11px] text-muted-foreground flex items-center min-w-0 gap-0.5">
-                  <p className="truncate min-w-0">
+                  <p className="truncate min-w-0" title={fullAuthorName}>
                     <CompendiumAuthorLinks
                       authors={book.authors}
                       isOffline={isNetworkOffline}

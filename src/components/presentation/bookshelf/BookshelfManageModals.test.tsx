@@ -28,6 +28,7 @@ describe('BookshelfManageModals Component', () => {
       />
     );
 
+    expect(screen.getByRole('dialog', { name: 'Create New Bookshelf' })).toBeInTheDocument();
     expect(screen.getByText('Create New Bookshelf')).toBeInTheDocument();
     const createBackdrop = screen.getByTestId('modal-backdrop');
     expect(createBackdrop).toHaveClass('bg-transparent');
@@ -85,6 +86,7 @@ describe('BookshelfManageModals Component', () => {
         onCloseRenameShelf={vi.fn()}
         onRenameShelf={vi.fn()}
         deletingShelfId="shelf-1"
+        deletingShelfName="Philosophy"
         onCloseDeleteShelf={vi.fn()}
         onDeleteShelf={handleDelete}
         isSubmitting={false}
@@ -92,6 +94,8 @@ describe('BookshelfManageModals Component', () => {
     );
 
     expect(screen.getByText('Delete Bookshelf')).toBeInTheDocument();
+    expect(screen.getByText(/Philosophy/)).toBeInTheDocument();
+    expect(screen.getByText(/General bookshelf/i)).toBeInTheDocument();
     const deleteBackdrop = screen.getByTestId('modal-backdrop');
     expect(deleteBackdrop).toHaveClass('bg-transparent');
     expect(deleteBackdrop).toHaveClass('backdrop-blur-none');

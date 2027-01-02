@@ -28,6 +28,7 @@ describe('ConfirmActionModal', () => {
     );
 
     expect(screen.getByTestId('sample-confirm-dialog')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveClass('z-[10015]');
     expect(screen.getByText('Are you sure you want to delete this item?')).toBeInTheDocument();
     expect(screen.getByText('This action cannot be undone.')).toBeInTheDocument();
     expect(screen.getByTestId('preview-slot')).toHaveTextContent('Preview note text');
@@ -60,8 +61,32 @@ describe('ConfirmActionModal', () => {
 
     expect(screen.getByText('Complete Volume')).toBeInTheDocument();
     expect(screen.getByTestId('primary-cancel-btn')).toBeDisabled();
+    expect(screen.getByTestId('primary-cancel-btn')).toHaveClass('h-8');
     expect(screen.getByTestId('primary-confirm-btn')).toBeDisabled();
     expect(screen.getByTestId('primary-confirm-btn').className).not.toContain('bg-destructive');
+    expect(screen.getByTestId('modal-backdrop')).toHaveClass('bg-transparent', 'backdrop-blur-none');
+  });
+
+  it('uses semantic destructive variant and supports optional backdropClassName override', () => {
+    render(
+      <ConfirmActionModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        title="Remove Item"
+        description="Confirm removal."
+        confirmLabel="Remove"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        confirmTestId="destructive-confirm-btn"
+      />
+    );
+
+    expect(screen.getByTestId('destructive-confirm-btn')).toHaveClass(
+      'bg-destructive',
+      'text-destructive-foreground',
+      'h-8'
+    );
+    expect(screen.getByTestId('modal-backdrop')).toHaveClass('bg-black/60', 'backdrop-blur-xs');
   });
 });
 

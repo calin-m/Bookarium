@@ -16,7 +16,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { Navbar } from '@/components/presentation/Navbar';
 import { Footer } from '@/components/presentation/Footer';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonVariants } from '@/components/ui/Button';
 import {
   getTurnstileSiteKey,
   type TurnstileWidgetHandle,
@@ -180,10 +180,14 @@ export default function ConfirmDeletionPage() {
         }}
       />
 
-      <main className="flex-1 w-full max-w-xl mx-auto py-12 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 w-full max-w-xl mx-auto py-12 px-4 sm:px-6 lg:px-8 flex items-center justify-center focus:outline-hidden"
+      >
         {/* Loading State */}
         {showLoading && (
-          <div className="text-center space-y-3 py-12 animate-pulse motion-reduce:animate-none">
+          <div role="status" className="text-center space-y-3 py-12 animate-pulse motion-reduce:animate-none">
             <div className="w-12 h-12 rounded-full bg-muted mx-auto" />
             <p className="text-xs font-mono text-muted-foreground">Verifying secure deletion link...</p>
           </div>
@@ -196,7 +200,7 @@ export default function ConfirmDeletionPage() {
               <CheckCircle2 className="w-7 h-7" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-xl font-serif font-bold text-foreground">Account Permanently Deleted</h2>
+              <h1 className="text-xl font-serif font-bold text-foreground">Account Permanently Deleted</h1>
               <p className="text-xs text-muted-foreground font-sans">
                 Your profile, bookshelves, favorites, reading progress, annotations, reading habits, accolades, and Reader Circle &amp; Symposium records have been permanently purged alongside deletion-challenge &amp; invite-throttle telemetry, offline downloads, cached covers, and local browser/app-shell caches. Redirecting you home...
               </p>
@@ -211,21 +215,35 @@ export default function ConfirmDeletionPage() {
               <ShieldAlert className="w-7 h-7" />
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-xl font-serif font-bold text-foreground">Link Expired or Invalid</h2>
+              <h1 className="text-xl font-serif font-bold text-foreground">Link Expired or Invalid</h1>
               <p className="text-xs text-muted-foreground font-sans max-w-sm mx-auto leading-relaxed">
                 This deletion verification link is no longer valid or has already expired. To delete your account, please request a new verification link from your profile settings.
               </p>
             </div>
             <div className="flex items-center justify-center gap-3 pt-2">
-              <Link href={ROUTES.ACCOUNT} prefetch={false}>
-                <Button variant="primary" size="md" className="font-mono text-xs uppercase">
-                  Go to Account
-                </Button>
+              <Link
+                href={ROUTES.ACCOUNT}
+                prefetch={false}
+                className={buttonVariants({
+                  variant: 'primary',
+                  size: 'md',
+                  isLink: true,
+                  className: 'font-mono text-xs uppercase',
+                })}
+              >
+                Go to Account
               </Link>
-              <Link href={ROUTES.HOME} prefetch={false}>
-                <Button variant="outline" size="md" className="font-mono text-xs uppercase">
-                  Return Home
-                </Button>
+              <Link
+                href={ROUTES.HOME}
+                prefetch={false}
+                className={buttonVariants({
+                  variant: 'outline',
+                  size: 'md',
+                  isLink: true,
+                  className: 'font-mono text-xs uppercase',
+                })}
+              >
+                Return Home
               </Link>
             </div>
           </div>
@@ -238,9 +256,9 @@ export default function ConfirmDeletionPage() {
               <ShieldAlert className="w-7 h-7" />
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-xl font-serif font-bold text-foreground">
+              <h1 className="text-xl font-serif font-bold text-foreground">
                 Email Re-Verification Required
-              </h2>
+              </h1>
               <p className="text-xs text-muted-foreground font-sans max-w-md mx-auto leading-relaxed">
                 For your security, permanent account deletion requires opening a fresh verification link sent to{' '}
                 <strong className="text-foreground">{user.email}</strong> within the last 30 minutes.
@@ -248,13 +266,13 @@ export default function ConfirmDeletionPage() {
             </div>
 
             {resendMessage && (
-              <p className="text-xs font-mono text-success bg-success/10 border border-success/30 rounded-xl px-3.5 py-2.5">
+              <p role="status" aria-live="polite" className="text-xs font-mono text-success bg-success/10 border border-success/30 rounded-xl px-3.5 py-2.5">
                 {resendMessage}
               </p>
             )}
 
             {deleteError && (
-              <p className="text-xs font-mono text-destructive flex items-center justify-center gap-1.5">
+              <p role="alert" className="text-xs font-mono text-destructive flex items-center justify-center gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 <span>{deleteError}</span>
               </p>
@@ -289,10 +307,17 @@ export default function ConfirmDeletionPage() {
                 <Mail className="w-3.5 h-3.5" />
                 <span>Send Verification Email</span>
               </Button>
-              <Link href={ROUTES.ACCOUNT} prefetch={false} className="w-full sm:w-auto">
-                <Button variant="outline" size="md" className="w-full sm:w-auto font-mono text-xs uppercase">
-                  Return to Account
-                </Button>
+              <Link
+                href={ROUTES.ACCOUNT}
+                prefetch={false}
+                className={buttonVariants({
+                  variant: 'outline',
+                  size: 'md',
+                  isLink: true,
+                  className: 'w-full sm:w-auto font-mono text-xs uppercase',
+                })}
+              >
+                Return to Account
               </Link>
             </div>
           </div>

@@ -140,14 +140,16 @@ describe('ReaderFooter', () => {
       expect(screen.queryByTestId('footer-floating-tools-bar')).toBeNull();
 
       // Open floating vertical toolbar (rendered via document.body portal at z-[10002])
+      const safeBottom = (px: number) => `calc(${px}px + env(safe-area-inset-bottom, 0px))`;
       fireEvent.click(settingsBtn);
       expect(settingsBtn).toHaveAttribute('aria-expanded', 'true');
       const floatingBar = screen.getByTestId('footer-floating-tools-bar');
       const floatingShell = floatingBar.parentElement;
       expect(floatingBar).toBeInTheDocument();
-      expect(floatingShell).toHaveClass('fixed', 'right-2.5', 'z-[10002]', 'lg:hidden');
+      expect(floatingShell).toHaveClass('fixed', 'z-[10002]', 'lg:hidden');
       expect(floatingBar).toHaveClass('flex-col', 'opacity-100');
-      expect(floatingShell).toHaveStyle({ bottom: '96px' });
+      expect(floatingShell?.style.bottom).toBe(safeBottom(96));
+      expect(floatingShell?.style.right).toBe('calc(0.625rem + env(safe-area-inset-right, 0px))');
 
       // 4. Deterministic Ref-Based Idle Opacity State Machine (3,000ms post-release countdown):
       // Advance 2,000ms while already at opacity-100, then tap the toolbar -> timer resets for a full 3,000ms
@@ -256,7 +258,7 @@ describe('ReaderFooter', () => {
           onThemeChange={onThemeChange}
         />
       );
-      expect(screen.getByTestId('footer-floating-tools-bar').parentElement).toHaveStyle({ bottom: '252px' });
+      expect(screen.getByTestId('footer-floating-tools-bar').parentElement?.style.bottom).toBe(safeBottom(252));
       expect(screen.getByTestId('footer-annotations-badge')).toHaveTextContent('99+');
 
       // Simulate Read Aloud minimizing to compact pill ([data-testid="speech-bar-minimized"])
@@ -267,13 +269,13 @@ describe('ReaderFooter', () => {
       });
       // Wait for MutationObserver microtask if needed or trigger re-render
       await act(async () => {});
-      expect(screen.getByTestId('footer-floating-tools-bar').parentElement).toHaveStyle({ bottom: '152px' });
+      expect(screen.getByTestId('footer-floating-tools-bar').parentElement?.style.bottom).toBe(safeBottom(152));
 
       act(() => {
         document.body.removeChild(minimizedPill);
       });
       await act(async () => {});
-      expect(screen.getByTestId('footer-floating-tools-bar').parentElement).toHaveStyle({ bottom: '252px' });
+      expect(screen.getByTestId('footer-floating-tools-bar').parentElement?.style.bottom).toBe(safeBottom(252));
 
       fireEvent.click(screen.getByLabelText('Current theme: light. Click to switch theme.'));
       expect(onThemeChange).toHaveBeenCalledWith('sepia');
@@ -286,24 +288,24 @@ describe('ReaderFooter', () => {
       );
       fireEvent(window, new MouseEvent('pointermove', { clientY: 400 })); // Dragged up by 100px -> 252 + 100 = 352px
       fireEvent.pointerUp(window);
-      expect(screen.getByTestId('footer-floating-tools-bar').parentElement).toHaveStyle({ bottom: '352px' });
+      expect(screen.getByTestId('footer-floating-tools-bar').parentElement?.style.bottom).toBe(safeBottom(352));
 
       // Drag down past minimum bound -> clamps strictly at minBottomPx (252px when expanded speech is open)
       fireEvent.mouseDown(dragHandle, { clientY: 400 });
       fireEvent.mouseMove(window, { clientY: 900 });
       fireEvent.mouseUp(window);
-      expect(screen.getByTestId('footer-floating-tools-bar').parentElement).toHaveStyle({ bottom: '252px' });
+      expect(screen.getByTestId('footer-floating-tools-bar').parentElement?.style.bottom).toBe(safeBottom(252));
 
       // Whole-pod drag starting directly on a button (> 6px movement moves toolbar and suppresses accidental button click)
       const speechBtn = screen.getByLabelText('Read Aloud Narration');
       onToggleSpeech.mockClear();
       fireEvent.mouseDown(speechBtn, { clientY: 500 });
       fireEvent.mouseMove(window, { clientY: 497 }); // 3px <= 6px threshold -> no drag yet
-      expect(screen.getByTestId('footer-floating-tools-bar').parentElement).toHaveStyle({ bottom: '252px' });
+      expect(screen.getByTestId('footer-floating-tools-bar').parentElement?.style.bottom).toBe(safeBottom(252));
       fireEvent.mouseMove(window, { clientY: 420 }); // 80px > 6px threshold -> drags to 252 + 80 = 332px
       fireEvent.mouseUp(window);
       fireEvent.click(speechBtn); // Suppressed by onClickCapture after drag!
-      expect(screen.getByTestId('footer-floating-tools-bar').parentElement).toHaveStyle({ bottom: '332px' });
+      expect(screen.getByTestId('footer-floating-tools-bar').parentElement?.style.bottom).toBe(safeBottom(332));
       expect(onToggleSpeech).not.toHaveBeenCalled();
 
       // Touch drag on whole pod and drag handle
@@ -312,12 +314,12 @@ describe('ReaderFooter', () => {
       });
       fireEvent.touchMove(window, { touches: [{ clientY: 450 }] }); // +50px -> 382px
       fireEvent.touchEnd(window);
-      expect(screen.getByTestId('footer-floating-tools-bar').parentElement).toHaveStyle({ bottom: '382px' });
+      expect(screen.getByTestId('footer-floating-tools-bar').parentElement?.style.bottom).toBe(safeBottom(382));
 
       fireEvent.touchStart(dragHandle, { touches: [{ clientY: 500, clientX: 300 }] });
       fireEvent.touchMove(window, { touches: [{ clientY: 550, clientX: 300 }] }); // -50px -> 332px
       fireEvent.touchEnd(window);
-      expect(screen.getByTestId('footer-floating-tools-bar').parentElement).toHaveStyle({ bottom: '332px' });
+      expect(screen.getByTestId('footer-floating-tools-bar').parentElement?.style.bottom).toBe(safeBottom(332));
       fireEvent.touchStart(dragHandle, { touches: [] });
 
       // Velocity-based inertial flick projection on release (multi-frame swipe glides & clamps cleanly)
@@ -332,9 +334,10 @@ describe('ReaderFooter', () => {
       fireEvent.mouseMove(window, { clientY: 460, clientX: 300 }); // Second sample (+20px in 20ms -> vy = 1.0 px/ms, currentBottom = 372px)
       fireEvent.mouseUp(window);
       // Inertial projection: 372 + 1.0 * 140 = 512px, clamped to maxBottomPx (max(252, innerHeight - 340) = 428px in JSDOM 768px)
-      expect(
-        parseInt(screen.getByTestId('footer-floating-tools-bar').parentElement?.style.bottom || '0', 10)
-      ).toBeGreaterThan(372);
+      const projectedBottomMatch = screen
+        .getByTestId('footer-floating-tools-bar')
+        .parentElement?.style.bottom.match(/calc\((\d+)px \+ env\(safe-area-inset-bottom, 0px\)\)/);
+      expect(Number(projectedBottomMatch?.[1] ?? 0)).toBeGreaterThan(372);
 
       // Pausing > 120ms between moves decays velocityY to 0 so careful placement stops at exact finger position
       fireEvent.mouseDown(dragHandle, { clientY: 500, clientX: 300 });
@@ -403,10 +406,12 @@ describe('ReaderFooter', () => {
     const { container, rerender } = render(<ReaderFooter {...defaultProps} isHidden={false} />);
     const footerEl = container.querySelector('footer');
     expect(footerEl).toHaveAttribute('data-bars-hidden', 'false');
+    expect(footerEl).not.toHaveAttribute('inert');
     expect(footerEl).toHaveClass('fixed', 'bottom-0', 'inset-x-0', 'translate-y-0');
 
     rerender(<ReaderFooter {...defaultProps} isHidden={true} />);
     expect(footerEl).toHaveAttribute('data-bars-hidden', 'true');
+    expect(footerEl).toHaveAttribute('inert');
     expect(footerEl).toHaveClass('fixed', 'bottom-0', 'inset-x-0', 'translate-y-full', 'opacity-0', 'pointer-events-none');
   });
 

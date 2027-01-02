@@ -420,6 +420,7 @@ describe('ReaderShareModal Component', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Share Book Card' })).toBeInTheDocument();
+    expect(screen.getByTestId('reader-share-backdrop')).toHaveClass('z-[10004]');
     expect(screen.queryByTestId('share-include-progress-toggle')).not.toBeInTheDocument();
     expect(screen.queryByTestId('reader-share-symposium-section')).not.toBeInTheDocument();
     expect(readingCardExport.renderReadingCardToCanvas).toHaveBeenCalledWith(

@@ -32,9 +32,13 @@ export const revalidate = false;
 export default function CopyrightPage() {
   return (
     <div className="min-h-dvh flex flex-col justify-between bg-background text-foreground transition-colors duration-theme">
-      <Navbar signInHref={`${ROUTES.HOME}?auth=sign_in`} />
+      <Navbar activeView={null} signInHref={`${ROUTES.HOME}?auth=sign_in`} />
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10 focus:outline-hidden"
+      >
         {/* Back Link & Header */}
         <div className="space-y-4">
           <Link
@@ -107,7 +111,7 @@ export default function CopyrightPage() {
           {/* 2. Multi-Jurisdictional Legal Matrix */}
           <section id="sec-2" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-4 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 sepia:text-blue-300 flex items-center justify-center shrink-0">
                 <Globe className="w-5 h-5" />
               </div>
               <div>
@@ -176,7 +180,7 @@ export default function CopyrightPage() {
           {/* 3. Project Gutenberg Policy Compliance */}
           <section id="sec-3" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-300 flex items-center justify-center shrink-0">
                 <Server className="w-5 h-5" />
               </div>
               <div>
@@ -250,7 +254,7 @@ export default function CopyrightPage() {
           {/* 4. HTTP 451 & Edge Geolocation */}
           <section id="sec-4" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 sepia:text-amber-300 flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
@@ -291,7 +295,7 @@ export default function CopyrightPage() {
           {/* 5. Notice & Takedown Protocol */}
           <section id="sec-5" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 sepia:text-rose-300 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
@@ -371,7 +375,7 @@ export default function CopyrightPage() {
           {/* 6. Upstream Open Cultural Archives */}
           <section id="sec-6" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 sepia:text-stone-300 flex items-center justify-center shrink-0">
                 <BookOpen className="w-5 h-5" />
               </div>
               <div>

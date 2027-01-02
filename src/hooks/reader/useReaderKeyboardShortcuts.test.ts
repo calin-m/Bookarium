@@ -119,11 +119,39 @@ describe('useReaderKeyboardShortcuts', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true }));
     expect(onNextPage).not.toHaveBeenCalled();
 
+    // Open modal dialog blocks slash and arrow shortcuts while preserving Ctrl+F
+    rerender({ isPaginationEnabled: true, isOverlayActive: false });
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    document.body.appendChild(dialog);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true }));
+    expect(onToggleSearch).not.toHaveBeenCalled();
+    expect(onNextPage).not.toHaveBeenCalled();
+    dialog.remove();
+
     // Open overlays suppress '/' and pagination shortcuts
     rerender({ isPaginationEnabled: true, isOverlayActive: true });
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', cancelable: true }));
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true }));
     expect(onToggleSearch).not.toHaveBeenCalled();
     expect(onNextPage).not.toHaveBeenCalled();
+
+    // Disabling single-key slash shortcut keeps Ctrl+F active (WCAG 2.1.4)
+    const onToggleDisabled = vi.fn();
+    const disabledHook = renderHook(() =>
+      useReaderKeyboardShortcuts({
+        onToggleSearch: onToggleDisabled,
+        onNextPage,
+        onPrevPage,
+        isSlashShortcutEnabled: false,
+      })
+    );
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', cancelable: true }));
+    expect(onToggleDisabled).not.toHaveBeenCalled();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, cancelable: true }));
+    expect(onToggleDisabled).toHaveBeenCalledTimes(1);
+    disabledHook.unmount();
   });
 });

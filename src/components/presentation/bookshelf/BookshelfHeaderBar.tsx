@@ -85,6 +85,7 @@ export const BookshelfHeaderBar: React.FC<BookshelfHeaderBarProps> = ({
                 <React.Fragment key={shelf.id}>
                   <button
                     type="button"
+                    aria-pressed={isActive}
                     onClick={() => onSelectShelf(shelf.id)}
                     aria-label={shelfDisplayName}
                     className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
@@ -114,13 +115,14 @@ export const BookshelfHeaderBar: React.FC<BookshelfHeaderBarProps> = ({
                   {isGeneral && (
                     <button
                       type="button"
+                      aria-pressed={isViewingFavorites}
                       onClick={() => onSelectShelf(favoritesShelfId)}
                       aria-label="Favorites"
                       data-testid="favorites-shelf-pill"
                       className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
                         isViewingFavorites
-                          ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
-                          : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 sepia:text-rose-400 border-rose-500/30'
+                          ? 'bg-rose-700 text-white border-rose-700 shadow-sm'
+                          : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 sepia:text-rose-300 border-rose-500/30'
                       }`}
                     >
                       <span>Favorites</span>
@@ -130,13 +132,14 @@ export const BookshelfHeaderBar: React.FC<BookshelfHeaderBarProps> = ({
                   {isGeneral && downloadedCount > 0 && (
                     <button
                       type="button"
+                      aria-pressed={isViewingDownloaded}
                       onClick={() => onSelectShelf(downloadedShelfId)}
                       aria-label="Downloaded"
                       data-testid="downloaded-shelf-pill"
                       className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
                         isViewingDownloaded
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                          : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 border-emerald-500/30'
+                          ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                          : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 sepia:text-emerald-300 border-emerald-500/30'
                       }`}
                     >
                       <span>Downloaded</span>
@@ -162,6 +165,7 @@ export const BookshelfHeaderBar: React.FC<BookshelfHeaderBarProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              aria-pressed={!isViewingDownloaded && !isViewingFavorites}
               onClick={() => onSelectShelf(null)}
               aria-label="General"
               className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
@@ -177,13 +181,14 @@ export const BookshelfHeaderBar: React.FC<BookshelfHeaderBarProps> = ({
             </button>
             <button
               type="button"
+              aria-pressed={isViewingFavorites}
               onClick={() => onSelectShelf(favoritesShelfId)}
               aria-label="Favorites"
               data-testid="favorites-shelf-pill"
               className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
                 isViewingFavorites
-                  ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
-                  : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 sepia:text-rose-400 border-rose-500/30'
+                  ? 'bg-rose-700 text-white border-rose-700 shadow-sm'
+                  : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 sepia:text-rose-300 border-rose-500/30'
               }`}
             >
               <span>Favorites</span>
@@ -192,13 +197,14 @@ export const BookshelfHeaderBar: React.FC<BookshelfHeaderBarProps> = ({
             {downloadedCount > 0 && (
               <button
                 type="button"
+                aria-pressed={isViewingDownloaded}
                 onClick={() => onSelectShelf(downloadedShelfId)}
                 aria-label="Downloaded"
                 data-testid="downloaded-shelf-pill"
                 className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-medium border transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap ${
                   isViewingDownloaded
-                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                    : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-400 border-emerald-500/30'
+                    ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                    : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 sepia:text-emerald-300 border-emerald-500/30'
                 }`}
               >
                 <span>Downloaded</span>
@@ -218,7 +224,7 @@ export const BookshelfHeaderBar: React.FC<BookshelfHeaderBarProps> = ({
               <button
                 type="button"
                 onClick={() => onStartEditShelf(activeShelf)}
-                className="h-[26px] w-[26px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted border border-border transition-colors cursor-pointer shrink-0"
+                className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted border border-border transition-colors cursor-pointer shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                 title={`Rename ${activeShelf.name}`}
                 aria-label={`Rename ${activeShelf.name}`}
               >
@@ -227,7 +233,7 @@ export const BookshelfHeaderBar: React.FC<BookshelfHeaderBarProps> = ({
               <button
                 type="button"
                 onClick={() => onStartDeleteShelf(activeShelf.id)}
-                className="h-[26px] w-[26px] flex items-center justify-center rounded-lg text-destructive hover:bg-destructive/10 border border-destructive/20 transition-colors cursor-pointer shrink-0"
+                className="h-8 w-8 flex items-center justify-center rounded-lg text-destructive hover:bg-destructive/10 border border-destructive/20 transition-colors cursor-pointer shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                 title={`Delete ${activeShelf.name}`}
                 aria-label={`Delete ${activeShelf.name}`}
               >

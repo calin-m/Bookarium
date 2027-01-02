@@ -314,7 +314,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     const appearanceBtn = screen.getAllByLabelText('Typography & Theme Controls')[0];
     fireEvent.click(appearanceBtn);
 
-    expect(screen.getByRole('region', { name: /Reading Controls/i })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: /Reading Controls/i })).toBeInTheDocument();
 
     const closeBtn = screen.getByLabelText('Close Appearance Controls');
     fireEvent.click(closeBtn);
@@ -499,7 +499,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     const controlsBtn = screen.getAllByLabelText('Typography & Theme Controls')[0];
     fireEvent.click(controlsBtn);
     expect(screen.queryByRole('dialog', { name: /Search in Volume/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: /Reading Controls/i })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: /Reading Controls/i })).toBeInTheDocument();
 
     // 4. Open Language Drawer -> closes Controls
     const langBtn = screen.getAllByLabelText('Language Editions & Translations')[0];
@@ -589,29 +589,73 @@ describe('Dedicated Reader Page (/read/[id])', () => {
   });
 
   it('automatically minimizes Read Aloud into mini-pill and docks at top when a reader drawer is opened', () => {
-    render(<BookReaderPage />);
+    const originalSpeechSynthesis = Object.getOwnPropertyDescriptor(window, 'speechSynthesis');
+    const originalUtterance = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'SpeechSynthesisUtterance'
+    );
+    class MockSpeechSynthesisUtterance {
+      text: string;
+      rate = 1;
+      pitch = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      lang = 'en-US';
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+    Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', {
+      configurable: true,
+      value: MockSpeechSynthesisUtterance,
+    });
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        getVoices: () => [],
+        speak: vi.fn(),
+        cancel: vi.fn(),
+        pause: vi.fn(),
+        resume: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      } as unknown as SpeechSynthesis,
+    });
+    try {
+      render(<BookReaderPage />);
 
-    // Open speech bar from header button
-    const speechBtn = screen.getAllByLabelText('Read Aloud Narration')[0];
-    fireEvent.click(speechBtn);
+      // Open speech bar from header button
+      const speechBtn = screen.getAllByLabelText('Read Aloud Narration')[0];
+      fireEvent.click(speechBtn);
 
-    // Speech bar appears in expanded mode at bottom
-    expect(screen.getByTestId('speech-bar-expanded')).toBeInTheDocument();
-    expect(screen.getByTestId('reader-speech-bar').className).toContain('bottom-');
+      // Speech bar appears in expanded mode at bottom
+      expect(screen.getByTestId('speech-bar-expanded')).toBeInTheDocument();
+      expect(screen.getByTestId('reader-speech-bar').className).toContain('bottom-');
 
-    // Open Table of Contents drawer
-    const tocBtn = screen.getAllByLabelText('Table of Contents')[0];
-    fireEvent.click(tocBtn);
-    expect(screen.getByRole('dialog', { name: /Table of Contents/i })).toBeInTheDocument();
+      // Open Table of Contents drawer
+      const tocBtn = screen.getAllByLabelText('Table of Contents')[0];
+      fireEvent.click(tocBtn);
+      expect(screen.getByRole('dialog', { name: /Table of Contents/i })).toBeInTheDocument();
 
-    // Speech bar automatically collapses into mini-pill and docks at top
-    expect(screen.getByTestId('speech-bar-minimized')).toBeInTheDocument();
-    expect(screen.getByTestId('reader-speech-bar').className).toContain('top-');
+      // Speech bar automatically collapses into mini-pill and docks at top
+      expect(screen.getByTestId('speech-bar-minimized')).toBeInTheDocument();
+      expect(screen.getByTestId('reader-speech-bar').className).toContain('top-');
 
-    // Close TOC drawer
-    const closeBtn = screen.getByLabelText('Close Table of Contents');
-    fireEvent.click(closeBtn);
-    expect(screen.queryByRole('dialog', { name: /Table of Contents/i })).not.toBeInTheDocument();
+      // Close TOC drawer
+      const closeBtn = screen.getByLabelText('Close Table of Contents');
+      fireEvent.click(closeBtn);
+      expect(screen.queryByRole('dialog', { name: /Table of Contents/i })).not.toBeInTheDocument();
+    } finally {
+      if (originalSpeechSynthesis) {
+        Object.defineProperty(window, 'speechSynthesis', originalSpeechSynthesis);
+      } else {
+        delete (window as unknown as Record<string, unknown>).speechSynthesis;
+      }
+      if (originalUtterance) {
+        Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', originalUtterance);
+      } else {
+        delete (globalThis as unknown as Record<string, unknown>).SpeechSynthesisUtterance;
+      }
+    }
 
     // Speech bar restores to expanded mode at bottom
     expect(screen.getByTestId('speech-bar-expanded')).toBeInTheDocument();
@@ -1374,7 +1418,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
 
     // Open Typography & Theme Controls drawer
     fireEvent.click(screen.getAllByLabelText('Typography & Theme Controls')[0]);
-    const controlsDrawer = screen.getByRole('region', { name: 'Reading Controls' });
+    const controlsDrawer = screen.getByRole('dialog', { name: 'Reading Controls' });
 
     // Tweak font size to 15px and pageTransition to off in-book
     fireEvent.click(within(controlsDrawer).getByRole('button', { name: '15px' }));
@@ -1653,7 +1697,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
       expect(usePreferencesStore.getState().speechVoiceURI).toBe('voice-neural-uk');
 
       fireEvent.click(screen.getByRole('button', { name: /Speech rate:/i }));
-      fireEvent.click(screen.getByRole('button', { name: '1.5x' }));
+      fireEvent.click(screen.getByRole('menuitemradio', { name: '1.5x' }));
       expect(usePreferencesStore.getState().speechRate).toBe(1.5);
 
       await act(async () => {
@@ -2323,7 +2367,7 @@ describe('Dedicated Reader Page (/read/[id])', () => {
     fireEvent.click(screen.getByTestId('footer-settings-toggle'));
     const floatingPod = screen.getByTestId('footer-floating-tools-bar');
     fireEvent.click(within(floatingPod).getByLabelText('Typography & Theme Controls'));
-    const controlsDrawer = screen.getByRole('region', { name: 'Reading Controls' });
+    const controlsDrawer = screen.getByRole('dialog', { name: 'Reading Controls' });
 
     fireEvent.click(within(controlsDrawer).getByLabelText('Font family sans'));
     fireEvent.click(within(controlsDrawer).getByRole('button', { name: '1.4' }));

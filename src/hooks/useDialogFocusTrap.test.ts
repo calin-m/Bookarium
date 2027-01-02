@@ -146,7 +146,7 @@ describe('useDialogFocusTrap', () => {
     expect(tabEvent.defaultPrevented).toBe(true);
   });
 
-  it('excludes tabbable elements nested inside [inert] or [aria-hidden="true"] ancestors', () => {
+  it('excludes tabbable elements nested inside [inert], [aria-hidden="true"], [hidden], or display:none/visibility:hidden ancestors', () => {
     const container = document.createElement('div');
     const inertWrapper = document.createElement('div');
     inertWrapper.setAttribute('inert', '');
@@ -160,15 +160,160 @@ describe('useDialogFocusTrap', () => {
     hiddenBtn.textContent = 'Hidden Action';
     hiddenWrapper.appendChild(hiddenBtn);
 
+    const displayNoneWrapper = document.createElement('div');
+    displayNoneWrapper.style.display = 'none';
+    const displayNoneBtn = document.createElement('button');
+    displayNoneBtn.textContent = 'Display None Action';
+    displayNoneWrapper.appendChild(displayNoneBtn);
+
+    const visibilityHiddenBtn = document.createElement('button');
+    visibilityHiddenBtn.style.visibility = 'hidden';
+    visibilityHiddenBtn.textContent = 'Visibility Hidden Action';
+
+    const attrHiddenBtn = document.createElement('button');
+    attrHiddenBtn.hidden = true;
+    attrHiddenBtn.textContent = 'Attr Hidden Action';
+
     const activeBtn = document.createElement('button');
     activeBtn.textContent = 'Active Action';
 
     container.appendChild(inertWrapper);
     container.appendChild(hiddenWrapper);
+    container.appendChild(displayNoneWrapper);
+    container.appendChild(visibilityHiddenBtn);
+    container.appendChild(attrHiddenBtn);
     container.appendChild(activeBtn);
     document.body.appendChild(container);
 
     expect(getTabbableElementsInContainer(container)).toEqual([activeBtn]);
     document.body.removeChild(container);
+  });
+
+  it('enforces topmost-dialog stack isolation, prevents Escape default, locks html scroll, supports container autoFocus, and restores inertBackground before returning focus', () => {
+    vi.useFakeTimers();
+
+    const siblingApp = document.createElement('div');
+    siblingApp.id = 'app-root-sibling';
+    const trigger = document.createElement('button');
+    trigger.textContent = 'Launch';
+    siblingApp.appendChild(trigger);
+    document.body.appendChild(siblingApp);
+    trigger.focus();
+
+    const toastEl = document.createElement('div');
+    toastEl.setAttribute('role', 'alert');
+    toastEl.textContent = 'Live Toast';
+    document.body.appendChild(toastEl);
+
+    const outerClose = vi.fn();
+    const innerClose = vi.fn();
+
+    function NestedHarness({ showInner }: { showInner: boolean }) {
+      const outerRef = useRef<HTMLDivElement>(null);
+      const innerRef = useRef<HTMLDivElement>(null);
+      useDialogFocusTrap({
+        isOpen: true,
+        containerRef: outerRef,
+        onClose: outerClose,
+        autoFocus: 'container',
+        inertBackground: true,
+      });
+      useDialogFocusTrap({
+        isOpen: showInner,
+        containerRef: innerRef,
+        onClose: innerClose,
+        autoFocus: true,
+      });
+      return React.createElement(
+        'div',
+        null,
+        React.createElement(
+          'div',
+          { ref: outerRef, tabIndex: -1, 'data-testid': 'outer-dialog', role: 'dialog' },
+          React.createElement('button', { type: 'button' }, 'Outer Btn')
+        ),
+        showInner
+          ? React.createElement(
+              'div',
+              { ref: innerRef, 'data-testid': 'inner-dialog', role: 'dialog' },
+              React.createElement('button', { type: 'button' }, 'Inner Btn')
+            )
+          : null
+      );
+    }
+
+    const { rerender, unmount } = render(React.createElement(NestedHarness, { showInner: false }));
+    act(() => {
+      vi.runAllTimers();
+    });
+
+    expect(document.activeElement).toBe(screen.getByTestId('outer-dialog'));
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(siblingApp.hasAttribute('inert')).toBe(true);
+    expect(toastEl.hasAttribute('inert')).toBe(false);
+
+    rerender(React.createElement(NestedHarness, { showInner: true }));
+    act(() => {
+      vi.runAllTimers();
+    });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Inner Btn' }));
+
+    const escEvent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    window.dispatchEvent(escEvent);
+    expect(escEvent.defaultPrevented).toBe(true);
+    expect(innerClose).toHaveBeenCalledTimes(1);
+    expect(outerClose).not.toHaveBeenCalled();
+
+    rerender(React.createElement(NestedHarness, { showInner: false }));
+    expect(document.documentElement.style.overflow).toBe('hidden');
+
+    unmount();
+    expect(document.documentElement.style.overflow).toBe('');
+    expect(siblingApp.hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+
+    document.body.removeChild(siblingApp);
+    document.body.removeChild(toastEl);
+  });
+
+  it('preserves pre-existing inert attribute and skips status/tooltip siblings when restoring background', () => {
+    const preInert = document.createElement('div');
+    preInert.setAttribute('inert', '');
+    document.body.appendChild(preInert);
+
+    const statusNode = document.createElement('div');
+    statusNode.setAttribute('role', 'status');
+    document.body.appendChild(statusNode);
+
+    const tooltipNode = document.createElement('div');
+    tooltipNode.setAttribute('data-cursor-tooltip', '');
+    document.body.appendChild(tooltipNode);
+
+    function Harness() {
+      const ref = useRef<HTMLDivElement>(null);
+      useDialogFocusTrap({
+        isOpen: true,
+        containerRef: ref,
+        onClose: vi.fn(),
+        inertBackground: true,
+      });
+      return React.createElement(
+        'div',
+        { ref, role: 'dialog', tabIndex: -1 },
+        React.createElement('button', { type: 'button' }, 'Ok')
+      );
+    }
+
+    const { unmount } = render(React.createElement(Harness));
+    expect(preInert.hasAttribute('inert')).toBe(true);
+    expect(statusNode.hasAttribute('inert')).toBe(false);
+    expect(tooltipNode.hasAttribute('inert')).toBe(false);
+
+    unmount();
+    expect(preInert.hasAttribute('inert')).toBe(true);
+
+    document.body.removeChild(preInert);
+    document.body.removeChild(statusNode);
+    document.body.removeChild(tooltipNode);
   });
 });

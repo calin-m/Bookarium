@@ -74,15 +74,15 @@ export function EmailSentView({
           </p>
         )}
         {resendSuccess && (
-          <p className="text-xs font-mono text-success pt-1">
+          <p role="status" aria-live="polite" className="text-xs font-mono text-success pt-1">
             Fresh verification link sent! Please check your inbox.
           </p>
         )}
         {turnstileError && (
-          <p className="text-[11px] font-mono text-destructive pt-1">{turnstileError}</p>
+          <p role="alert" className="text-[11px] font-mono text-destructive pt-1">{turnstileError}</p>
         )}
         {resendHint && (
-          <p className="text-[11px] font-mono text-amber-600 dark:text-amber-400 pt-1">
+          <p role="alert" className="text-[11px] font-mono text-amber-800 dark:text-amber-300 sepia:text-amber-300 pt-1">
             {resendHint}
           </p>
         )}

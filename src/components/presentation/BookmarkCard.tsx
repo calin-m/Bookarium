@@ -214,6 +214,9 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
                 ref={coverImgRef}
                 src={activeCoverUrl}
                 alt={`Cover of ${book.title}`}
+                width={64}
+                height={96}
+                decoding="async"
                 loading="lazy"
                 onLoad={handleCoverImageLoad}
                 onError={handleImageError}
@@ -352,11 +355,12 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
             </div>
 
             <div className="rounded-md -mx-1 px-1 py-0.5 pr-4">
-              <h3 className="font-serif font-bold text-base text-foreground leading-snug line-clamp-2 min-h-[2.75rem] transition-colors">
+              <h3 className="font-serif font-bold text-base text-foreground leading-snug line-clamp-2 min-h-[2.75rem] transition-colors" title={book.title}>
                 {!isNetworkOffline ? (
                   <Link
                     href={ROUTES.COMPENDIUM_BOOK(book.id)}
                     prefetch={false}
+                    title={book.title}
                     onClick={(e) => e.stopPropagation()}
                     className={`line-clamp-2 transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs ${
                       isActive ? 'text-primary' : 'group-hover:text-primary'
@@ -371,6 +375,7 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
                 ) : (
                   <button
                     type="button"
+                    title={book.title}
                     onClick={(e) => {
                       e.stopPropagation();
                       handleResume();
@@ -389,7 +394,7 @@ export const BookmarkCard: React.FC<BookmarkCardProps> = ({
               </h3>
 
               <div className="font-sans text-xs text-muted-foreground flex items-center min-w-0 mt-1 gap-0.5">
-                <p className="truncate min-w-0">
+                <p className="truncate min-w-0" title={formatAuthorNames(book.authors) || 'Anonymous'}>
                   <CompendiumAuthorLinks authors={book.authors} isOffline={isNetworkOffline} />
                 </p>
                 <CopyBookLinkButton

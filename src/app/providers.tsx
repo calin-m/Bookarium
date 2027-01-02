@@ -391,7 +391,7 @@ export function Providers({
                 role="alert"
                 aria-live="assertive"
                 data-testid="storage-quota-warning-notice"
-                className="fixed bottom-4 left-4 z-50 max-w-md bg-card border border-warning/50 text-foreground rounded-2xl p-4 shadow-lg flex items-start gap-3"
+                className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:bottom-4 inset-x-4 sm:inset-x-auto sm:left-4 z-[10018] max-w-md bg-card border border-warning/50 text-foreground rounded-2xl p-4 shadow-lg flex items-start gap-3"
               >
                 <AlertTriangle className="w-5 h-5 text-warning shrink-0 mt-0.5" />
                 <div className="flex-1 space-y-1 text-xs font-sans">
@@ -415,7 +415,7 @@ export function Providers({
                 role="alert"
                 aria-live="assertive"
                 data-testid="global-signout-partial-notice"
-                className="fixed bottom-4 right-4 z-50 max-w-md bg-card border border-warning/50 text-foreground rounded-2xl p-4 shadow-lg flex items-start gap-3"
+                className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:bottom-4 inset-x-4 sm:inset-x-auto sm:right-4 z-[10018] max-w-md bg-card border border-warning/50 text-foreground rounded-2xl p-4 shadow-lg flex items-start gap-3"
               >
                 <AlertTriangle className="w-5 h-5 text-warning shrink-0 mt-0.5" />
                 <div className="flex-1 space-y-1 text-xs font-sans">
@@ -438,7 +438,7 @@ export function Providers({
               <div
                 role="status"
                 data-testid="account-deleted-notice"
-                className="fixed bottom-4 right-4 z-50 max-w-md bg-card border border-success/40 text-foreground rounded-2xl p-4 shadow-lg flex items-start gap-3"
+                className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:bottom-4 inset-x-4 sm:inset-x-auto sm:right-4 z-[10018] max-w-md bg-card border border-success/40 text-foreground rounded-2xl p-4 shadow-lg flex items-start gap-3"
               >
                 <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" />
                 <div className="flex-1 space-y-1 text-xs font-sans">

@@ -130,7 +130,19 @@ export const ReaderFloatingToolsPod: React.FC<
   );
 
   const minBottomPx = !isSpeechOpen ? 96 : isSpeechMinimized ? 152 : 252;
-  const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const viewportH = useSyncExternalStore(
+    useCallback((onStoreChange) => {
+      if (typeof window === 'undefined') return () => {};
+      window.addEventListener('resize', onStoreChange);
+      window.addEventListener('orientationchange', onStoreChange);
+      return () => {
+        window.removeEventListener('resize', onStoreChange);
+        window.removeEventListener('orientationchange', onStoreChange);
+      };
+    }, []),
+    () => (typeof window !== 'undefined' ? window.innerHeight : 800),
+    () => 800
+  );
   const maxBottomPx = Math.max(minBottomPx, viewportH - 340);
   const effectiveBottomPx = Math.min(
     maxBottomPx,
@@ -384,8 +396,11 @@ export const ReaderFloatingToolsPod: React.FC<
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.94, y: 6 }}
                 transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.smooth }}
-                style={{ bottom: `${effectiveBottomPx}px` }}
-                className={`fixed right-2.5 sm:right-4 z-[10002] lg:hidden origin-bottom-right ${
+                style={{
+                  bottom: `calc(${effectiveBottomPx}px + env(safe-area-inset-bottom, 0px))`,
+                  right: 'calc(0.625rem + env(safe-area-inset-right, 0px))',
+                }}
+                className={`fixed z-[10002] lg:hidden origin-bottom-right ${
                   isDraggingToolbar
                     ? ''
                     : 'transition-[bottom] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
@@ -556,7 +571,7 @@ export const ReaderFloatingToolsPod: React.FC<
                         <span
                           data-testid="footer-annotations-bookmark-dot"
                           aria-hidden="true"
-                          className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ${BOOKMARK_DRAWER_TOKEN.dotClass} border border-white dark:border-stone-900 shadow-2xs`}
+                          className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ${BOOKMARK_DRAWER_TOKEN.dotClass} border border-white dark:border-stone-900 sepia:border-[#332219] shadow-2xs`}
                         />
                       ) : null}
                     </button>

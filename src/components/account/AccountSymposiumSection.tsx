@@ -232,11 +232,11 @@ export const AccountSymposiumSection: React.FC<AccountSymposiumSectionProps> = (
       {totalPendingCount > 0 && (
         <section
           aria-label="Pending Fellowship Invitations"
-          className="bg-card border border-amber-500/40 dark:border-amber-500/50 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4"
+          className="bg-card border border-amber-500/40 dark:border-amber-500/50 sepia:border-amber-500/50 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4"
         >
           <div className="flex items-center justify-between gap-3 border-b border-border pb-3.5">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 sepia:text-amber-300 flex items-center justify-center shrink-0">
                 <Mail className="w-4 h-4" />
               </div>
               <div>
@@ -250,7 +250,7 @@ export const AccountSymposiumSection: React.FC<AccountSymposiumSectionProps> = (
             </div>
             <span
               data-testid="symposium-pending-badge"
-              className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-border shrink-0"
+              className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400 sepia:text-amber-300 border border-border shrink-0"
             >
               {totalPendingCount}
             </span>

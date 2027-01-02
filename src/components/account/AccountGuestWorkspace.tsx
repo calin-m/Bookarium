@@ -14,7 +14,7 @@ import { CheckCircle2, Sliders, Trash2, Trophy, User as UserIcon } from 'lucide-
 import type { AppTheme } from '@/stores/useThemeStore';
 import type { AccoladeCategory } from '@/types/accolades.types';
 import { ROUTES } from '@/config/routes';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonVariants } from '@/components/ui/Button';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import { EditorialUnderlineTabs } from '@/components/ui/EditorialUnderlineTabs';
 import { AccountHabitsCard } from '@/components/account/AccountHabitsCard';
@@ -141,10 +141,17 @@ export const AccountGuestWorkspace: React.FC<AccountGuestWorkspaceProps> = ({
           >
             Sign In / Sign Up
           </Button>
-          <Link href={ROUTES.HOME} prefetch={false}>
-            <Button variant="outline" size="md" className="font-mono text-xs uppercase">
-              Browse Catalog
-            </Button>
+          <Link
+            href={ROUTES.HOME}
+            prefetch={false}
+            className={buttonVariants({
+              variant: 'outline',
+              size: 'md',
+              isLink: true,
+              className: 'font-mono text-xs uppercase',
+            })}
+          >
+            Browse Catalog
           </Link>
         </div>
       </div>
@@ -157,9 +164,9 @@ export const AccountGuestWorkspace: React.FC<AccountGuestWorkspaceProps> = ({
       >
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-1">
-            <h3 className="text-sm font-serif font-bold text-foreground">
+            <h2 className="text-sm font-serif font-bold text-foreground">
               Local Device Data &amp; Privacy
-            </h3>
+            </h2>
             <p className="text-xs text-muted-foreground font-sans leading-relaxed">
               Guest bookshelves, favorites, bookmarks, notes, habits, accolades, offline books, and reading settings are stored strictly in this browser.
             </p>
@@ -184,7 +191,7 @@ export const AccountGuestWorkspace: React.FC<AccountGuestWorkspaceProps> = ({
           <p
             data-testid="guest-local-data-cleared-notice"
             role="status"
-            className="text-xs font-mono text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 pt-1 border-t border-border"
+            className="text-xs font-mono text-success flex items-center gap-1.5 pt-1 border-t border-border"
           >
             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             <span>

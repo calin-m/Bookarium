@@ -164,15 +164,16 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                 <Link
                   href={ROUTES.COMPENDIUM_BOOK(ann.bookId)}
                   prefetch={false}
+                  title={bookTitle}
                   onClick={(e) => e.stopPropagation()}
                   className="font-semibold text-foreground hover:text-primary transition-colors truncate focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary rounded-xs"
                 >
                   {bookTitle}
                 </Link>
               ) : (
-                <span className="font-semibold text-foreground truncate">{bookTitle}</span>
+                <span className="font-semibold text-foreground truncate" title={bookTitle}>{bookTitle}</span>
               )}
-              <span className="text-muted-foreground inline truncate">
+              <span className="text-muted-foreground inline truncate" title={bookAuthor}>
                 <CompendiumAuthorLinks
                   authors={bookAuthors && bookAuthors.length > 0 ? bookAuthors : [bookAuthor]}
                   isOffline={isNetworkOffline}
@@ -263,7 +264,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                   {segments.beforeText}
                   <mark
                     data-testid="shared-quote-overlap-span"
-                    className="bg-amber-500/25 border-b-2 border-dashed border-amber-600/75 dark:border-amber-400/75 rounded-xs px-0.5 not-italic"
+                    className="bg-amber-500/25 border-b-2 border-dashed border-amber-600/75 dark:border-amber-400/75 sepia:border-amber-400/75 rounded-xs px-0.5 not-italic"
                   >
                     {segments.overlapText}
                   </mark>
@@ -330,6 +331,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
               <div className="space-y-2.5 pt-1">
                 <Textarea
                   variant="subtle"
+                  aria-label="Personal note on fellow highlight"
                   data-testid={`notebook-fellow-note-textarea-${ann.id}`}
                   value={ownNoteDraft}
                   onChange={(e) => setOwnNoteDraft(e.target.value)}
@@ -374,7 +376,25 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
             {/* Highlight Shade Picker in Edit Mode */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-border">
               <span className="text-[11px] font-mono text-muted-foreground">Highlight Shade:</span>
-              <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Highlight color">
+              <div
+                className="flex items-center gap-1.5"
+                role="radiogroup"
+                aria-label="Highlight color"
+                onKeyDown={(e) => {
+                  const radios = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+                  const idx = radios.indexOf(e.target as HTMLButtonElement);
+                  if (idx === -1 || radios.length === 0) return;
+                  let nextIdx = -1;
+                  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % radios.length;
+                  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + radios.length) % radios.length;
+                  else if (e.key === 'Home') nextIdx = 0;
+                  else if (e.key === 'End') nextIdx = radios.length - 1;
+                  if (nextIdx === -1) return;
+                  e.preventDefault();
+                  radios[nextIdx].focus();
+                  radios[nextIdx].click();
+                }}
+              >
                 {HIGHLIGHT_COLOR_SWATCHES.map((c) => {
                   const isSelected = editColor === c.id;
                   return (
@@ -383,6 +403,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
                       type="button"
                       role="radio"
                       aria-checked={isSelected}
+                      tabIndex={isSelected ? 0 : -1}
                       aria-label={c.label}
                       title={c.label}
                       onClick={() => setEditColor(c.id)}
@@ -398,6 +419,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
 
             <Textarea
               variant="subtle"
+              aria-label="Highlight reflection note"
               data-testid={`edit-note-textarea-${ann.id}`}
               value={editNoteText}
               onChange={(e) => setEditNoteText(e.target.value)}
@@ -486,7 +508,7 @@ export const NotebookQuoteCard: React.FC<NotebookQuoteCardProps> = ({
             data-testid={`notebook-paired-fellow-note-${pairedFellowAnnotation.id}`}
             className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs font-sans text-foreground/90 space-y-1"
           >
-            <div className="flex items-center justify-between text-[10px] font-mono text-amber-800 dark:text-amber-300">
+            <div className="flex items-center justify-between text-[10px] font-mono text-amber-800 dark:text-amber-300 sepia:text-amber-300">
               <span className="flex items-center gap-1 font-bold">
                 <Feather className="w-3 h-3" />
                 <span>

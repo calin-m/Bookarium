@@ -201,7 +201,7 @@ export const ReaderAnnotationCard: React.FC<ReaderAnnotationCardProps> = ({
             {segments.beforeText}
             <mark
               data-testid="shared-quote-overlap-span"
-              className="bg-amber-500/25 border-b-2 border-dashed border-amber-600/75 dark:border-amber-400/75 rounded-xs px-0.5 not-italic"
+              className="bg-amber-500/25 border-b-2 border-dashed border-amber-600/75 dark:border-amber-400/75 sepia:border-amber-400/75 rounded-xs px-0.5 not-italic"
             >
               {segments.overlapText}
             </mark>

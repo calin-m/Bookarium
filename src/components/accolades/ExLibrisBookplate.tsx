@@ -17,6 +17,7 @@ export interface ExLibrisBookplateProps {
   progress: AccoladeProgress;
   onTogglePin?: (id: AccoladeId) => Promise<boolean> | void;
   isPinningDisabled?: boolean;
+  headingLevel?: 'h3' | 'h4';
 }
 
 export function ExLibrisBookplate({
@@ -24,7 +25,9 @@ export function ExLibrisBookplate({
   progress,
   onTogglePin,
   isPinningDisabled = false,
+  headingLevel = 'h4',
 }: ExLibrisBookplateProps) {
+  const HeadingTag = headingLevel;
   const cardRef = useRef<HTMLDivElement>(null);
   const [rotate, setRotate] = useState({ x: 0, y: 0 });
   const [sheenPos, setSheenPos] = useState({ x: 50, y: 50 });
@@ -192,9 +195,9 @@ export function ExLibrisBookplate({
             )}
           </div>
 
-          <h4 className="font-serif font-bold text-base leading-snug tracking-tight text-foreground line-clamp-1">
+          <HeadingTag className="font-serif font-bold text-base leading-snug tracking-tight text-foreground line-clamp-1">
             {definition.title}
-          </h4>
+          </HeadingTag>
 
           <p className="font-serif italic text-[11px] text-muted-foreground tracking-wide mt-0.5">
             &ldquo;{definition.latinMotto}&rdquo;
@@ -209,7 +212,7 @@ export function ExLibrisBookplate({
         <div className="mt-3 pt-2.5 border-t border-border">
           {isUnlocked ? (
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+              <span className="inline-flex items-center gap-1 text-success font-medium">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 Unlocked
               </span>
@@ -223,7 +226,14 @@ export function ExLibrisBookplate({
                   {formatAccoladeProgress(progress, definition)}
                 </span>
               </div>
-              <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+              <div
+                role="progressbar"
+                aria-label={`${definition.title} unlock progress`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.min(100, Math.round(progress.percent))}
+                className="w-full bg-muted rounded-full h-1.5 overflow-hidden"
+              >
                 <div
                   className="bg-primary h-full rounded-full transition-all duration-500 ease-out"
                   style={{ width: `${Math.min(100, progress.percent)}%` }}

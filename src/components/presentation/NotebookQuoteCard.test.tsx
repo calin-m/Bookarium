@@ -395,8 +395,15 @@ describe('NotebookQuoteCard', () => {
     const editBtn = screen.getByTestId('notebook-add-fellow-note-btn-fellow-ann-with-match');
     expect(editBtn).toHaveTextContent('Edit Note');
 
-    // Click Edit My Note to open textarea pre-filled with existing note
+    // Click Edit My Note to open textarea pre-filled with existing note, then Cancel
     fireEvent.click(editBtn);
+    expect((screen.getByTestId('notebook-fellow-note-textarea-fellow-ann-with-match') as HTMLTextAreaElement).value).toBe('My stoic meditation');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('notebook-fellow-note-textarea-fellow-ann-with-match')).not.toBeInTheDocument();
+
+    // Re-open via inline Edit link inside My Note box
+    const inlineEditBtn = screen.getByTestId('notebook-matching-own-note-fellow-ann-with-match').querySelector('button')!;
+    fireEvent.click(inlineEditBtn);
     const textarea = screen.getByTestId('notebook-fellow-note-textarea-fellow-ann-with-match') as HTMLTextAreaElement;
     expect(textarea.value).toBe('My stoic meditation');
 
@@ -466,6 +473,30 @@ describe('NotebookQuoteCard', () => {
     fireEvent.click(card);
 
     expect(onActivate).toHaveBeenCalledWith('ann-1');
+  });
+
+  it('supports Arrow, Home, and End keyboard navigation across edit-mode highlight color swatches', () => {
+    render(<NotebookQuoteCard {...defaultProps} isEditing={true} />);
+
+    const group = screen.getByRole('radiogroup', { name: 'Highlight color' });
+    const radios = Array.from(group.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+    expect(radios.length).toBeGreaterThanOrEqual(4);
+
+    radios[0].focus();
+    fireEvent.keyDown(radios[0], { key: 'ArrowRight' });
+    expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+    fireEvent.keyDown(radios[1], { key: 'ArrowDown' });
+    expect(radios[2]).toHaveAttribute('aria-checked', 'true');
+    fireEvent.keyDown(radios[2], { key: 'ArrowLeft' });
+    expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+    fireEvent.keyDown(radios[1], { key: 'ArrowUp' });
+    expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+    fireEvent.keyDown(radios[0], { key: 'End' });
+    expect(radios[radios.length - 1]).toHaveAttribute('aria-checked', 'true');
+    fireEvent.keyDown(radios[radios.length - 1], { key: 'Home' });
+    expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+    fireEvent.keyDown(radios[0], { key: 'Tab' });
+    expect(radios[0]).toHaveAttribute('aria-checked', 'true');
   });
 });
 

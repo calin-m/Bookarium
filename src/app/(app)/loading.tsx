@@ -12,10 +12,12 @@ import { SITE_CONFIG } from '@/config/site-config';
 
 export default function Loading() {
   return (
-    <div
+    <main
+      id="main-content"
+      tabIndex={-1}
       role="status"
       aria-label="Loading Bookarium library"
-      className="min-h-[60dvh] flex-1 w-full flex flex-col items-center justify-center bg-background text-foreground px-4 select-none animate-delayed-loading motion-reduce:animate-none"
+      className="min-h-[60dvh] flex-1 w-full flex flex-col items-center justify-center bg-background text-foreground px-4 select-none animate-delayed-loading motion-reduce:animate-none focus:outline-hidden"
     >
       <div className="flex flex-col items-center text-center space-y-4">
         {/* Animated Brand Emblem */}
@@ -45,6 +47,6 @@ export default function Loading() {
 
         <span className="sr-only">Loading...</span>
       </div>
-    </div>
+    </main>
   );
 }

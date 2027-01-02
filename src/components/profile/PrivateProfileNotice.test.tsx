@@ -19,17 +19,16 @@ describe('PrivateProfileNotice', () => {
     expect(screen.getByText(/Ralph Waldo Emerson/i)).toBeInTheDocument();
   });
 
-  it('renders catalog navigation buttons with proper hrefs', () => {
+  it('renders distinct catalog and compendium navigation links with no nested buttons', () => {
     render(<PrivateProfileNotice />);
 
-    const links = screen.getAllByRole('link');
-    expect(links.length).toBeGreaterThanOrEqual(2);
-    links.forEach((link) => {
-      expect(link).toHaveAttribute('href', ROUTES.HOME);
-    });
+    const catalogLink = screen.getByRole('link', { name: /explore public domain library/i });
+    const compendiumLink = screen.getByRole('link', { name: /browse compendium/i });
 
-    expect(screen.getByText(/explore public domain library/i)).toBeInTheDocument();
-    expect(screen.getByText(/return to catalog/i)).toBeInTheDocument();
+    expect(catalogLink).toHaveAttribute('href', ROUTES.HOME);
+    expect(compendiumLink).toHaveAttribute('href', ROUTES.COMPENDIUM);
+    expect(catalogLink.querySelector('button')).toBeNull();
+    expect(compendiumLink.querySelector('button')).toBeNull();
   });
 
   it('renders gracefully without username parameter, uses solid border-border on epigraph, and mounts decorative warm sanctuary glow', () => {

@@ -70,10 +70,10 @@ export const AuthPasswordFields: React.FC<AuthPasswordFieldsProps> = ({
             aria-label="Suggest Strong Password"
           >
             {copiedPassword ? (
-              <>
-                <Check className="w-3 h-3 text-emerald-500" />
-                <span className="text-emerald-500 font-bold">Copied to Clipboard!</span>
-              </>
+              <span role="status" aria-live="polite" className="inline-flex items-center gap-1">
+                <Check className="w-3 h-3 text-success" />
+                <span className="text-success font-bold">Copied to Clipboard!</span>
+              </span>
             ) : (
               <>
                 <KeyRound className="w-3 h-3" />
@@ -99,6 +99,7 @@ export const AuthPasswordFields: React.FC<AuthPasswordFieldsProps> = ({
         <button
           type="button"
           onClick={onToggleShowPassword}
+          aria-pressed={showPassword}
           aria-label={showPassword ? 'Hide password' : 'Show password'}
           className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
         >

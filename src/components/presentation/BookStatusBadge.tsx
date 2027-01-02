@@ -110,7 +110,7 @@ export const BookStatusBadge: React.FC<BookStatusBadgeProps> = ({
               : 'text-primary'
             : tone === 'dark-surface'
               ? 'text-amber-400'
-              : 'text-amber-600 dark:text-amber-400 sepia:text-amber-400 font-semibold'
+              : 'text-amber-700 dark:text-amber-400 sepia:text-amber-300 font-semibold'
         );
 
   return (

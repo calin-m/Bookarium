@@ -31,9 +31,13 @@ export const revalidate = false;
 export default function TermsPage() {
   return (
     <div className="min-h-dvh flex flex-col justify-between bg-background text-foreground transition-colors duration-theme">
-      <Navbar signInHref={`${ROUTES.HOME}?auth=sign_in`} />
+      <Navbar activeView={null} signInHref={`${ROUTES.HOME}?auth=sign_in`} />
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10 focus:outline-hidden"
+      >
         {/* Back Link & Header */}
         <div className="space-y-4">
           <Link
@@ -114,7 +118,7 @@ export default function TermsPage() {
           {/* 2. Public Domain Works & Non-Affiliation */}
           <section id="sec-2" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-border text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-border text-emerald-600 dark:text-emerald-400 sepia:text-emerald-300 flex items-center justify-center shrink-0">
                 <Scale className="w-5 h-5" />
               </div>
               <div>
@@ -151,7 +155,7 @@ export default function TermsPage() {
           {/* 3. Account Eligibility & Stewardship */}
           <section id="sec-3" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-border text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-border text-blue-600 dark:text-blue-400 sepia:text-blue-300 flex items-center justify-center shrink-0">
                 <UserCheck className="w-5 h-5" />
               </div>
               <div>
@@ -190,7 +194,7 @@ export default function TermsPage() {
           {/* 4. Acceptable Use & Public Scholar Profiles */}
           <section id="sec-4" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 sepia:text-amber-300 flex items-center justify-center shrink-0">
                 <ShieldAlert className="w-5 h-5" />
               </div>
               <div>
@@ -219,7 +223,7 @@ export default function TermsPage() {
           {/* 5. User Content Ownership & Sync License */}
           <section id="sec-5" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-border text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-border text-purple-600 dark:text-purple-400 sepia:text-purple-300 flex items-center justify-center shrink-0">
                 <BookmarkCheck className="w-5 h-5" />
               </div>
               <div>
@@ -253,7 +257,7 @@ export default function TermsPage() {
           {/* 6. Open-Source Software & Infrastructure */}
           <section id="sec-6" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-border text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-border text-indigo-600 dark:text-indigo-400 sepia:text-indigo-300 flex items-center justify-center shrink-0">
                 <Code2 className="w-5 h-5" />
               </div>
               <div>
@@ -281,7 +285,7 @@ export default function TermsPage() {
           {/* 7. Disclaimers, Changes & Contact */}
           <section id="sec-7" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-zinc-500/10 border border-border text-zinc-600 dark:text-zinc-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-zinc-500/10 border border-border text-zinc-600 dark:text-zinc-400 sepia:text-stone-300 flex items-center justify-center shrink-0">
                 <Mail className="w-5 h-5" />
               </div>
               <div>

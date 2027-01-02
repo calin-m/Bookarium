@@ -59,6 +59,10 @@ describe('AccountGuestWorkspace', () => {
     ).toBe(true);
     expect(screen.getByTestId('connected-prefs-mock')).toBeInTheDocument();
     expect(screen.queryByTestId('offline-storage-limit-panel')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /Local Device Data & Privacy/i })).toBeInTheDocument();
+    const browseLink = screen.getByRole('link', { name: /Browse Catalog/i });
+    expect(browseLink).toHaveAttribute('href', '/');
+    expect(browseLink.querySelector('button')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Sign In \/ Sign Up/i }));
     expect(baseProps.onOpenAuthModal).toHaveBeenCalledWith('sign_in');

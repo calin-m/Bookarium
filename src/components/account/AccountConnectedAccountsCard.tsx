@@ -52,7 +52,7 @@ export const AccountConnectedAccountsCard: React.FC<AccountConnectedAccountsCard
         <span
           className={`text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full border ${
             hasGoogleIdentity
-              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+              ? 'bg-emerald-500/10 text-success border-emerald-500/30'
               : 'bg-muted text-muted-foreground border-border'
           }`}
         >
@@ -122,7 +122,7 @@ export const AccountConnectedAccountsCard: React.FC<AccountConnectedAccountsCard
       )}
 
       {identityError && (
-        <p className="text-xs font-mono text-destructive flex items-center gap-1.5">
+        <p role="alert" className="text-xs font-mono text-destructive flex items-center gap-1.5">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
           <span>{identityError}</span>
         </p>

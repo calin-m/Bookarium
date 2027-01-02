@@ -301,5 +301,45 @@ describe('EditorialUnderlineTabs', () => {
       }
     });
   });
+
+  it('supports default Arrow/Home/End keyboard navigation, buttonId/ariaControls, and renders div tablist on underline variant', () => {
+    const onSelectTab = vi.fn();
+    const tabsWithIds = sampleTabs.map((tab) => ({
+      ...tab,
+      buttonId: `underline-${tab.id}`,
+      ariaControls: `panel-${tab.id}`,
+    }));
+
+    render(
+      <EditorialUnderlineTabs
+        tabs={tabsWithIds}
+        activeTab="all"
+        onSelectTab={onSelectTab}
+        ariaLabel="Underline tabs"
+      />
+    );
+
+    const tablist = screen.getByRole('tablist', { name: 'Underline tabs' });
+    expect(tablist.tagName).toBe('DIV');
+    expect(screen.queryByRole('navigation', { name: 'Underline tabs' })).not.toBeInTheDocument();
+
+    const allTab = screen.getByTestId('tab-all');
+    expect(allTab).toHaveAttribute('id', 'underline-all');
+    expect(allTab).toHaveAttribute('aria-controls', 'panel-all');
+    expect(allTab).toHaveAttribute('tabIndex', '0');
+    expect(screen.getByTestId('tab-active')).toHaveAttribute('tabIndex', '-1');
+
+    fireEvent.keyDown(tablist, { key: 'ArrowRight' });
+    expect(onSelectTab).toHaveBeenLastCalledWith('active');
+    expect(document.activeElement).toBe(screen.getByTestId('tab-active'));
+
+    fireEvent.keyDown(tablist, { key: 'End' });
+    expect(onSelectTab).toHaveBeenLastCalledWith('empty');
+    expect(document.activeElement).toBe(screen.getByTestId('tab-empty'));
+
+    fireEvent.keyDown(tablist, { key: 'Home' });
+    expect(onSelectTab).toHaveBeenLastCalledWith('all');
+    expect(document.activeElement).toBe(screen.getByTestId('tab-all'));
+  });
 });
 

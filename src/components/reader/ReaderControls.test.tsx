@@ -35,10 +35,10 @@ describe('ReaderControls', () => {
 
   it('renders correctly under sepia and dark themes', () => {
     const { rerender } = render(<ReaderControls {...defaultProps} theme="sepia" />);
-    expect(screen.getByRole('region', { name: 'Reading Controls' })).toHaveClass('bg-[#332219]');
+    expect(screen.getByRole('dialog', { name: 'Reading Controls' })).toHaveClass('bg-[#332219]');
 
     rerender(<ReaderControls {...defaultProps} theme="dark" />);
-    expect(screen.getByRole('region', { name: 'Reading Controls' })).toHaveClass('bg-[#161b26]');
+    expect(screen.getByRole('dialog', { name: 'Reading Controls' })).toHaveClass('bg-[#161b26]');
   });
 
   it('triggers onThemeChange and onFontFamilyChange', () => {
@@ -234,7 +234,7 @@ describe('ReaderControls', () => {
     expect(onPageTransitionChange).toHaveBeenCalledWith('3d');
 
     // Keeps ReaderDrawerShell root non-scrollable so title + close button remain pinned above scrollable settings body
-    const controlsRegion = screen.getByRole('region', { name: 'Reading Controls' });
+    const controlsRegion = screen.getByRole('dialog', { name: 'Reading Controls' });
     expect(controlsRegion).not.toHaveClass('overflow-y-auto');
   });
 

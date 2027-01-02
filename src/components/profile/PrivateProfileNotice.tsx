@@ -2,10 +2,10 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Compass, BookOpen, ArrowLeft } from 'lucide-react';
+import { Compass, BookOpen } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
 import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
-import { Button } from '@/components/ui/Button';
+import { buttonVariants } from '@/components/ui/Button';
 
 export interface PrivateProfileNoticeProps {
   username?: string;
@@ -49,25 +49,31 @@ export const PrivateProfileNotice: React.FC<PrivateProfileNoticeProps> = () => {
 
         {/* Action CTAs */}
         <div className="relative z-10 flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <Link href={ROUTES.HOME} prefetch={false} className="w-full sm:w-auto">
-            <Button
-              variant="primary"
-              size="md"
-              className="w-full font-mono text-xs uppercase flex items-center gap-2"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Explore Public Domain Library</span>
-            </Button>
+          <Link
+            href={ROUTES.HOME}
+            prefetch={false}
+            className={buttonVariants({
+              variant: 'primary',
+              size: 'md',
+              isLink: true,
+              className: 'w-full sm:w-auto font-mono text-xs uppercase gap-2',
+            })}
+          >
+            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Explore Public Domain Library</span>
           </Link>
-          <Link href={ROUTES.HOME} prefetch={false} className="w-full sm:w-auto">
-            <Button
-              variant="outline"
-              size="md"
-              className="w-full font-mono text-xs uppercase flex items-center gap-2"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Return to Catalog</span>
-            </Button>
+          <Link
+            href={ROUTES.COMPENDIUM}
+            prefetch={false}
+            className={buttonVariants({
+              variant: 'outline',
+              size: 'md',
+              isLink: true,
+              className: 'w-full sm:w-auto font-mono text-xs uppercase gap-2',
+            })}
+          >
+            <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Browse Compendium</span>
           </Link>
         </div>
       </div>

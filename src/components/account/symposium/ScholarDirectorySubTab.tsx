@@ -112,12 +112,12 @@ export const ScholarDirectorySubTab: React.FC<ScholarDirectorySubTabProps> = ({
               Browsing the Public Scholar Directory requires an internet connection.
             </div>
           ) : isLoading ? (
-            <div className="p-6 rounded-xl border border-border bg-muted/10 flex items-center justify-center gap-2 text-xs font-mono text-muted-foreground">
-              <Loader2 className="w-4 h-4 animate-spin text-primary" aria-hidden="true" />
+            <div role="status" aria-live="polite" className="p-6 rounded-xl border border-border bg-muted/10 flex items-center justify-center gap-2 text-xs font-mono text-muted-foreground">
+              <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none text-primary" aria-hidden="true" />
               <span>Loading opted-in scholars…</span>
             </div>
           ) : isError ? (
-            <div className="p-6 rounded-xl border border-dashed border-border text-center space-y-2">
+            <div role="alert" className="p-6 rounded-xl border border-dashed border-border text-center space-y-2">
               <p className="text-xs font-mono text-destructive">
                 Unable to load the Scholar Directory right now.
               </p>
@@ -132,7 +132,7 @@ export const ScholarDirectorySubTab: React.FC<ScholarDirectorySubTabProps> = ({
               </Button>
             </div>
           ) : scholars.length === 0 ? (
-            <div className="p-6 rounded-xl border border-dashed border-border text-center text-xs font-mono text-muted-foreground">
+            <div role="status" aria-live="polite" className="p-6 rounded-xl border border-dashed border-border text-center text-xs font-mono text-muted-foreground">
               No scholars have opted into the public directory yet. Opt in under Scholar Profile Settings to appear here.
             </div>
           ) : (
@@ -196,7 +196,7 @@ export const ScholarDirectorySubTab: React.FC<ScholarDirectorySubTabProps> = ({
                                   key={accoladeId}
                                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 border border-border text-[10px] font-mono text-foreground"
                                 >
-                                  <Award className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                                  <Award className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400 sepia:text-amber-300" aria-hidden="true" />
                                   <span>{def?.title || accoladeId}</span>
                                 </span>
                               );

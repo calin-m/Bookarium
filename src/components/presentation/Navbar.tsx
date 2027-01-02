@@ -3,7 +3,7 @@
 /**
  * @module src/components/presentation/Navbar
  * @scope Top navigation bar orchestrating view switching, collection counters, auth CTA/account hover menu, theme cycling, and hardware-adaptive active underline gliding.
- * @invariant Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), subscribe reactively to `useFellowshipStore` via primitive `selectIncomingInviteCount` (`incomingInviteCount`) and `useAuthStore` email verification (`isEmailUnverified`) for the `Account` button's amber notification count bubble (`navbar-fellowship-dot`) and simplified hover/keyboard dropdown actions (`Account` + `Verify` badge when unverified, `Fellowship` / `Invitations` + count bubble, `Public Profile` when public, and `Sign Out`), disambiguate touch taps from desktop pointer hover and keyboard navigation (`aria-haspopup`, `aria-expanded`, `aria-controls`, `ArrowDown`, `Escape`, focus-out dismissal) on the Account dropdown with lightweight CSS entry transitions, support optional `signInHref` routing for static `(public)` pages lacking `<AuthModal />`, label primary navigation (`aria-label="Primary navigation"` + `aria-current="page"`), render the standalone Compendium `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` without modifying `NAV_ITEMS`, debounce both hover-intent and keyboard focus `onPrefetchCompendium` by `COMPENDIUM_PREFETCH_HOVER_DELAY_MS` (`120 ms`, cancelled on `mouseLeave`, `blur`, `click`, or unmount), forward optional `onCompendiumClick`, `onPrefetchCompendium`, and `onAccountNavigate` callbacks without coupling `Navbar` to `AppShellChromeProvider` or `useQueryClient`, prevent Spacebar scroll on the brand button, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `!activeTabId` (e.g. `'account'`).
+ * @invariant Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), mark `<header>` `inert` and `aria-hidden` whenever `isVisible` is `false` so hidden navigation controls cannot trap keyboard focus, subscribe reactively to `useFellowshipStore` via primitive `selectIncomingInviteCount` (`incomingInviteCount`) and `useAuthStore` email verification (`isEmailUnverified`) for the `Account` button's amber notification count bubble (`navbar-fellowship-dot`) and simplified hover/keyboard dropdown actions (`Account` + `Verify` badge when unverified, `Fellowship` / `Invitations` + count bubble, `Public Profile` when public, and `Sign Out`), disambiguate touch taps from desktop pointer hover and keyboard navigation (`aria-haspopup`, `aria-expanded`, `aria-controls`, `ArrowDown`, `Escape`, focus-out dismissal) on the Account dropdown with lightweight CSS entry transitions, support optional `signInHref` routing for static `(public)` pages lacking `<AuthModal />`, label primary navigation (`aria-label="Primary navigation"` + `aria-current="page"`), render the standalone Compendium `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` without modifying `NAV_ITEMS`, debounce both hover-intent and keyboard focus `onPrefetchCompendium` by `COMPENDIUM_PREFETCH_HOVER_DELAY_MS` (`120 ms`, cancelled on `mouseLeave`, `blur`, `click`, or unmount), forward optional `onCompendiumClick`, `onPrefetchCompendium`, and `onAccountNavigate` callbacks without coupling `Navbar` to `AppShellChromeProvider` or `useQueryClient`, prevent Spacebar scroll on the brand button, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `!activeTabId` (e.g. `'account'`).
  * @rationale Coupling server auth hints, touch/pointer/keyboard accessibility, and capability-gated layout measurement eliminates hydration CTA flicker, sticky mobile hover traps, keyboard nav gaps, and main-thread jank on lower-tier devices.
  * @adr ADR-005, ADR-055, ADR-072, ADR-080, ADR-093
  */
@@ -29,9 +29,10 @@ import { LIBRARY_THEMES } from '@/config/library-tokens';
 import { NAV_ITEMS, NAVBAR_VIEW_CONFIG, type NavViewId, type ViewId } from '@/config/views.config';
 import { useAuthHint } from '@/app/providers';
 import { schedulePreferencesCloudSync } from '@/lib/preferences-sync';
+import { resolveAccessibleScrollBehavior } from '@/lib/scroll-utils';
 
 export interface NavbarProps {
-  activeView?: ViewId;
+  activeView?: ViewId | null;
   onViewChange?: (view: NavViewId) => void;
   onBrandReset?: () => void;
   onCompendiumClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
@@ -61,7 +62,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   initialIsAuthenticated,
 }) => {
   const router = useRouter();
-  const activeConfig = NAVBAR_VIEW_CONFIG[activeView] || NAVBAR_VIEW_CONFIG.catalog;
+  const activeConfig = activeView ? NAVBAR_VIEW_CONFIG[activeView] || NAVBAR_VIEW_CONFIG.catalog : null;
   const { savedCount, hasMounted } = useHydratedBookshelfCounts();
   const { annotationCount } = useHydratedAnnotationCount();
   const activeReadingCount = useReaderStore(getActiveReadingCount);
@@ -93,6 +94,12 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const accountMenuId = useId();
+  const accountStatusId = useId();
+  const accountStatusText = isOffline
+    ? 'Offline Mode'
+    : accountNotificationCount > 0
+      ? `${accountNotificationCount} pending account notification${accountNotificationCount === 1 ? '' : 's'}`
+      : '';
   const accountMenuCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const compendiumPrefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTouchPointerRef = useRef(false);
@@ -264,7 +271,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
     if (typeof window !== 'undefined') {
       try {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: resolveAccessibleScrollBehavior('smooth') });
       } catch {
         // Ignore scroll errors in non-DOM environments
       }
@@ -273,16 +280,24 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header
+      aria-hidden={!isVisible || undefined}
+      inert={!isVisible || undefined}
       className={`sticky top-0 z-40 w-full pt-[env(safe-area-inset-top,0px)] bg-background border-b border-border ${
         hasShadow ? 'shadow-md' : 'sm:shadow-none shadow-md'
       } transition-transform duration-300 ease-in-out ${
         isVisible ? 'translate-y-0' : '-translate-y-full pointer-events-none'
       }`}
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[10025] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-primary focus:text-primary-foreground focus:font-mono focus:text-xs focus:font-bold focus:shadow-lg focus:outline-hidden focus:ring-2 focus:ring-ring"
+      >
+        Skip to main content
+      </a>
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
         {/* Brand */}
         <div
-          className="flex items-center gap-2 sm:gap-3 cursor-pointer group select-none shrink-0"
+          className="flex items-center gap-2 sm:gap-3 cursor-pointer group select-none shrink-0 rounded focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
           onClick={handleBrandClick}
           role="button"
           tabIndex={0}
@@ -306,12 +321,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span className="hidden min-[375px]:inline text-xs min-[440px]:text-sm sm:text-base lg:text-xl font-bold tracking-tight text-foreground font-serif whitespace-nowrap leading-tight">
               {SITE_CONFIG.LOGO_TEXT}
             </span>
-            <span
-              data-testid="navbar-active-view-subtitle"
-              className={`hidden min-[375px]:inline lg:hidden text-[9px] min-[440px]:text-[10px] font-mono font-bold tracking-widest uppercase leading-none transition-colors ${activeConfig.activeColor}`}
-            >
-              {activeConfig.label}
-            </span>
+            {activeConfig && (
+              <span
+                data-testid="navbar-active-view-subtitle"
+                className={`hidden min-[375px]:inline lg:hidden text-[9px] min-[440px]:text-[10px] font-mono font-bold tracking-widest uppercase leading-none transition-colors ${activeConfig.activeColor}`}
+              >
+                {activeConfig.label}
+              </span>
+            )}
           </div>
         </div>
 
@@ -347,7 +364,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     }}
                     title={item.title}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`h-8 px-1.5 sm:px-2 lg:px-3 rounded text-xs font-mono font-medium tracking-wider uppercase flex items-center justify-center gap-1 lg:gap-1.5 border-b-2 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    className={`h-8 px-1.5 sm:px-2 lg:px-3 rounded text-xs font-mono font-medium tracking-wider uppercase flex items-center justify-center gap-1 lg:gap-1.5 border-b-2 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                       isActive
                         ? `${theme.navActiveText} ${isGlidingActive ? 'border-transparent' : theme.navActiveBorder}`
                         : 'text-muted-foreground hover:text-foreground border-transparent'
@@ -377,7 +394,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       title="Compendium"
                       aria-label="Compendium"
                       aria-current={isCompendiumActive ? 'page' : undefined}
-                      className={`h-8 px-1.5 sm:px-2 lg:px-3 rounded text-xs font-mono font-medium tracking-wider uppercase flex items-center justify-center gap-1 lg:gap-1.5 border-b-2 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      className={`h-8 px-1.5 sm:px-2 lg:px-3 rounded text-xs font-mono font-medium tracking-wider uppercase flex items-center justify-center gap-1 lg:gap-1.5 border-b-2 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                         isCompendiumActive
                           ? `${LIBRARY_THEMES.catalog.navActiveText} ${isGlidingActive ? 'border-transparent' : LIBRARY_THEMES.catalog.navActiveBorder}`
                           : 'text-muted-foreground hover:text-foreground border-transparent'
@@ -419,10 +436,40 @@ export const Navbar: React.FC<NavbarProps> = ({
               onMouseEnter={handleAccountMouseEnter}
               onMouseLeave={handleAccountMouseLeave}
               onKeyDown={(e) => {
-                if (e.key === 'Escape' && isAccountMenuOpen) {
+                if (!isAccountMenuOpen) return;
+                if (e.key === 'Escape') {
                   e.preventDefault();
                   setIsAccountMenuOpen(false);
                   accountTriggerRef.current?.focus();
+                  return;
+                }
+                if (
+                  e.key === 'ArrowDown' ||
+                  e.key === 'ArrowUp' ||
+                  e.key === 'Home' ||
+                  e.key === 'End'
+                ) {
+                  const items = Array.from(
+                    accountMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []
+                  );
+                  if (items.length === 0) return;
+                  const activeEl = document.activeElement as HTMLElement | null;
+                  const currentIdx = items.indexOf(activeEl as HTMLElement);
+                  if (e.key === 'ArrowDown' && activeEl === accountTriggerRef.current) {
+                    return;
+                  }
+                  e.preventDefault();
+                  let nextIdx = 0;
+                  if (e.key === 'ArrowDown') {
+                    nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % items.length;
+                  } else if (e.key === 'ArrowUp') {
+                    nextIdx = currentIdx <= 0 ? items.length - 1 : currentIdx - 1;
+                  } else if (e.key === 'Home') {
+                    nextIdx = 0;
+                  } else if (e.key === 'End') {
+                    nextIdx = items.length - 1;
+                  }
+                  items[nextIdx]?.focus();
                 }
               }}
               onBlur={(e) => {
@@ -456,8 +503,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 aria-haspopup="menu"
                 aria-expanded={isAccountMenuOpen}
                 aria-controls={accountMenuId}
+                aria-describedby={accountStatusText ? accountStatusId : undefined}
                 title={isOffline ? 'User Account (Offline Mode)' : 'User Account'}
-                className={`relative h-8 w-8 lg:w-auto px-0 lg:px-3 inline-flex items-center justify-center gap-1.5 rounded text-xs font-mono border transition-all cursor-pointer select-none active:scale-95 shadow-2xs ${
+                className={`relative h-8 w-8 lg:w-auto px-0 lg:px-3 inline-flex items-center justify-center gap-1.5 rounded text-xs font-mono border transition-all cursor-pointer select-none active:scale-95 shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                   isOffline
                     ? 'border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/15 font-bold shadow-xs'
                     : activeView === 'account'
@@ -472,18 +520,23 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }`}
                 />
                 <span className="hidden lg:inline font-mono">Account</span>
+                {accountStatusText && (
+                  <span id={accountStatusId} className="sr-only">
+                    {accountStatusText}
+                  </span>
+                )}
                 {isOffline ? (
                   <span
                     data-testid="navbar-offline-dot"
+                    aria-hidden="true"
                     className="w-1.5 h-1.5 rounded-full bg-destructive shrink-0 animate-pulse motion-reduce:animate-none"
-                    aria-label="Offline Mode"
                   />
                 ) : (
                   accountNotificationCount > 0 && (
                     <span
                       data-testid="navbar-fellowship-dot"
+                      aria-hidden="true"
                       className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-700 text-white border border-background text-[10px] font-bold leading-none inline-flex items-center justify-center shadow-xs pointer-events-none"
-                      aria-label={`${accountNotificationCount} pending account notification${accountNotificationCount === 1 ? '' : 's'}`}
                     >
                       {accountNotificationCount > 9 ? '9+' : accountNotificationCount}
                     </span>
@@ -519,7 +572,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         setIsAccountMenuOpen(false);
                         onAccountNavigate?.();
                       }}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-foreground hover:bg-muted transition-colors"
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-foreground hover:bg-muted transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                     >
                       <span className="inline-flex items-center gap-2 min-w-0">
                         <ShieldCheck className="w-3.5 h-3.5 text-primary shrink-0" />
@@ -542,7 +595,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       role="menuitem"
                       data-testid="navbar-hover-fellowship-link"
                       onClick={() => setIsAccountMenuOpen(false)}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-foreground hover:bg-muted transition-colors mt-0.5"
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-foreground hover:bg-muted transition-colors mt-0.5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                     >
                       <span className="inline-flex items-center gap-2 min-w-0">
                         <Users className="w-3.5 h-3.5 text-primary shrink-0" />
@@ -567,7 +620,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         role="menuitem"
                         data-testid="navbar-hover-public-profile-link"
                         onClick={() => setIsAccountMenuOpen(false)}
-                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-foreground hover:bg-muted transition-colors mt-0.5"
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-foreground hover:bg-muted transition-colors mt-0.5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                       >
                         <Globe className="w-3.5 h-3.5 text-primary shrink-0" />
                         <span>Public Profile</span>
@@ -588,7 +641,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           router.push(ROUTES.HOME);
                         }
                       }}
-                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer mt-0.5"
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer mt-0.5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                     >
                       <LogOut className="w-3.5 h-3.5 shrink-0" />
                       <span>Sign Out</span>
@@ -654,7 +707,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             rel="noopener noreferrer"
             aria-label="View Bookarium repository on GitHub"
             title="View Bookarium repository on GitHub"
-            className="hidden min-[320px]:inline-flex items-center justify-center h-8 w-8 ml-0.5 sm:ml-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
+            className="hidden min-[320px]:inline-flex items-center justify-center h-8 w-8 ml-0.5 sm:ml-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
           >
             <GithubIcon className="w-4 h-4" />
           </a>

@@ -233,7 +233,7 @@ export const AccountActiveSessionsCard: React.FC<AccountActiveSessionsCardProps>
                         {session.isCurrent && (
                           <span
                             data-testid="current-session-badge"
-                            className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                            className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-emerald-500/15 text-success border border-emerald-500/30"
                           >
                             This device
                           </span>

@@ -63,10 +63,14 @@ export const ReaderLoadingView: React.FC<ReaderLoadingViewProps> = ({
 
   return (
     <main
-      className={`flex-1 flex flex-col items-center justify-center p-8 text-center ${activeTheme.surface}`}
+      id="main-content"
+      tabIndex={-1}
+      aria-busy="true"
+      className={`flex-1 flex flex-col items-center overflow-y-auto overscroll-y-contain pt-[calc(6.5rem+env(safe-area-inset-top,0px))] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] px-6 sm:px-8 text-center focus:outline-hidden ${activeTheme.surface}`}
       role="main"
       data-testid="reader-loading-view"
     >
+      <div className="my-auto w-full flex flex-col items-center">
       {hasAuthenticTitle ? (
         <div className="max-w-xl mb-6 space-y-2.5" data-testid="reader-loading-metadata">
           <p className={`text-[11px] font-mono uppercase tracking-[0.2em] ${activeTheme.textMuted}`}>
@@ -201,6 +205,7 @@ export const ReaderLoadingView: React.FC<ReaderLoadingViewProps> = ({
           </ul>
         </nav>
       )}
+      </div>
     </main>
   );
 };

@@ -1,8 +1,8 @@
 /**
  * @module src/stores/usePreferencesStore
  * @scope Persisted UI/accessibility preferences (`stickyScrollEnabled`, `exitBookmarkReminderEnabled`, Web Speech narration voice/rate settings, device-local `offlineStorageLimitMb`, library browsing defaults `bookshelfViewMode`/`catalogViewMode`/`catalogPageSize`/`compendiumBrowseMode`/`compendiumPageSize`), saved user `customDefaults` snapshot, `customDefaultsUpdatedAt`, and `preferencesUpdatedAt` watermarks.
- * @invariant Keep `FACTORY_PREFERENCES` alignment for sticky scroll, exit bookmark reminder, TTS settings (`speechVoiceURI` kept strictly device-local so OS Web Speech URIs never collide across devices), library browsing defaults (`bookshelfViewMode`, `catalogViewMode`, `catalogPageSize`, `compendiumBrowseMode`, `compendiumPageSize`), and device-local `DEFAULT_OFFLINE_STORAGE_LIMIT_MB` (`250` MiB; presets `100 | 250 | 500 | 1024 | 2048 | null`, legacy `50` preserved in union), and reset every field to factory defaults on `resetAllPreferencesStore()` during account deletion (`Rule 9`).
- * @invariant Coordinate cross-store preset capture/restore and Supabase `profiles.preferences` JSONB sync exclusively through `src/lib/preferences-sync.ts` (keeping `offlineStorageLimitMb` and `speechVoiceURI` strictly device-local and excluded from `ScholarPreferencesSnapshot`).
+ * @invariant Keep `FACTORY_PREFERENCES` alignment for sticky scroll, exit bookmark reminder, TTS settings (`speechVoiceURI` kept strictly device-local so OS Web Speech URIs never collide across devices), device-local `singleKeyShortcutsEnabled` (default `true`, WCAG 2.1.4 opt-out for single-key `/`), library browsing defaults (`bookshelfViewMode`, `catalogViewMode`, `catalogPageSize`, `compendiumBrowseMode`, `compendiumPageSize`), and device-local `DEFAULT_OFFLINE_STORAGE_LIMIT_MB` (`250` MiB; presets `100 | 250 | 500 | 1024 | 2048 | null`, legacy `50` preserved in union), and reset every field to factory defaults on `resetAllPreferencesStore()` during account deletion (`Rule 9`).
+ * @invariant Coordinate cross-store preset capture/restore and Supabase `profiles.preferences` JSONB sync exclusively through `src/lib/preferences-sync.ts` (keeping `offlineStorageLimitMb`, `speechVoiceURI`, and `singleKeyShortcutsEnabled` strictly device-local and excluded from `ScholarPreferencesSnapshot`).
  * @rationale Separating durable user presets and audio settings from volatile reader positions ensures full `clearLocalUserStores({ wipeDeviceStorage: true })` local erasure parity across all 8 user/preference stores plus auth session state (preserving `useJurisdictionStore`) without cross-store cycles.
  * @adr ADR-009, ADR-018, ADR-072, ADR-080, ADR-089
  */
@@ -104,6 +104,10 @@ export interface PreferencesState {
   setExitBookmarkReminderEnabled: (enabled: boolean) => void;
   toggleExitBookmarkReminder: () => void;
 
+  // Device-Local Accessibility Shortcut Toggle (WCAG 2.1.4; never cloud-synced)
+  singleKeyShortcutsEnabled: boolean;
+  setSingleKeyShortcutsEnabled: (enabled: boolean) => void;
+
   // Read-Aloud & Audio Narration Preferences
   speechRate: number;
   speechVoiceURI: string | null;
@@ -152,6 +156,10 @@ export const usePreferencesStore = create<PreferencesState>()(
       setExitBookmarkReminderEnabled: (enabled: boolean) => set({ exitBookmarkReminderEnabled: enabled }),
       toggleExitBookmarkReminder: () => set({ exitBookmarkReminderEnabled: !get().exitBookmarkReminderEnabled }),
 
+      singleKeyShortcutsEnabled: true,
+      setSingleKeyShortcutsEnabled: (enabled: boolean) =>
+        set({ singleKeyShortcutsEnabled: enabled }),
+
       speechRate: 1.0,
       speechVoiceURI: null,
       speechAutoPageAdvance: true,
@@ -198,6 +206,7 @@ export const usePreferencesStore = create<PreferencesState>()(
         set({
           stickyScrollEnabled: true,
           exitBookmarkReminderEnabled: true,
+          singleKeyShortcutsEnabled: true,
           speechRate: 1.0,
           speechVoiceURI: null,
           speechAutoPageAdvance: true,

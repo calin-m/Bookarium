@@ -77,6 +77,21 @@ export const CollectionFilterDrawer: React.FC<CollectionFilterDrawerProps> = ({
   onDirectionChange,
   isDirectionDisabled = false,
 }) => {
+  const handleRadioGroupKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const radios = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+    const idx = radios.indexOf(e.target as HTMLButtonElement);
+    if (idx === -1 || radios.length === 0) return;
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % radios.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + radios.length) % radios.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = radios.length - 1;
+    if (nextIdx === -1) return;
+    e.preventDefault();
+    radios[nextIdx].focus();
+    radios[nextIdx].click();
+  };
+
   const handleApplyClick = () => {
     onApply?.();
     onClose();
@@ -105,11 +120,12 @@ export const CollectionFilterDrawer: React.FC<CollectionFilterDrawerProps> = ({
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground">
             Presentation Layout
           </h4>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Presentation Layout">
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Presentation Layout" onKeyDown={handleRadioGroupKeyDown}>
             <button
               type="button"
               role="radio"
               aria-checked={viewMode === 'book'}
+              tabIndex={viewMode === 'book' ? 0 : -1}
               onClick={() => onViewModeChange('book')}
               className={`px-3 py-2 rounded-lg text-xs font-sans font-medium flex items-center gap-2 border transition-colors cursor-pointer ${
                 viewMode === 'book'
@@ -125,6 +141,7 @@ export const CollectionFilterDrawer: React.FC<CollectionFilterDrawerProps> = ({
               type="button"
               role="radio"
               aria-checked={viewMode === 'chronological'}
+              tabIndex={viewMode === 'chronological' ? 0 : -1}
               onClick={() => onViewModeChange('chronological')}
               className={`px-3 py-2 rounded-lg text-xs font-sans font-medium flex items-center gap-2 border transition-colors cursor-pointer ${
                 viewMode === 'chronological'
@@ -146,15 +163,17 @@ export const CollectionFilterDrawer: React.FC<CollectionFilterDrawerProps> = ({
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground">
             {shelfSectionTitle}
           </h4>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={shelfSectionTitle}>
-            {shelfOptions.map((opt) => {
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={shelfSectionTitle} onKeyDown={handleRadioGroupKeyDown}>
+            {shelfOptions.map((opt, idx) => {
               const isSelected = selectedShelfId === opt.id;
+              const isTabbable = shelfOptions.some((o) => o.id === selectedShelfId) ? isSelected : idx === 0;
               return (
                 <button
                   key={opt.id}
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
+                  tabIndex={isTabbable ? 0 : -1}
                   onClick={() => onSelectShelf(opt.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium flex items-center gap-1.5 border transition-colors cursor-pointer ${
                     isSelected
@@ -182,11 +201,12 @@ export const CollectionFilterDrawer: React.FC<CollectionFilterDrawerProps> = ({
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground">
             {categorySectionTitle}
           </h4>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={categorySectionTitle}>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={categorySectionTitle} onKeyDown={handleRadioGroupKeyDown}>
             <button
               type="button"
               role="radio"
               aria-checked={!selectedCategory}
+              tabIndex={!selectedCategory ? 0 : -1}
               onClick={() => onSelectCategory('')}
               className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium flex items-center gap-1.5 border transition-colors cursor-pointer ${
                 !selectedCategory
@@ -205,6 +225,7 @@ export const CollectionFilterDrawer: React.FC<CollectionFilterDrawerProps> = ({
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
+                  tabIndex={isSelected ? 0 : -1}
                   onClick={() => onSelectCategory(isSelected ? '' : cat.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium flex items-center gap-1.5 border transition-colors cursor-pointer ${
                     isSelected
@@ -232,15 +253,17 @@ export const CollectionFilterDrawer: React.FC<CollectionFilterDrawerProps> = ({
           <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground">
             {sortSectionTitle}
           </h4>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={sortSectionTitle}>
-            {sortOptions.map((sort) => {
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={sortSectionTitle} onKeyDown={handleRadioGroupKeyDown}>
+            {sortOptions.map((sort, idx) => {
               const isSelected = selectedSort === sort.value;
+              const isTabbable = sortOptions.some((o) => o.value === selectedSort) ? isSelected : idx === 0;
               return (
                 <button
                   key={sort.value}
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
+                  tabIndex={isTabbable ? 0 : -1}
                   onClick={() => onSortChange(sort.value)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium flex items-center gap-1.5 border transition-colors cursor-pointer ${
                     isSelected
@@ -270,11 +293,12 @@ export const CollectionFilterDrawer: React.FC<CollectionFilterDrawerProps> = ({
             <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground">
               Sort Direction
             </h4>
-            <div className="flex gap-2" role="radiogroup" aria-label="Sort Direction">
+            <div className="flex gap-2" role="radiogroup" aria-label="Sort Direction" onKeyDown={handleRadioGroupKeyDown}>
               <button
                 type="button"
                 role="radio"
                 aria-checked={sortDirection === 'asc'}
+                tabIndex={sortDirection === 'asc' ? 0 : -1}
                 onClick={() => {
                   if (sortDirection !== 'asc') {
                     if (onDirectionChange) onDirectionChange('asc');
@@ -301,6 +325,7 @@ export const CollectionFilterDrawer: React.FC<CollectionFilterDrawerProps> = ({
                 type="button"
                 role="radio"
                 aria-checked={sortDirection === 'desc'}
+                tabIndex={sortDirection === 'desc' ? 0 : -1}
                 onClick={() => {
                   if (sortDirection !== 'desc') {
                     if (onDirectionChange) onDirectionChange('desc');

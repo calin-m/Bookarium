@@ -370,7 +370,7 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
             const rowLayout = shelfRowLayouts[shelfIndex];
 
             return (
-              <div key={`shelf-${shelfIndex}`} className="relative z-10 hover:z-30 w-full mb-8">
+              <div key={`shelf-${shelfIndex}`} className="relative z-10 hover:z-[45] focus-within:z-[45] w-full mb-8">
                 {/* Built-In Recessed Wall Alcove & Theme-Matched Wood Sill */}
                 <div className="relative w-full rounded-2xl shelf-ambient-niche overflow-hidden sm:overflow-visible">
                   <div
@@ -392,6 +392,7 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
                             book={book}
                             bookIndex={bookIndex}
                             rowLength={shelfBooks.length}
+                            isFirstRow={shelfIndex === 0}
                             spec={itemLayout.spec}
                             hasTallerLeftNeighbor={itemLayout.hasTallerLeftNeighbor}
                             isTallerThanRightNeighbor={itemLayout.isTallerThanRightNeighbor}
@@ -437,7 +438,7 @@ export const BookshelfRack: React.FC<BookshelfRackProps> = ({
                   </div>
 
                   {/* Uninterrupted Solid Timber Shelf Plank */}
-                  <div className="shelf-wood-ledge w-full h-[18px] rounded-b-2xl relative z-20 border-t border-black/15 dark:border-black/30" />
+                  <div className="shelf-wood-ledge w-full h-[18px] rounded-b-2xl relative z-20 border-t border-black/15 dark:border-black/30 sepia:border-black/30" />
                 </div>
               </div>
             );

@@ -3,7 +3,7 @@
 /**
  * @module src/components/compendium/CompendiumBottomDock
  * @scope Floating bottom capsule dock for `/compendium` built on `AmbientCapsuleDock` and `useAmbientDockScrollState`, offering quick Search (or Back to Directory in `?author=` / `?collection=` modes), a slide-in `CompendiumFilterDrawer` trigger with active counter badge, 1-tap Quick Sort toggle, and context-aware Scroll to Top.
- * @invariant Reuse `AmbientCapsuleDock` + `useAmbientDockScrollState` + `resolveAccessibleScrollBehavior('smooth')`, delegate multi-field filtering to `<CompendiumFilterDrawer />` via `onOpenFilters` (mirroring `CatalogMobileBottomDock`), hide cleanly whenever `isDossierOpen` is true while the full-page inline book dossier view is open, hide the empty disabled Scroll-to-Top capsule at scroll top when no primary actions are available (e.g. `Historical Eras`, `Observatory`), pin awake while Search or Filter drawer is open, dismiss open Search popover on `Escape` or outside `pointerdown`, and perform `0` network calls.
+ * @invariant Reuse `AmbientCapsuleDock` + `useAmbientDockScrollState` + `resolveAccessibleScrollBehavior('smooth')`, delegate multi-field filtering to `<CompendiumFilterDrawer />` via `onOpenFilters` (mirroring `CatalogMobileBottomDock`), hide cleanly whenever `isDossierOpen` is true while the full-page inline book dossier view is open, hide the empty disabled Scroll-to-Top capsule at scroll top when no primary actions are available (e.g. `Historical Eras`, `Observatory`), keep pinned awake when `isAtTop && hasPrimaryActions` or while Search/Filter drawer is open, dismiss open Search popover on `Escape` or outside `pointerdown`, and perform `0` network calls.
  * @rationale Adapting Bookarium's shared frosted capsule dock gives `/compendium` mobile-friendly one-handed search, drawer filtering, sorting, and back-to-top ergonomics consistent with Catalog, Bookshelf, Notebook, and Account.
  * @adr ADR-080, ADR-093
  */
@@ -135,7 +135,7 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
                   : `Filter ${activeTab.replace('_', ' ')}…`
               }
               aria-label="Quick filter compendium"
-              className="w-full h-9 pl-9 pr-8 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary"
+              className="w-full h-9 pl-9 pr-8 rounded-xl border border-border bg-background text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary"
             />
             {query && (
               <button
@@ -153,7 +153,7 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
 
       <AmbientCapsuleDock
         effectiveVisible={effectiveVisible && (hasPrimaryActions || !isAtTop)}
-        isDockDimmed={isDockDimmed}
+        isDockDimmed={isDockDimmed && !(isAtTop && hasPrimaryActions)}
         asideTestId="compendium-bottom-dock"
         auraTestId="compendium-dock-ambient-aura"
         ariaLabel="Compendium quick controls"
@@ -169,7 +169,7 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
               onClick={onBackToDirectory}
               aria-label="Back to directory"
               title="Back to directory"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
@@ -184,7 +184,7 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
               aria-label={isSearchOpen ? 'Close search' : 'Search compendium'}
               aria-expanded={isSearchOpen}
               title={query ? `Filter: "${query}"` : 'Search compendium'}
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+              className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 isSearchOpen || query.trim().length > 0
                   ? 'text-primary bg-primary/10'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -208,7 +208,7 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
               aria-label={isFiltersOpen ? 'Close filters' : 'Open filters'}
               aria-expanded={isFiltersOpen}
               title={activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters & Display'}
-              className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+              className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 isFiltersOpen || activeFilterCount > 0
                   ? 'text-primary bg-primary/10'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -236,7 +236,7 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
               onClick={onQuickSortToggle}
               aria-label={quickSortLabel}
               title={quickSortLabel}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
             >
               <ArrowUpDown className="w-4 h-4" />
             </button>
@@ -260,7 +260,7 @@ export const CompendiumBottomDock: React.FC<CompendiumBottomDockProps> = ({
           aria-disabled={isAtTop}
           aria-label="Scroll to top"
           title={isAtTop ? 'Already at top' : 'Scroll to top'}
-          className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
+          className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
             isAtTop
               ? 'opacity-25 pointer-events-none text-muted-foreground'
               : 'text-muted-foreground hover:text-primary hover:bg-muted cursor-pointer'

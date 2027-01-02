@@ -10,6 +10,7 @@ import type { ReaderTheme } from '@/stores/useReaderStore';
 import { getReaderTheme } from '@/config/reader-themes';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useHasMounted } from '@/hooks/useHasMounted';
+import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 import { useVisualViewportKeyboard } from '@/hooks/useVisualViewportKeyboard';
 import { useDictionaryLookup } from '@/hooks/queries/useDictionaryLookup';
 import { extractSingleLookupWord } from '@/lib/dictionary-lookup';
@@ -82,6 +83,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
   const copied = copiedKey === 'quote';
   const [activeSourceTab, setActiveSourceTab] = useState<'mine' | 'fellow'>(isFellowOnly ? 'fellow' : 'mine');
   const [measuredSize, setMeasuredSize] = useState<{ width: number; height: number } | null>(null);
+  const [measuredSpeechBottomPx, setMeasuredSpeechBottomPx] = useState<number | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   const lookupWord = !isFellowOnly ? extractSingleLookupWord(selectedText) : null;
@@ -105,7 +107,38 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
     setIsEditingNote(!existingNote);
     setActiveSourceTab(isFellowOnly ? 'fellow' : 'mine');
     setMeasuredSize(null);
+    setMeasuredSpeechBottomPx(null);
   }
+
+  useEffect(() => {
+    if (!isOpen || !isSpeechOpen || typeof document === 'undefined' || typeof window === 'undefined') {
+      return;
+    }
+    const speechEl = document.querySelector<HTMLElement>('[data-testid="reader-speech-bar"]');
+    if (!speechEl) return;
+
+    const updateClearance = () => {
+      const rect = speechEl.getBoundingClientRect();
+      if (rect.height > 0 && rect.top > 0) {
+        const nextBottom = Math.max(96, Math.ceil(window.innerHeight - rect.top + 12));
+        setMeasuredSpeechBottomPx((prev) => (prev === nextBottom ? prev : nextBottom));
+      } else {
+        setMeasuredSpeechBottomPx(null);
+      }
+    };
+
+    updateClearance();
+    window.addEventListener('resize', updateClearance);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(updateClearance);
+      ro.observe(speechEl);
+    }
+    return () => {
+      window.removeEventListener('resize', updateClearance);
+      ro?.disconnect();
+    };
+  }, [isOpen, isSpeechOpen]);
 
   useEffect(() => {
     if (!isOpen || typeof ResizeObserver === 'undefined') return;
@@ -128,6 +161,15 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
     return () => ro.disconnect();
   }, [isOpen, isNoteExpanded, isDefineExpanded, isEditingNote, activeSourceTab]);
 
+  useDialogFocusTrap({
+    isOpen: hasMounted && isOpen && Boolean(position),
+    containerRef: popoverRef,
+    onClose,
+    autoFocus: 'container',
+    lockBodyScroll: false,
+    inertBackground: false,
+  });
+
   // Click outside to close
   useEffect(() => {
     if (!isOpen) return;
@@ -138,20 +180,12 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
       }
     };
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('touchstart', handleClickOutside, { passive: true });
-    document.addEventListener('keydown', handleKeyDown);
 
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('touchstart', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, onClose]);
 
@@ -210,13 +244,15 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
   const maxTop = Math.max(minTopClearance, windowHeight - popoverHeight - 16);
   const safeTop = Math.max(minTopClearance, Math.min(rawTop, maxTop));
 
-  // Dynamic tactile dock offset: clear software virtual keyboard, Read Aloud bar, or responsive footer
+  // Dynamic tactile dock offset: clear software virtual keyboard, live Read Aloud bar rect, or responsive footer
   const dockedBottom = isKeyboardOpen
     ? `calc(${keyboardHeight}px + 0.75rem + env(safe-area-inset-bottom, 0px))`
     : isSpeechOpen
-      ? windowWidth >= 768
-        ? '9.75rem'
-        : '11.5rem'
+      ? measuredSpeechBottomPx !== null
+        ? `${measuredSpeechBottomPx}px`
+        : windowWidth >= 768
+          ? '9.75rem'
+          : '11.5rem'
       : windowWidth >= 1024
         ? '4.75rem'
         : '6rem';
@@ -224,25 +260,25 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
   const themeBg = getReaderTheme(theme).popoverBg;
   const subSurfaceClass =
     theme === 'sepia'
-      ? 'bg-[#eadcc3]/90 border-[#d8caa8] text-[#433422]'
+      ? 'bg-[#332219] border-[#462e22] text-[#fef6eb]'
       : theme === 'dark'
       ? 'bg-stone-800/80 border-stone-700/70 text-stone-200'
       : 'bg-stone-100/80 border-stone-200/70 text-stone-800';
   const mutedActionClass =
     theme === 'sepia'
-      ? 'text-[#735c44] hover:text-[#433422] hover:bg-[#e1d0b3]'
+      ? 'text-[#cbb39d] hover:text-[#fef6eb] hover:bg-[#402a1d]'
       : theme === 'dark'
       ? 'text-stone-400 hover:text-stone-100 hover:bg-stone-800'
       : 'text-stone-500 hover:text-stone-900 hover:bg-stone-100';
   const dividerBorderClass =
     theme === 'sepia'
-      ? 'border-[#d8caa8]'
+      ? 'border-[#462e22]'
       : theme === 'dark'
       ? 'border-stone-700/60'
       : 'border-stone-200/60';
   const pillBtnSurfaceClass =
     theme === 'sepia'
-      ? 'bg-[#e6d5b8] hover:bg-[#dcc6a1] text-[#433422] border-[#d3be98]'
+      ? 'bg-[#402a1d] hover:bg-[#4a3022] text-[#fef6eb] border-[#563a2b]'
       : theme === 'dark'
       ? 'bg-stone-800 hover:bg-stone-700/80 text-stone-200 border-stone-700/80'
       : 'bg-stone-100 hover:bg-stone-200 text-stone-700 border-stone-200/80';
@@ -256,6 +292,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
         data-testid="text-highlight-popover"
         role="dialog"
         aria-label="Text selection tools"
+        tabIndex={-1}
         initial={
           isTouchDevice
             ? { opacity: 0, scale: 0.96, y: 8 }
@@ -295,7 +332,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                 zIndex: 10002,
               }
         }
-        className={`rounded-xl border p-1.5 flex flex-col gap-1.5 text-xs font-sans select-none backdrop-blur-md ${
+        className={`rounded-xl border p-1.5 flex flex-col gap-1.5 text-xs font-sans select-none backdrop-blur-md focus:outline-hidden ${
           isTouchDevice && !isKeyboardOpen ? 'mb-[env(safe-area-inset-bottom,0px)]' : ''
         } ${themeBg}`}
       >
@@ -324,7 +361,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
               className={`flex-1 px-2.5 py-1 rounded-md text-[11px] font-mono font-bold transition-colors cursor-pointer active:scale-95 truncate ${
                 activeSourceTab === 'fellow'
                   ? 'bg-amber-700 text-white shadow-2xs'
-                  : 'text-amber-700 dark:text-amber-400 hover:bg-amber-500/10'
+                  : 'text-amber-700 dark:text-amber-400 sepia:text-amber-300 hover:bg-amber-500/10'
               }`}
             >
               {fellowAnnotation.fellowDisplayName &&
@@ -343,7 +380,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
           >
             <div className={`flex items-center justify-between gap-2 border-b pb-1.5 ${dividerBorderClass}`}>
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 sepia:text-amber-800 font-serif font-bold text-[10px] shrink-0">
+                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 sepia:text-amber-300 font-serif font-bold text-[10px] shrink-0">
                   <Feather className="w-3 h-3" />
                 </span>
                 <ScholarIdentityLink
@@ -360,13 +397,13 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                         {fellowAnnotation.fellowDisplayName}
                       </span>
                     )}
-                  <span className="font-mono font-bold text-xs text-amber-700 dark:text-amber-300 sepia:text-amber-800 truncate">
+                  <span className="font-mono font-bold text-xs text-amber-700 dark:text-amber-300 sepia:text-amber-300 truncate">
                     {!isPlaceholderUsername(fellowAnnotation.fellowUsername)
                       ? `@${fellowAnnotation.fellowUsername}`
                       : (!fellowAnnotation.fellowDisplayName ? 'Fellow Scholar' : '')}
                   </span>
                 </ScholarIdentityLink>
-                <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 sepia:text-amber-800 border border-amber-500/20 shrink-0">
+                <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 sepia:text-amber-300 border border-amber-500/20 shrink-0">
                   Fellow
                 </span>
               </div>
@@ -377,16 +414,16 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                   aria-label="Copy quote to clipboard"
                   title="Copy quote to clipboard"
                   onClick={handleCopy}
-                  className={`p-1 rounded-md transition-colors cursor-pointer ${mutedActionClass}`}
+                  className={`min-w-6 min-h-6 inline-flex items-center justify-center p-1 rounded-md transition-colors cursor-pointer ${mutedActionClass}`}
                 >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 sepia:text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
                 <button
                   type="button"
                   aria-label="Close selection menu"
                   title="Close selection menu"
                   onClick={onClose}
-                  className={`p-1 rounded-md transition-colors cursor-pointer ${mutedActionClass}`}
+                  className={`min-w-6 min-h-6 inline-flex items-center justify-center p-1 rounded-md transition-colors cursor-pointer ${mutedActionClass}`}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -407,10 +444,10 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
               </p>
             )}
             {existingAnnotationId ? (
-              <div className="flex items-center justify-between gap-1.5 mt-0.5 pt-1 border-t border-stone-200/60 dark:border-stone-700/60">
+              <div className={`flex items-center justify-between gap-1.5 mt-0.5 pt-1 border-t ${dividerBorderClass}`}>
                 <span
                   data-testid="fellow-popover-saved-badge"
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 select-none px-1"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 sepia:text-emerald-300 select-none px-1"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>In My Notebook</span>
@@ -487,7 +524,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                     }
                   }}
                   className={`p-1.5 rounded-lg transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
-                    isNoteExpanded || existingNote ? 'text-primary-600 dark:text-primary-400 sepia:text-[#92400e] font-bold' : mutedActionClass
+                    isNoteExpanded || existingNote ? 'text-primary-600 dark:text-primary-400 sepia:text-amber-400 font-bold' : mutedActionClass
                   }`}
                 >
                   <MessageSquare className="w-4 h-4" />
@@ -509,7 +546,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                     }}
                     className={`inline-flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[11px] font-mono transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
                       isDefineExpanded
-                        ? 'text-primary-600 dark:text-primary-400 sepia:text-[#92400e] font-bold bg-primary/10'
+                        ? 'text-primary-600 dark:text-primary-400 sepia:text-amber-400 font-bold bg-primary/10'
                         : mutedActionClass
                     }`}
                   >
@@ -526,7 +563,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                   onClick={handleCopy}
                   className={`p-1.5 rounded-lg transition-colors cursor-pointer active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${mutedActionClass}`}
                 >
-                  {copied ? <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                  {copied ? <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400 sepia:text-emerald-300" /> : <Copy className="w-4 h-4" />}
                 </button>
 
                 {onShareQuote && (
@@ -613,7 +650,7 @@ export const TextHighlightPopover: React.FC<TextHighlightPopoverProps> = ({
                   </p>
                 ) : dictionary.isLoading ? (
                   <div className="flex items-center gap-1.5 text-[11px] opacity-75 py-1">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" />
                     <span>Looking up definition…</span>
                   </div>
                 ) : dictionary.result ? (

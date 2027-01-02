@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import React from 'react';
 import { ReaderDrawerShell } from './ReaderDrawerShell';
 
@@ -173,7 +173,24 @@ describe('ReaderDrawerShell Component', () => {
     expect(panel).toHaveClass('sm:max-w-md');
 
     const backdrop = screen.getByTestId('test-backdrop');
-    expect(backdrop).toHaveClass('touch-none');
+    expect(backdrop).toHaveClass('touch-none', 'z-[9998]');
+  });
+
+  it('supports custom backdropZIndexClassName override', () => {
+    render(
+      <ReaderDrawerShell
+        isOpen={true}
+        onClose={vi.fn()}
+        title="Share Drawer"
+        ariaLabel="Share Drawer"
+        backdropTestId="elevated-backdrop"
+        backdropZIndexClassName="z-[10004]"
+      >
+        <div>Share Body</div>
+      </ReaderDrawerShell>
+    );
+
+    expect(screen.getByTestId('elevated-backdrop')).toHaveClass('z-[10004]');
   });
 
   it('traps focus with Tab and Shift+Tab within the drawer panel', () => {
@@ -326,6 +343,46 @@ describe('ReaderDrawerShell Component', () => {
     fireEvent.touchMove(window, { touches: [{ clientY: 240 }] }); // +90px > 70px
     fireEvent.touchEnd(window);
     expect(handleClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('tracks rapid flick velocity during mouse drag and closes on fast short downward flick (> 20px)', () => {
+    vi.useFakeTimers();
+    const handleClose = vi.fn();
+    try {
+      render(
+        <ReaderDrawerShell
+          isOpen={true}
+          onClose={handleClose}
+          title="Flick Sheet"
+          ariaLabel="Flick Sheet"
+          panelTestId="flick-panel"
+        >
+          <div>Body</div>
+        </ReaderDrawerShell>
+      );
+
+      const dragRegion = screen.getByTestId('reader-drawer-drag-region');
+      fireEvent.mouseDown(dragRegion, { clientY: 100 });
+      fireEvent.mouseMove(window, { clientY: 105 });
+      act(() => {
+        vi.advanceTimersByTime(20);
+      });
+      fireEvent.mouseMove(window, { clientY: 135 }); // +30px in 20ms => velocityY = 1.5 > 0.45
+      fireEvent.mouseUp(window);
+      expect(handleClose).toHaveBeenCalledTimes(1);
+
+      // Slow move after > 120ms resets velocityY to 0 and does not close at +30px
+      fireEvent.mouseDown(dragRegion, { clientY: 100 });
+      fireEvent.mouseMove(window, { clientY: 105 });
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      fireEvent.mouseMove(window, { clientY: 135 });
+      fireEvent.mouseUp(window);
+      expect(handleClose).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

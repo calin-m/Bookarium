@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useId } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { X, Mail, User as UserIcon, Sparkles, AlertCircle, ArrowRight, Check } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
@@ -103,9 +104,14 @@ export const AuthModal: React.FC = () => {
     isOpen: isAuthModalOpen,
     containerRef: cardRef,
     onClose: closeAuthModal,
+    inertBackground: true,
   });
 
-  return (
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(
     <AnimatePresence onExitComplete={resetTransientFormState}>
       {isAuthModalOpen && (
         <motion.div
@@ -117,7 +123,7 @@ export const AuthModal: React.FC = () => {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.fade }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          className="fixed inset-0 z-[10010] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
           onClick={closeAuthModal}
         >
           <motion.div
@@ -205,7 +211,7 @@ export const AuthModal: React.FC = () => {
                     </Button>
                   </div>
                   {resendNotice && (
-                    <p className="text-[11px] font-mono text-amber-600 dark:text-amber-400">
+                    <p className="text-[11px] font-mono text-amber-800 dark:text-amber-300 sepia:text-amber-300">
                       {resendNotice}
                     </p>
                   )}
@@ -336,6 +342,7 @@ export const AuthModal: React.FC = () => {
                 <Input
                   id={`${titleId}-full-name`}
                   type="text"
+                  autoComplete="name"
                   placeholder="Jane Austen"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -355,6 +362,8 @@ export const AuthModal: React.FC = () => {
               <Input
                 id={`${titleId}-email`}
                 type="email"
+                autoComplete="email"
+                aria-invalid={Boolean(error)}
                 placeholder="reader@bookarium.org"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -388,6 +397,7 @@ export const AuthModal: React.FC = () => {
               active={isAuthModalOpen}
               mountKey={authModalView}
               onTokenChange={handleTurnstileTokenChange}
+              onLoadError={setError}
               className="pt-1 flex justify-center"
             />
 
@@ -509,6 +519,7 @@ export const AuthModal: React.FC = () => {
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };

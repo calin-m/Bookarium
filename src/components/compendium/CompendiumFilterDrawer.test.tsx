@@ -160,4 +160,49 @@ describe('CompendiumFilterDrawer', () => {
       expect.objectContaining({ bibSort: 'ascending' })
     );
   });
+
+  it('supports Arrow, Home, and End roving keyboard navigation across all radiogroups', () => {
+    const onApply = vi.fn();
+    const { rerender } = render(
+      <CompendiumFilterDrawer {...makeProps({ activeTab: 'authors', onApply })} />
+    );
+
+    const eraGroup = screen.getByRole('radiogroup', { name: 'Historical era' });
+    fireEvent.keyDown(eraGroup, { key: 'ArrowRight' });
+    fireEvent.keyDown(eraGroup, { key: 'ArrowDown' });
+    fireEvent.keyDown(eraGroup, { key: 'ArrowLeft' });
+    fireEvent.keyDown(eraGroup, { key: 'ArrowUp' });
+    fireEvent.keyDown(eraGroup, { key: 'End' });
+    fireEvent.keyDown(eraGroup, { key: 'Home' });
+    fireEvent.keyDown(eraGroup, { key: 'Tab' });
+    const eraRadios = eraGroup.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    expect(eraRadios[0]).toHaveAttribute('aria-checked', 'true');
+    expect(document.activeElement).toBe(eraRadios[0]);
+
+    const sortGroup = screen.getByRole('radiogroup', { name: 'Author sort order' });
+    fireEvent.keyDown(sortGroup, { key: 'ArrowRight' });
+    const sortRadios = sortGroup.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    expect(sortRadios[1]).toHaveAttribute('aria-checked', 'true');
+    expect(document.activeElement).toBe(sortRadios[1]);
+
+    rerender(<CompendiumFilterDrawer {...makeProps({ activeTab: 'reading_lists', onApply })} />);
+    const dirSortGroup = screen.getByRole('radiogroup', { name: 'Directory sort order' });
+    fireEvent.keyDown(dirSortGroup, { key: 'End' });
+    const dirRadios = dirSortGroup.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    expect(dirRadios[dirRadios.length - 1]).toHaveAttribute('aria-checked', 'true');
+
+    rerender(<CompendiumFilterDrawer {...makeProps({ activeTab: 'timeline', onApply })} />);
+    const periodGroup = screen.getByRole('radiogroup', { name: 'Timeline historical period' });
+    fireEvent.keyDown(periodGroup, { key: 'ArrowRight' });
+    const periodRadios = periodGroup.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    expect(periodRadios[1]).toHaveAttribute('aria-checked', 'true');
+
+    rerender(<CompendiumFilterDrawer {...makeProps({ isAuthorView: true, onApply })} />);
+    const bibGroup = screen.getByRole('radiogroup', { name: 'Bibliography sort order' });
+    fireEvent.keyDown(bibGroup, { key: 'ArrowRight' });
+    const bibRadios = bibGroup.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    expect(bibRadios[1]).toHaveAttribute('aria-checked', 'true');
+    fireEvent.keyDown(bibGroup, { key: 'Home' });
+    expect(bibRadios[0]).toHaveAttribute('aria-checked', 'true');
+  });
 });

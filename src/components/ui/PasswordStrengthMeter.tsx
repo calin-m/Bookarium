@@ -19,7 +19,15 @@ export const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({
       className={`flex items-center gap-2 text-[11px] font-mono ${className}`}
       data-testid="password-strength-meter"
     >
-      <div className="flex h-1.5 flex-1 gap-1 rounded-full bg-muted/30 p-0.5 overflow-hidden">
+      <div
+        role="meter"
+        aria-label="Password strength"
+        aria-valuemin={0}
+        aria-valuemax={3}
+        aria-valuenow={strength.score}
+        aria-valuetext={strength.label || 'None'}
+        className="flex h-1.5 flex-1 gap-1 rounded-full bg-muted/30 p-0.5 overflow-hidden"
+      >
         <div
           data-testid="strength-segment-1"
           className={`h-full flex-1 rounded-full transition-all duration-300 ${
@@ -40,7 +48,9 @@ export const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({
         />
       </div>
       <span className="text-muted-foreground">Password strength:</span>
-      <span className="font-bold text-foreground">{strength.label}</span>
+      <span role="status" aria-live="polite" className="font-bold text-foreground">
+        {strength.label}
+      </span>
     </div>
   );
 };

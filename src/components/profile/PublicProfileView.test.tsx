@@ -94,7 +94,7 @@ describe('PublicProfileView', () => {
     // Bookshelves
     expect(screen.getByText('Victorian Favorites')).toBeInTheDocument();
     expect(screen.getByText('Pride and Prejudice')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /read work/i })).toHaveAttribute('href', '/read/1342');
+    expect(screen.getByRole('link', { name: 'Read Pride and Prejudice' })).toHaveAttribute('href', '/read/1342');
   });
 
   it('renders PrivateProfileNotice when is_public is false', () => {
@@ -399,7 +399,7 @@ describe('PublicProfileView', () => {
 
       // Cached item (84) does NOT show Not Downloaded badge and has active Read Work link
       expect(screen.queryByTestId('public-shelf-offline-badge-84')).toBeNull();
-      const readLinks = screen.getAllByRole('link', { name: /Read Work/i });
+      const readLinks = screen.getAllByRole('link', { name: 'Read Frankenstein' });
       expect(readLinks).toHaveLength(1);
       expect(readLinks[0]).toHaveAttribute('href', '/read/84');
 

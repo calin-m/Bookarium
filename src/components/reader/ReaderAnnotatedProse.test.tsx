@@ -234,4 +234,28 @@ describe('ReaderAnnotatedProse', () => {
     expect(marks).toHaveLength(1);
     expect(marks[0]).toHaveTextContent('Echo line.');
   });
+
+  it('activates interactive highlight marks via Enter and Space keys', () => {
+    const onSelectAnnotation = vi.fn();
+    const own = makeOwnAnnotation({ id: 'own-kbd', selectedText: 'Call me Ishmael.' });
+
+    render(
+      <ReaderAnnotatedProse
+        text="Call me Ishmael."
+        annotations={[own]}
+        theme="light"
+        onSelectAnnotation={onSelectAnnotation}
+      />
+    );
+
+    const mark = screen.getByTestId('user-annotation-highlight');
+    expect(mark).toHaveAttribute('role', 'button');
+    expect(mark).toHaveAttribute('tabIndex', '0');
+    expect(mark).toHaveAttribute('aria-label', 'Edit highlight');
+
+    fireEvent.keyDown(mark, { key: 'Enter' });
+    fireEvent.keyDown(mark, { key: ' ' });
+    expect(onSelectAnnotation).toHaveBeenCalledTimes(2);
+    expect(onSelectAnnotation.mock.calls[0][0].id).toBe('own-kbd');
+  });
 });

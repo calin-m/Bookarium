@@ -11,9 +11,12 @@ describe('ReaderErrorView Component', () => {
     const handleRetry = vi.fn();
     render(<ReaderErrorView activeTheme={activeTheme} onRetry={handleRetry} />);
 
-    expect(screen.getByTestId('reader-error-view')).toBeInTheDocument();
+    const errorMain = screen.getByTestId('reader-error-view');
+    expect(errorMain).toBeInTheDocument();
+    expect(errorMain).toHaveAttribute('id', 'main-content');
     expect(screen.getByText(/Unable to Load Masterwork Text/i)).toBeInTheDocument();
     expect(screen.getByText(/Bookarium's archive storage/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Return to Library/i })).toHaveAttribute('href', '/');
 
     const retryBtn = screen.getByRole('button', { name: /Retry Connection/i });
     expect(retryBtn).toBeInTheDocument();

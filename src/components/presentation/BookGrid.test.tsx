@@ -122,7 +122,8 @@ describe('BookGrid component', () => {
     expect(content).toBeInTheDocument();
     expect(content).toHaveClass('animate-page-turn');
     expect(content).toHaveClass('[overflow-anchor:none]');
-    expect(content).toHaveClass('relative', 'z-20');
+    expect(content).toHaveClass('relative');
+    expect(content).not.toHaveClass('z-20');
     expect(screen.getByTestId(`book-card-${mockBooks[0].id}`)).toBeInTheDocument();
 
     // Click bookshelf rack view

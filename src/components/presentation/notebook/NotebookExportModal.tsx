@@ -262,11 +262,23 @@ export const NotebookExportModal: React.FC<NotebookExportModalProps> = ({
           </span>
         </div>
 
+        {previewStats.highlightCount === 0 &&
+          !includeFellows &&
+          exportItems.some((item) => item.isFellow) && (
+            <p
+              role="status"
+              data-testid="notebook-export-fellows-hint"
+              className="text-xs text-amber-800 dark:text-amber-300 sepia:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2"
+            >
+              This filtered view contains Fellow Symposium highlights. Enable &ldquo;Include Fellow Symposium Marginalia&rdquo; above to export them.
+            </p>
+          )}
+
         {statusMessage && (
           <div
             role="status"
             data-testid="notebook-export-status"
-            className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2"
+            className="flex items-center gap-2 text-xs text-success bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2"
           >
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{statusMessage}</span>

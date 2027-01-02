@@ -92,6 +92,9 @@ export const ShelfBookCoverPreview: React.FC<ShelfBookCoverPreviewProps> = ({
           ref={coverImgRef}
           src={activeCoverUrl}
           alt={`Cover of ${book.title}`}
+          width={size === 'md' ? 64 : 56}
+          height={size === 'md' ? 96 : 84}
+          decoding="async"
           loading="lazy"
           onLoad={handleCoverImageLoad}
           onError={handleImageError}

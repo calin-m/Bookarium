@@ -262,6 +262,7 @@ export const ReaderHeader: React.FC<ReaderHeaderProps> = ({
       <header
         data-bars-hidden={isHidden ? 'true' : 'false'}
         aria-hidden={isHidden || undefined}
+        inert={isHidden || undefined}
         className={`fixed top-0 inset-x-0 z-[10000] shrink-0 pt-[env(safe-area-inset-top,0px)] border-b transition-[transform,opacity,background-color,border-color,color] duration-300 ease-in-out ${activeTheme.header} ${
           isHidden ? '-translate-y-full opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
         }`}

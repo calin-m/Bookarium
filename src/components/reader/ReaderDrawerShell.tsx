@@ -3,7 +3,7 @@
 /**
  * @module src/components/reader/ReaderDrawerShell
  * @scope Portaled theme-aware reader drawer frame (`ReaderDrawerShell`) wrapping backdrop click, focus trapping (`useDialogFocusTrap`), and mobile sheet swipe dismissal.
- * @invariant Gate portal rendering behind `useHasMounted`, clamp/clean up active drag gesture listeners on unmount, and synchronize the active `role` (`'region'` or `'dialog'`) and `onClose` ref without forcing transition resets.
+ * @invariant Gate portal rendering behind `useHasMounted`, clamp/clean up active drag gesture listeners on unmount, support overridable `backdropZIndexClassName` (default `'z-[9998]'`) so elevated drawers keep backdrops synchronized, and synchronize the active `role` (`'region'` or `'dialog'`) and `onClose` ref without forcing transition resets.
  * @rationale Unifying reader overlay portaling, focus trapping, and touch-sheet dismissal prevents z-index stacking bugs and duplicate drag physics across TOC, search, settings, and annotation drawers.
  * @adr ADR-012, ADR-058, ADR-080
  */
@@ -29,6 +29,7 @@ export interface ReaderDrawerShellProps {
   ariaLabel: string;
   closeAriaLabel?: string;
   backdropTestId?: string;
+  backdropZIndexClassName?: string;
   panelTestId?: string;
   className?: string;
   role?: 'region' | 'dialog';
@@ -44,6 +45,7 @@ export const ReaderDrawerShell: React.FC<ReaderDrawerShellProps> = ({
   ariaLabel,
   closeAriaLabel,
   backdropTestId,
+  backdropZIndexClassName = 'z-[9998]',
   panelTestId,
   className = '',
   role = 'region',
@@ -148,7 +150,10 @@ export const ReaderDrawerShell: React.FC<ReaderDrawerShellProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.fade }}
-            className="fixed inset-0 z-[9998] bg-black/40 backdrop-blur-xs sm:bg-transparent sm:backdrop-blur-none touch-none"
+            className={cn(
+              'fixed inset-0 bg-black/40 backdrop-blur-xs sm:bg-transparent sm:backdrop-blur-none touch-none',
+              backdropZIndexClassName
+            )}
             onClick={onClose}
             onTouchMove={(e) => e.preventDefault()}
             aria-hidden="true"

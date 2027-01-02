@@ -172,7 +172,7 @@ export const BookshelfRecommendationsStrip: React.FC<BookshelfRecommendationsStr
           className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4"
         >
           {Array.from({ length: 4 }).map((_, idx) => (
-            <Skeleton key={idx} className="aspect-[2/3] w-full rounded-xl" />
+            <Skeleton key={idx} className="aspect-[3/4] w-full rounded-xl" />
           ))}
         </div>
       ) : (

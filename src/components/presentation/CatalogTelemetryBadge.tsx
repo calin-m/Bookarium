@@ -86,75 +86,75 @@ export const CatalogTelemetryBadge: React.FC<CatalogTelemetryBadgeProps> = ({
   return (
     <div
       ref={badgeRef}
-      className={`group relative hidden sm:inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-mono tracking-wider transition-all border border-border min-w-[72px] sm:min-w-[78px] text-center select-none cursor-pointer focus:outline-hidden focus:ring-1 focus:ring-primary shadow-xs ${
-        isError
-          ? 'bg-destructive/10 text-destructive border-destructive/30'
-          : activeFetching
-          ? 'bg-primary/10 text-primary border-primary/30'
-          : 'bg-success/10 text-success border-success/30'
-      }`}
-      tabIndex={0}
-      role="status"
-      data-expanded={isTappedOpen}
-      aria-label={
-        isError
-          ? 'Catalog API status: Offline'
-          : activeFetching
-          ? `Fetching page ${page} from archive. Hover or click for details.`
-          : isLatencyPending
-          ? 'Catalog status: Measuring response time'
-          : `${catalogProviderLabel} status: Online, response time ${displayLatencyText}`
-      }
-      data-testid="api-status-badge"
-      onClick={() => {
-        updatePlacement();
-        setIsTappedOpen((prev) => !prev);
-      }}
-      onPointerEnter={updatePlacement}
-      onFocus={updatePlacement}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
+      className="group relative hidden sm:inline-flex items-center"
+    >
+      <button
+        type="button"
+        className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-mono tracking-wider transition-all border border-border min-w-[72px] sm:min-w-[78px] text-center select-none cursor-pointer focus:outline-hidden focus:ring-1 focus:ring-primary shadow-xs ${
+          isError
+            ? 'bg-destructive/10 text-destructive border-destructive/30'
+            : activeFetching
+            ? 'bg-primary/10 text-primary border-primary/30'
+            : 'bg-success/10 text-success border-success/30'
+        }`}
+        aria-expanded={isTappedOpen}
+        data-expanded={isTappedOpen}
+        aria-label={
+          isError
+            ? 'Catalog API status: Offline'
+            : activeFetching
+            ? `Fetching page ${page} from archive. Hover or click for details.`
+            : isLatencyPending
+            ? 'Catalog status: Measuring response time'
+            : `${catalogProviderLabel} status: Online, response time ${displayLatencyText}`
+        }
+        data-testid="api-status-badge"
+        onClick={() => {
           updatePlacement();
           setIsTappedOpen((prev) => !prev);
-        } else if (e.key === 'Escape') {
-          setIsTappedOpen(false);
-          badgeRef.current?.blur();
-        }
-      }}
-    >
-      {activeFetching ? (
-        <span
-          className="relative flex items-center justify-center w-3.5 h-3.5 shrink-0"
-          data-testid="archive-fetching-badge"
-        >
-          <span className="absolute inset-0 rounded-full border-[1.5px] border-primary/30 border-t-primary animate-spin motion-reduce:animate-none" />
-          <span className="text-[8px] font-serif font-bold italic text-primary leading-none select-none">
-            i
-          </span>
-        </span>
-      ) : (
-        <span
-          className={`w-1.5 h-1.5 rounded-full shrink-0 animate-pulse motion-reduce:animate-none ${
-            isError ? 'bg-destructive' : 'bg-success'
-          }`}
-          data-testid="api-status-dot"
-        />
-      )}
-      <span className="font-bold" data-testid="api-latency-badge">
-        {isError ? (
-          'Offline'
-        ) : activeFetching || isLatencyPending ? (
+        }}
+        onPointerEnter={updatePlacement}
+        onFocus={updatePlacement}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            setIsTappedOpen(false);
+            e.currentTarget.blur();
+          }
+        }}
+      >
+        {activeFetching ? (
           <span
-            className="inline-flex items-center tracking-widest animate-pulse motion-reduce:animate-none"
-            data-testid="api-latency-loading"
+            className="relative flex items-center justify-center w-3.5 h-3.5 shrink-0"
+            data-testid="archive-fetching-badge"
           >
-            •••
+            <span className="absolute inset-0 rounded-full border-[1.5px] border-primary/30 border-t-primary animate-spin motion-reduce:animate-none" />
+            <span className="text-[8px] font-serif font-bold italic text-primary leading-none select-none">
+              i
+            </span>
           </span>
         ) : (
-          displayLatencyText
+          <span
+            className={`w-1.5 h-1.5 rounded-full shrink-0 animate-pulse motion-reduce:animate-none ${
+              isError ? 'bg-destructive' : 'bg-success'
+            }`}
+            data-testid="api-status-dot"
+          />
         )}
-      </span>
+        <span className="font-bold" data-testid="api-latency-badge">
+          {isError ? (
+            'Offline'
+          ) : activeFetching || isLatencyPending ? (
+            <span
+              className="inline-flex items-center tracking-widest animate-pulse motion-reduce:animate-none"
+              data-testid="api-latency-loading"
+            >
+              •••
+            </span>
+          ) : (
+            displayLatencyText
+          )}
+        </span>
+      </button>
 
       {/* Compact Dual-Service Telemetry Popover Card */}
       <div

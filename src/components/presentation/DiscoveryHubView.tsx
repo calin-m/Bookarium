@@ -25,6 +25,8 @@ import { formatAuthorNames } from '@/lib/utils';
 import { resolveBookTags } from '@/lib/book-tags';
 import { resolveVerifiedAuthorHub } from '@/lib/seo-hubs';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { BackToTop } from '@/components/ui/BackToTop';
+import { PublicThemeToggleButton } from '@/components/layout/PublicShellClient';
 import { Footer } from '@/components/presentation/Footer';
 
 const ARCHIVAL_SPINE_PALETTES = [
@@ -177,11 +179,17 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
   return (
     <div className="min-h-dvh flex flex-col justify-between bg-background text-foreground transition-colors duration-theme">
       <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[10025] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-primary focus:text-primary-foreground focus:font-mono focus:text-xs focus:font-bold focus:shadow-lg focus:outline-hidden focus:ring-2 focus:ring-ring"
+        >
+          Skip to main content
+        </a>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
           <Link
             href={ROUTES.HOME}
             prefetch={false}
-            className="inline-flex items-center gap-2 hover:opacity-90 transition-opacity"
+            className="inline-flex items-center gap-2 hover:opacity-90 transition-opacity focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
           >
             <BrandLogo idPrefix="hub-nav" className="w-6 h-6" />
             <span className="text-lg font-serif font-bold tracking-tight">
@@ -189,11 +197,11 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
             </span>
           </Link>
 
-          <nav aria-label="Discovery hub navigation" className="flex items-center gap-4 text-xs font-mono uppercase tracking-wider">
+          <nav aria-label="Discovery hub navigation" className="flex flex-wrap items-center gap-2.5 sm:gap-4 text-xs font-mono uppercase tracking-wider">
             <Link
               href={ROUTES.HOME}
               prefetch={false}
-              className="text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
+              className="text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
             >
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Catalog</span>
@@ -201,22 +209,34 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
             <Link
               href={ROUTES.COMPENDIUM}
               prefetch={false}
-              className="text-muted-foreground hover:text-primary transition-colors"
+              className="text-muted-foreground hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
             >
               Compendium
             </Link>
             <Link
               href={ROUTES.GENRES}
               prefetch={false}
-              className="text-foreground hover:text-primary transition-colors"
+              className="text-foreground hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
             >
-              Genres & Languages
+              Genres &amp; Languages
             </Link>
+            <Link
+              href={`${ROUTES.HOME}?auth=sign_in`}
+              prefetch={false}
+              className="text-foreground hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+            >
+              Sign In
+            </Link>
+            <PublicThemeToggleButton />
           </nav>
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8 focus:outline-hidden"
+      >
         {/* Breadcrumbs */}
         <nav aria-label="Breadcrumb" className="text-xs font-mono text-muted-foreground flex items-center gap-1.5 flex-wrap">
           <Link href={ROUTES.HOME} prefetch={false} className="hover:text-primary transition-colors">
@@ -440,6 +460,7 @@ export const DiscoveryHubView: React.FC<DiscoveryHubViewProps> = ({
       </main>
 
       <Footer />
+      <BackToTop />
     </div>
   );
 };

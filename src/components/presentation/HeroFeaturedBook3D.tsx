@@ -1,14 +1,17 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { Sparkles, Quote, RotateCw, BookOpen, X } from 'lucide-react';
 import type { CatalogBook } from '@/types/book.types';
 import type { FeaturedHeroBook } from '@/config/featured-books';
+import { ROUTES } from '@/config/routes';
 import { Button } from '@/components/ui/Button';
 import { useBookPassageShuffle } from '@/hooks/useBookPassageShuffle';
 import { useFeaturedQuotes } from '@/hooks/queries/useBooks';
 import { usePerformanceTier } from '@/hooks/usePerformanceTier';
 import { useTouchDevice } from '@/hooks/useTouchDevice';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { resolveSpreadQuoteLayout } from '@/lib/gutenberg/passages';
 import { HeroFeaturedBook2DCard } from './HeroFeaturedBook2DCard';
 import { OpenBookLeftPageSpread } from './OpenBookLeftPageSpread';
@@ -174,6 +177,7 @@ export const HeroFeaturedBook3D: React.FC<HeroFeaturedBook3DProps> = ({
   };
 
   const isTouchDevice = useTouchDevice();
+  const { isOffline } = useNetworkStatus();
 
   const handleHoverChange = (hovered: boolean) => {
     if (typeof window !== 'undefined' && window.innerWidth < 1024) return;
@@ -294,7 +298,7 @@ export const HeroFeaturedBook3D: React.FC<HeroFeaturedBook3DProps> = ({
         '--hero-open-scale': kinematics.scale,
         '--hero-open-tx': `${kinematics.tx}px`,
       } as React.CSSProperties}
-      className={`relative group cursor-pointer book-3d-stage hero-3d-stage ${
+      className={`relative group lg:cursor-pointer book-3d-stage hero-3d-stage ${
         pinState === 'open' ? 'book-open' : pinState === 'closed' ? 'book-closed' : ''
       }`}
       onClick={handleBookClick}
@@ -454,7 +458,18 @@ export const HeroFeaturedBook3D: React.FC<HeroFeaturedBook3DProps> = ({
                 </div>
 
                 <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white leading-tight mb-1.5 text-balance">
-                  {featuredBook.title}
+                  {!isOffline ? (
+                    <Link
+                      href={ROUTES.COMPENDIUM_BOOK(featuredBook.id)}
+                      prefetch={false}
+                      onClick={(e) => e.stopPropagation()}
+                      className="hover:text-primary-200 transition-colors lg:pointer-events-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-300 rounded-xs"
+                    >
+                      {featuredBook.title}
+                    </Link>
+                  ) : (
+                    featuredBook.title
+                  )}
                 </h2>
                 <p className="text-xs font-mono uppercase tracking-wider text-stone-300">
                   {featuredBook.author} • {featuredBook.year}
@@ -472,25 +487,43 @@ export const HeroFeaturedBook3D: React.FC<HeroFeaturedBook3DProps> = ({
               </div>
 
               {/* Footer */}
-              <div className="pt-3 border-t border-white/10 flex items-center justify-between">
+              <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2">
                 <span className="text-[10px] font-mono text-emerald-400 font-bold uppercase tracking-wider">
                   {featuredBook.license}
                 </span>
-                {onReadFeaturedBook && (
+                <div className="flex items-center gap-1.5 lg:hidden">
                   <Button
-                    variant="primary"
+                    variant="outline"
                     size="chip"
-                    className="lg:hidden"
+                    disabled={isTurningLeaf || passages.length <= 1}
                     onClick={(e) => {
                       e.stopPropagation();
-                      onReadFeaturedBook(featuredBook.rawBook || featuredBook);
+                      shuffleNextPassage(e);
                     }}
-                    aria-label="Read"
+                    title="Next Passage"
+                    aria-label="Next passage"
+                    data-testid="hero-book-mobile-shuffle-btn"
+                    className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white"
                   >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    <span>Read</span>
+                    <RotateCw
+                      className={`w-3 h-3 ${isTurningLeaf ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                    />
                   </Button>
-                )}
+                  {onReadFeaturedBook && (
+                    <Button
+                      variant="primary"
+                      size="chip"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onReadFeaturedBook(featuredBook.rawBook || featuredBook);
+                      }}
+                      aria-label="Read"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>Read</span>
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -512,13 +545,13 @@ export const HeroFeaturedBook3D: React.FC<HeroFeaturedBook3DProps> = ({
 
         {/* Ambient Floor Shadow - Closed State */}
         <div
-          className={`absolute -bottom-4 left-6 right-6 h-6 bg-black/15 dark:bg-black/40 rounded-full blur-xl pointer-events-none transition-opacity duration-700 ${
+          className={`absolute -bottom-4 left-6 right-6 h-6 bg-black/15 dark:bg-black/40 sepia:bg-black/40 rounded-full blur-xl pointer-events-none transition-opacity duration-700 ${
             pinState === 'open' ? 'opacity-0' : pinState === 'closed' ? 'opacity-100' : 'group-hover:opacity-0'
           }`}
         />
         {/* Ambient Floor Shadow - Open 2-Page Spread State */}
         <div
-          className={`hidden lg:block absolute -bottom-6 -left-52 -right-12 h-8 bg-black/20 dark:bg-black/50 rounded-full blur-2xl pointer-events-none transition-opacity duration-700 ${
+          className={`hidden lg:block absolute -bottom-6 -left-52 -right-12 h-8 bg-black/20 dark:bg-black/50 sepia:bg-black/50 rounded-full blur-2xl pointer-events-none transition-opacity duration-700 ${
             pinState === 'open' ? 'opacity-100' : pinState === 'closed' ? 'opacity-0' : 'opacity-0 group-hover:opacity-100'
           }`}
         />

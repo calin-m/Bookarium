@@ -238,7 +238,7 @@ export const AccountPasswordFormCard: React.FC<AccountPasswordFormCardProps> = (
               </Alert>
             )}
             {resetEmailError && (
-              <p className="text-xs font-mono text-destructive flex items-center gap-1.5">
+              <p role="alert" className="text-xs font-mono text-destructive flex items-center gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 <span>{resetEmailError}</span>
               </p>
@@ -265,6 +265,7 @@ export const AccountPasswordFormCard: React.FC<AccountPasswordFormCardProps> = (
               <Input
                 id="new-password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => onNewPasswordChange(e.target.value)}
                 placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
@@ -274,6 +275,7 @@ export const AccountPasswordFormCard: React.FC<AccountPasswordFormCardProps> = (
               <button
                 type="button"
                 onClick={onToggleShowPassword}
+                aria-pressed={showPassword}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary rounded p-0.5"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
@@ -291,6 +293,7 @@ export const AccountPasswordFormCard: React.FC<AccountPasswordFormCardProps> = (
             <Input
               id="confirm-password"
               type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => onConfirmPasswordChange(e.target.value)}
               placeholder="Repeat new password"
@@ -302,7 +305,7 @@ export const AccountPasswordFormCard: React.FC<AccountPasswordFormCardProps> = (
 
         {/* Password Generator Feedback Pill */}
         {copiedPassword && (
-          <div className="p-2.5 rounded-lg bg-primary/10 border border-border flex items-center gap-2 text-xs font-mono text-primary animate-in fade-in duration-150">
+          <div role="status" aria-live="polite" className="p-2.5 rounded-lg bg-primary/10 border border-border flex items-center gap-2 text-xs font-mono text-primary animate-in fade-in duration-150">
             <Check className="w-3.5 h-3.5 shrink-0" />
             <span>Generated high-entropy password auto-filled and copied to clipboard!</span>
           </div>

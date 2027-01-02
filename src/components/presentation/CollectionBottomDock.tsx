@@ -99,7 +99,7 @@ export const CollectionBottomDock: React.FC<CollectionBottomDockProps> = ({
         type="button"
         onClick={onSearchToggle}
         data-testid="collection-dock-search-btn"
-        className={`p-2 rounded-full text-xs transition-all cursor-pointer ${
+        className={`w-10 h-10 flex items-center justify-center rounded-full text-xs transition-all cursor-pointer ${
           isSearchOpen || searchQuery.trim().length > 0
             ? 'bg-primary text-primary-foreground shadow-xs'
             : 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -117,7 +117,7 @@ export const CollectionBottomDock: React.FC<CollectionBottomDockProps> = ({
         type="button"
         onClick={onOpenFilters}
         data-testid="collection-dock-filters-btn"
-        className={`relative p-2 w-8 h-8 rounded-full text-xs flex items-center justify-center transition-all cursor-pointer ${
+        className={`relative w-10 h-10 rounded-full text-xs flex items-center justify-center transition-all cursor-pointer ${
           activeFilterCount > 0
             ? 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90'
             : 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -144,7 +144,7 @@ export const CollectionBottomDock: React.FC<CollectionBottomDockProps> = ({
           type="button"
           onClick={onViewModeToggle}
           data-testid="collection-dock-view-mode-btn"
-          className={`p-2 rounded-full text-xs transition-all cursor-pointer ${
+          className={`w-10 h-10 flex items-center justify-center rounded-full text-xs transition-all cursor-pointer ${
             viewMode === 'chronological'
               ? 'text-primary bg-primary/10'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -170,7 +170,7 @@ export const CollectionBottomDock: React.FC<CollectionBottomDockProps> = ({
           disabled={isDirectionDisabled}
           onClick={onDirectionToggle}
           data-testid="collection-dock-direction-btn"
-          className={`group/dockdir p-2 rounded-full text-xs transition-all cursor-pointer ${
+          className={`group/dockdir w-10 h-10 flex items-center justify-center rounded-full text-xs transition-all cursor-pointer ${
             isDirectionDisabled
               ? 'opacity-30 cursor-not-allowed text-muted-foreground'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted active:scale-95'
@@ -197,7 +197,7 @@ export const CollectionBottomDock: React.FC<CollectionBottomDockProps> = ({
             type="button"
             onClick={onLayoutModeToggle}
             data-testid="collection-dock-layout-mode-btn"
-            className={`p-2 rounded-full text-xs transition-all cursor-pointer ${
+            className={`w-10 h-10 flex items-center justify-center rounded-full text-xs transition-all cursor-pointer ${
               layoutMode === 'shelf'
                 ? 'bg-primary/10 text-primary'
                 : 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -238,7 +238,7 @@ export const CollectionBottomDock: React.FC<CollectionBottomDockProps> = ({
         disabled={isAtTop}
         aria-disabled={isAtTop}
         data-testid="collection-dock-top-btn"
-        className={`p-2 rounded-full transition-all ${
+        className={`w-10 h-10 flex items-center justify-center rounded-full transition-all ${
           isAtTop
             ? 'opacity-25 pointer-events-none text-muted-foreground'
             : 'text-muted-foreground hover:text-primary hover:bg-muted transition-colors cursor-pointer'

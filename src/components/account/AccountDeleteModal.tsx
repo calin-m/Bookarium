@@ -87,9 +87,15 @@ export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
               <p className="text-xs text-muted-foreground font-mono leading-relaxed">
                 We sent a secure deletion confirmation link to <strong className="text-foreground">{userEmail}</strong>.
               </p>
-              <p className="text-[11px] text-muted-foreground font-sans leading-relaxed pt-1">
-                Please open the email in <strong className="text-foreground">this same browser</strong> and click the link to finalize permanent deletion of your account login, deletion challenge &amp; invite throttle telemetry, bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes, habits, accolades, public profile, Reader Circle &amp; Symposium links, and offline downloads, cached covers, app-shell &amp; quote caches, and local preferences/cookies on this device.
+              <p className="text-xs text-muted-foreground font-sans leading-relaxed pt-1">
+                Please open the email in <strong className="text-foreground">this same browser</strong> and click the link to finalize permanent deletion of:
               </p>
+              <ul className="text-left text-xs text-muted-foreground font-sans leading-relaxed list-disc pl-5 space-y-1">
+                <li>Your account login, deletion challenge &amp; invite throttle telemetry</li>
+                <li>Synced bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes</li>
+                <li>Reading habits, accolades, public profile, Reader Circle &amp; Symposium links</li>
+                <li>Local offline downloads, cached covers, app-shell &amp; quote caches, and local preferences/cookies on this device</li>
+              </ul>
             </div>
             <div className="pt-2">
               <Button
@@ -115,9 +121,15 @@ export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
                 <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
                   For your security, deleting your account requires email confirmation. Clicking below will send a one-time verification link to <strong className="text-foreground">{userEmail}</strong>. Open that link in <strong className="text-foreground">this same browser</strong> to continue — your account will <strong className="text-foreground">remain active</strong> until you confirm on the next screen.
                 </p>
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Confirming deletion permanently erases your account credentials, deletion challenge &amp; invite throttle telemetry, synced bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes, reading habits &amp; streaks, accolades, public profile, Reader Circle &amp; Symposium links, and local offline downloads, cached covers, app-shell &amp; quote caches, and local preferences/cookies on this device.
+                <p className="text-xs text-muted-foreground leading-relaxed pt-0.5">
+                  Confirming deletion permanently erases:
                 </p>
+                <ul className="text-xs text-muted-foreground leading-relaxed list-disc pl-4 space-y-1">
+                  <li>Your account credentials, deletion challenge &amp; invite throttle telemetry</li>
+                  <li>Synced bookshelves, favorites, ratings, reading progress &amp; bookmarks, highlights &amp; notes</li>
+                  <li>Reading habits &amp; streaks, accolades, public profile, Reader Circle &amp; Symposium links</li>
+                  <li>Local offline downloads, cached covers, app-shell &amp; quote caches, and local preferences/cookies on this device</li>
+                </ul>
               </div>
             </div>
 
@@ -139,8 +151,8 @@ export const AccountDeleteModal: React.FC<AccountDeleteModalProps> = ({
             />
 
             {deleteError && (
-              <p className="text-xs font-mono text-destructive flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <p role="alert" className="text-xs font-mono text-destructive flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{deleteError}</span>
               </p>
             )}

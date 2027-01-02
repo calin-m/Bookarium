@@ -20,21 +20,23 @@ describe('useThemeStore', () => {
     expect(useThemeStore.getState().theme).toBe('light');
   });
 
-  it('sets sepia theme and syncs sepia DOM class', () => {
+  it('sets sepia theme and syncs sepia DOM class and theme-color meta tag', () => {
     useThemeStore.getState().setTheme('sepia');
     expect(useThemeStore.getState().theme).toBe('sepia');
     expect(document.documentElement.classList.contains('sepia')).toBe(true);
     expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#2b1d16');
   });
 
-  it('sets dark theme and syncs dark DOM class', () => {
+  it('sets dark theme and syncs dark DOM class and theme-color meta tag', () => {
     useThemeStore.getState().setTheme('dark');
     expect(useThemeStore.getState().theme).toBe('dark');
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(document.documentElement.classList.contains('sepia')).toBe(false);
+    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#0e1117');
   });
 
-  it('sets light theme and clears dark/sepia DOM classes', () => {
+  it('sets light theme and clears dark/sepia DOM classes and syncs theme-color meta tag', () => {
     useThemeStore.getState().setTheme('dark');
     expect(document.documentElement.classList.contains('dark')).toBe(true);
 
@@ -42,6 +44,7 @@ describe('useThemeStore', () => {
     expect(useThemeStore.getState().theme).toBe('light');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(document.documentElement.classList.contains('sepia')).toBe(false);
+    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#f9f8f6');
   });
 
   it('cycles theme through light -> sepia -> dark -> light', () => {

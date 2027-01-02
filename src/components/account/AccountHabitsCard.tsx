@@ -344,9 +344,14 @@ export const AccountHabitsCard: React.FC<AccountHabitsCardProps> = ({
             </div>
 
             <p className="text-xs text-muted-foreground font-sans">
-              {isMasterworkCompleted
-                ? "The Laureate's Crown achieved! 🎉 All 52 canonical volumes completed."
-                : `${remainingBooks} ${remainingBooks === 1 ? 'volume' : 'volumes'} remaining to unlock ${nextTier.title}`}
+              {isMasterworkCompleted ? (
+                <>
+                  The Laureate&apos;s Crown achieved!{' '}
+                  <span aria-hidden="true">🎉</span> All 52 canonical volumes completed.
+                </>
+              ) : (
+                `${remainingBooks} ${remainingBooks === 1 ? 'volume' : 'volumes'} remaining to unlock ${nextTier.title}`
+              )}
             </p>
           </div>
 

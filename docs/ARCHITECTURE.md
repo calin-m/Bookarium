@@ -2,8 +2,8 @@
 
 > **Auto-Generated Living Architecture**: Programmatically compiled from Source AST via `scripts/lib/ast-parser.js` (Governance Rule 2).  
 > **Fast Subsystem Index**: For a compact 1-page lookup mapping subsystems to entrypoints, modules, tables/RPCs, diagrams, ADRs, and tests, see [`CODEBASE_MAP.md`](CODEBASE_MAP.md).  
-> **Last Synchronized**: `2027-01-01`  
-> **Topology Health**: `443` Modules Analyzed • `2234` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
+> **Last Synchronized**: `2027-01-02`  
+> **Topology Health**: `443` Modules Analyzed • `2248` Static Linkages • `0` Circular Dependencies • `0` Layer Violations • `0` Orphaned Modules
 
 ---
 

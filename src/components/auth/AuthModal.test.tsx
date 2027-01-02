@@ -543,6 +543,8 @@ describe('AuthModal Component', () => {
     const dialog = screen.getByRole('dialog');
     const heading = screen.getByRole('heading', { level: 2, name: 'Welcome Back' });
 
+    expect(dialog).toHaveClass('z-[10010]');
+    expect(document.body.contains(dialog)).toBe(true);
     expect(dialog).toHaveAttribute('aria-labelledby');
     const labelledById = dialog.getAttribute('aria-labelledby');
     expect(heading).toHaveAttribute('id', labelledById);

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useId } from 'react';
 import { ShieldCheck, X, ExternalLink } from 'lucide-react';
 import { SITE_CONFIG } from '@/config/site-config';
 import { getReaderTheme } from '@/config/reader-themes';
@@ -34,6 +34,7 @@ export const GutenbergInfoModal: React.FC<GutenbergInfoModalProps> = ({
   subjects = [],
   bookshelves = [],
 }) => {
+  const headingId = useId();
   const activeTheme = getReaderTheme(theme);
   const contentAdvisory = evaluateContentAdvisory(subjects, bookshelves);
 
@@ -41,6 +42,7 @@ export const GutenbergInfoModal: React.FC<GutenbergInfoModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
+      ariaLabelledBy={headingId}
       showCloseButton={false}
       backdropTestId="gutenberg-info-modal-backdrop"
       maxWidth="md"
@@ -58,7 +60,7 @@ export const GutenbergInfoModal: React.FC<GutenbergInfoModalProps> = ({
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>Public Domain Masterwork</span>
           </div>
-          <h3 className="text-lg font-serif font-bold text-inherit">
+          <h3 id={headingId} className="text-lg font-serif font-bold text-inherit">
             {title}
           </h3>
           <p className={`text-sm font-mono ${activeTheme.textMuted}`}>

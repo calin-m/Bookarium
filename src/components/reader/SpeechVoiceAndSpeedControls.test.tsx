@@ -43,7 +43,7 @@ describe('SpeechVoiceAndSpeedControls', () => {
     fireEvent.click(rateBtn);
     expect(rateBtn).toHaveAttribute('aria-expanded', 'true');
 
-    fireEvent.click(screen.getByRole('button', { name: '1.5x' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '1.5x' }));
     expect(onRateChange).toHaveBeenCalledWith(1.5);
     expect(rateBtn).toHaveAttribute('aria-expanded', 'false');
   });
@@ -105,5 +105,40 @@ describe('SpeechVoiceAndSpeedControls', () => {
     expect(rateBtn).toHaveAttribute('aria-expanded', 'true');
     fireEvent.pointerDown(document.body);
     expect(rateBtn).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('supports ArrowDown open and Arrow/Home/End roving keyboard navigation inside playback speed menu', () => {
+    render(
+      <SpeechVoiceAndSpeedControls
+        theme="light"
+        rate={1}
+        availableVoices={[]}
+        naturalVoices={[]}
+        standardVoices={[]}
+        selectedVoice={null}
+        onVoiceChange={vi.fn()}
+        onRateChange={vi.fn()}
+      />
+    );
+
+    const rateBtn = screen.getByRole('button', { name: 'Speech rate: 1x' });
+    fireEvent.keyDown(rateBtn, { key: 'ArrowDown' });
+    expect(rateBtn).toHaveAttribute('aria-expanded', 'true');
+
+    const menu = screen.getByRole('menu', { name: 'Playback speed' });
+    const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+    expect(items.length).toBeGreaterThanOrEqual(3);
+
+    items[0].focus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(menu, { key: 'End' });
+    expect(document.activeElement).toBe(items[items.length - 1]);
+    fireEvent.keyDown(menu, { key: 'Home' });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(menu, { key: 'Tab' });
+    expect(document.activeElement).toBe(items[0]);
   });
 });

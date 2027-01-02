@@ -913,7 +913,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
     );
   }
 
-  const articlePaddingClass = `px-5 sm:px-14 md:px-16 pt-[calc(7.5rem+env(safe-area-inset-top,0px))] sm:pt-[calc(9rem+env(safe-area-inset-top,0px))] ${
+  const articlePaddingClass = `pl-8 pr-5 sm:px-14 md:px-16 pt-[calc(7.5rem+env(safe-area-inset-top,0px))] sm:pt-[calc(9rem+env(safe-area-inset-top,0px))] ${
     isSpeechOpen || highlightedSentence
       ? 'pb-[calc(11.5rem+env(safe-area-inset-bottom,0px))] sm:pb-[calc(12.5rem+env(safe-area-inset-bottom,0px))]'
       : 'pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] lg:pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]'
@@ -930,9 +930,11 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
 
   return (
     <main
+      id="main-content"
+      tabIndex={-1}
       ref={mainRef}
       data-brightness={brightness}
-      className={`relative flex-1 h-full w-full overflow-x-clip overflow-y-scroll overscroll-y-contain transition-colors duration-theme select-text touch-pan-y ${activeTheme.surface} ${activeTheme.scrollbarClass}`}
+      className={`relative flex-1 h-full w-full overflow-x-clip overflow-y-scroll overscroll-y-contain transition-colors duration-theme select-text touch-pan-y focus:outline-hidden ${activeTheme.surface} ${activeTheme.scrollbarClass}`}
       role="main"
       onScroll={(e) => {
         if (!isFlipping3dRef.current) {
@@ -956,25 +958,27 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
       }}
     >
       {/* Floating Font Size Zoom HUD Pill */}
-      <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
+      <div className="fixed top-[calc(5.75rem+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-[10002] pointer-events-none">
         <AnimatePresence>
           {zoomFeedback?.visible && (
             <motion.div
               key="font-zoom-hud"
               data-testid="font-zoom-hud"
+              role="status"
+              aria-live="polite"
               initial={{ opacity: 0, scale: 0.94, y: -4 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: -4 }}
               transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.smooth }}
-              className="px-4 py-2 rounded-full bg-stone-900/90 text-white dark:bg-stone-100/95 dark:text-stone-900 shadow-2xl border border-white/20 font-mono text-xs font-bold flex items-center gap-2 pointer-events-none"
+              className="px-4 py-2 rounded-full bg-stone-900/90 text-white dark:bg-stone-100/95 dark:text-stone-900 sepia:bg-[#fef6eb]/95 sepia:text-[#2b1d16] shadow-2xl border border-white/20 font-mono text-xs font-bold flex items-center gap-2 pointer-events-none"
             >
-              <ZoomIn className="w-3.5 h-3.5 text-primary-400 dark:text-primary-600" />
+              <ZoomIn className="w-3.5 h-3.5 text-primary-400 dark:text-primary-600 sepia:text-amber-700" aria-hidden="true" />
               <span>Font Size: {zoomFeedback.size}px</span>
               {zoomFeedback.size === READER_FONT_CONFIG.MIN_SIZE && (
-                <span className="text-[10px] text-amber-400 font-bold uppercase">(Min)</span>
+                <span className="text-[10px] text-amber-300 dark:text-amber-700 sepia:text-amber-800 font-bold uppercase">(Min)</span>
               )}
               {zoomFeedback.size === READER_FONT_CONFIG.MAX_SIZE && (
-                <span className="text-[10px] text-amber-400 font-bold uppercase">(Max)</span>
+                <span className="text-[10px] text-amber-300 dark:text-amber-700 sepia:text-amber-800 font-bold uppercase">(Max)</span>
               )}
             </motion.div>
           )}
@@ -1138,6 +1142,27 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                       onEmitRowChange={emitUserBookmarkRowChange}
                     />
                   )}
+                {isBookmarkOnRight &&
+                  onBookmarkRowChange &&
+                  (contentToDisplay || (isRichMode && richPageNodes && richPageNodes.length > 0)) && (
+                    <div
+                      data-testid="reader-bookmark-rail-left"
+                      data-prevent-swipe
+                      aria-hidden="true"
+                      title="Click to snap reading bookmark to this line"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const rect = contentBodyRef.current?.getBoundingClientRect();
+                        const nextRow = rect
+                          ? Math.max(0, Math.floor((e.clientY - rect.top) / Math.max(16, lineStepPx)))
+                          : 0;
+                        onBookmarkRowChange(nextRow, undefined, { targetChapterPage: chapterPage });
+                      }}
+                      className="absolute right-full mr-0 top-0 bottom-0 w-10 sm:w-12 z-10 cursor-pointer group/rail select-none"
+                    >
+                      <div className="mx-auto h-full w-px bg-transparent group-hover/rail:bg-primary/20 transition-colors" />
+                    </div>
+                  )}
 
                 {!isAdjustingOnRight &&
                   adjustingAnnotation &&
@@ -1245,6 +1270,7 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                         (isRichMode && rightRichPageNodes && rightRichPageNodes.length > 0)) && (
                         <ReaderRowBookmark
                           bookmarkElRef={bookmarkElRef}
+                          side="right"
                           effectiveStartRow={effectiveStartRow}
                           effectiveEndRow={effectiveEndRow}
                           bookmarkSpanRows={bookmarkSpanRows}
@@ -1257,6 +1283,28 @@ export const ReaderSurface: React.FC<ReaderSurfaceProps> = ({
                           onStartDrag={handleStartBookmarkDrag}
                           onEmitRowChange={emitUserBookmarkRowChange}
                         />
+                      )}
+                    {!isBookmarkOnRight &&
+                      onBookmarkRowChange &&
+                      (rightContentToDisplay ||
+                        (isRichMode && rightRichPageNodes && rightRichPageNodes.length > 0)) && (
+                        <div
+                          data-testid="reader-bookmark-rail-right"
+                          data-prevent-swipe
+                          aria-hidden="true"
+                          title="Click to snap reading bookmark to this line"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rect = rightContentBodyRef.current?.getBoundingClientRect();
+                            const nextRow = rect
+                              ? Math.max(0, Math.floor((e.clientY - rect.top) / Math.max(16, lineStepPx)))
+                              : 0;
+                            onBookmarkRowChange(nextRow, undefined, { targetChapterPage: rightChapterPage });
+                          }}
+                          className="absolute left-full ml-0 top-0 bottom-0 w-10 sm:w-12 z-10 cursor-pointer group/rail select-none"
+                        >
+                          <div className="mx-auto h-full w-px bg-transparent group-hover/rail:bg-primary/20 transition-colors" />
+                        </div>
                       )}
 
                     {isAdjustingOnRight &&

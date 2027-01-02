@@ -29,9 +29,19 @@ const CREDIT_LINKS = [
   { href: SITE_CONFIG.GOOGLE_ANTIGRAVITY, label: 'Google Antigravity (AI Co-Engineer)' },
 ] as const;
 
-export const Footer: React.FC = () => {
+export interface FooterProps {
+  hasFloatingDock?: boolean;
+}
+
+export const Footer: React.FC<FooterProps> = ({ hasFloatingDock = false }) => {
   return (
-    <footer className="w-full border-t border-border bg-muted text-foreground pt-10 sm:pt-14 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-5 transition-colors duration-theme">
+    <footer
+      className={`w-full border-t border-border bg-muted text-foreground pt-10 sm:pt-14 ${
+        hasFloatingDock
+          ? 'pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))]'
+          : 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))]'
+      } sm:pb-5 transition-colors duration-theme`}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 md:gap-10">
 
@@ -41,7 +51,7 @@ export const Footer: React.FC = () => {
               href={SITE_CONFIG.GITHUB_REPO}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 group hover:opacity-90 transition-opacity"
+              className="inline-flex items-center gap-2 group hover:opacity-90 transition-opacity focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
               aria-label="Bookarium GitHub repository"
             >
               <div className="w-7 h-7 flex items-center justify-center group-hover:scale-105 transition-transform">
@@ -54,13 +64,14 @@ export const Footer: React.FC = () => {
               <span className="text-xl font-serif font-bold text-foreground group-hover:text-primary transition-colors">
                 {SITE_CONFIG.LOGO_TEXT}
               </span>
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed font-sans">
               A free online library of 78,000+ classic public domain books from Project Gutenberg—read in your browser or save copies for offline reading, with no accounts or paywalls.
             </p>
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-1.5 text-xs text-success font-mono font-medium">
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>100% Public Domain • Zero API Keys Required</span>
               </div>
               <p className="text-[11px] font-sans text-muted-foreground leading-snug">
@@ -80,7 +91,7 @@ export const Footer: React.FC = () => {
                   <Link
                     href={item.href}
                     prefetch={false}
-                    className="hover:text-primary transition-colors inline-block py-1 underline-offset-4 hover:underline"
+                    className="hover:text-primary transition-colors inline-block py-1 underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
                   >
                     {item.label}
                   </Link>
@@ -100,7 +111,7 @@ export const Footer: React.FC = () => {
                   <Link
                     href={ROUTES.GENRE(col.slug)}
                     prefetch={false}
-                    className="hover:text-primary transition-colors inline-block py-1 underline-offset-4 hover:underline"
+                    className="hover:text-primary transition-colors inline-block py-1 underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
                   >
                     {col.anchorText}
                   </Link>
@@ -120,7 +131,7 @@ export const Footer: React.FC = () => {
                   <Link
                     href={item.href}
                     prefetch={false}
-                    className="text-foreground hover:text-primary transition-colors inline-block py-1 underline-offset-4 hover:underline"
+                    className="text-foreground hover:text-primary transition-colors inline-block py-1 underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
                   >
                     {item.label}
                   </Link>
@@ -146,10 +157,11 @@ export const Footer: React.FC = () => {
                 href={item.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-primary transition-colors inline-flex items-center gap-1 py-1 underline-offset-4 hover:underline"
+                className="hover:text-primary transition-colors inline-flex items-center gap-1 py-1 underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
               >
                 <span>{item.label}</span>
-                <ExternalLink className="w-3 h-3 text-muted-foreground shrink-0" />
+                <span className="sr-only"> (opens in a new tab)</span>
+                <ExternalLink className="w-3 h-3 text-muted-foreground shrink-0" aria-hidden="true" />
               </a>
             ))}
           </div>
@@ -163,15 +175,16 @@ export const Footer: React.FC = () => {
               href={SITE_CONFIG.GITHUB_REPO}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-primary underline-offset-4 hover:underline transition-colors font-medium text-foreground"
+              className="hover:text-primary underline-offset-4 hover:underline transition-colors font-medium text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
             >
               {SITE_CONFIG.NAME}
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>
             . Designed for Literature.
           </div>
           <div className="flex items-center justify-center sm:justify-end gap-1 text-center sm:text-right">
             <span>{SITE_CONFIG.TAGLINE}</span>
-            <Heart className="w-3 h-3 text-destructive fill-current ml-1" />
+            <Heart className="w-3 h-3 text-destructive fill-current ml-1" aria-hidden="true" />
           </div>
         </div>
 

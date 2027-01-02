@@ -13,11 +13,14 @@ describe('NotFound Component (404)', () => {
     expect(screen.getByText(/error 404/i)).toBeInTheDocument();
     expect(screen.getByText(/charles dickens/i)).toBeInTheDocument();
 
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
     const catalogLink = screen.getByRole('link', { name: /explore public catalog/i });
     expect(catalogLink).toHaveAttribute('href', ROUTES.CATALOG);
+    expect(catalogLink.querySelector('button')).toBeNull();
 
     const bookshelfLink = screen.getByRole('link', { name: /my bookshelf/i });
     expect(bookshelfLink).toHaveAttribute('href', ROUTES.BOOKSHELF);
+    expect(bookshelfLink.querySelector('button')).toBeNull();
     expect(screen.getByRole('heading', { name: /lost in the stacks/i }).closest('.rounded-3xl')).toBeInTheDocument();
   });
 });

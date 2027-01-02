@@ -498,6 +498,94 @@ describe('GlobalTitleTooltip', () => {
       window.dispatchEvent(new CustomEvent('bookarium:book-link-copied', { detail: {} }));
     });
   });
+
+  it('links aria-describedby to the live tooltip id, restores pre-existing tokens, and preserves copy confirmation on Enter/Space', () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    render(
+      <div>
+        <GlobalTitleTooltip delayMs={100} />
+        <button
+          type="button"
+          data-testid="described-copy-btn"
+          data-copy-book-id="84"
+          data-tooltip="Frankenstein — by Shelley, Mary"
+          aria-describedby="hint-existing"
+        >
+          Frankenstein
+        </button>
+        <span id="hint-existing">Existing hint</span>
+      </div>
+    );
+
+    const btn = screen.getByTestId('described-copy-btn');
+    fireEvent.focusIn(btn);
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+
+    const tooltip = screen.getByTestId('global-cursor-tooltip');
+    expect(tooltip.id).toBeTruthy();
+    expect(btn.getAttribute('aria-describedby')).toBe(`hint-existing ${tooltip.id}`);
+
+    // Enter triggers copy feedback event and must NOT dismiss tooltip
+    fireEvent.keyDown(btn, { key: 'Enter' });
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('bookarium:book-link-copied', { detail: { bookId: '84' } })
+      );
+    });
+    expect(screen.getByTestId('global-cursor-tooltip')).toHaveTextContent('Copied link to book!');
+
+    // Escape dismisses tooltip and restores original aria-describedby
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('global-cursor-tooltip')).not.toBeInTheDocument();
+    expect(btn.getAttribute('aria-describedby')).toBe('hint-existing');
+  });
+
+  it('clears active tooltip on focusOut outside active element and preserves tooltip on internal focusOut', () => {
+    render(
+      <div>
+        <GlobalTitleTooltip delayMs={100} />
+        <button data-testid="outer-btn" data-tooltip="Outer Tooltip">
+          <span data-testid="inner-span">Inner</span>
+        </button>
+        <button data-testid="other-btn">Other</button>
+      </div>
+    );
+
+    const outer = screen.getByTestId('outer-btn');
+    const inner = screen.getByTestId('inner-span');
+    const other = screen.getByTestId('other-btn');
+
+    fireEvent.focusIn(outer);
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
+    expect(screen.getByTestId('global-cursor-tooltip')).toHaveTextContent('Outer Tooltip');
+
+    // Moving focus to a child stays open
+    fireEvent.focusOut(outer, { relatedTarget: inner });
+    expect(screen.getByTestId('global-cursor-tooltip')).toBeInTheDocument();
+
+    // Moving focus outside dismisses tooltip
+    fireEvent.focusOut(outer, { relatedTarget: other });
+    expect(screen.queryByTestId('global-cursor-tooltip')).not.toBeInTheDocument();
+
+    // Hover nested span then move out to same outer stays open
+    fireEvent.mouseOver(outer, { clientX: 50, clientY: 50 });
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
+    fireEvent.mouseOut(outer, { relatedTarget: inner });
+    expect(screen.getByTestId('global-cursor-tooltip')).toBeInTheDocument();
+    fireEvent.mouseOut(outer, { relatedTarget: other });
+    expect(screen.queryByTestId('global-cursor-tooltip')).not.toBeInTheDocument();
+  });
 });
 
 

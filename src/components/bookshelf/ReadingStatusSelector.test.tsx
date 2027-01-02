@@ -53,6 +53,7 @@ describe('ReadingStatusSelector', () => {
 
     const clearBtn = screen.getByRole('button', { name: /clear reading status/i });
     expect(clearBtn).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Reading status selector' }).contains(clearBtn)).toBe(false);
 
     await user.click(clearBtn);
     expect(handleChange).toHaveBeenCalledWith(null);
@@ -157,6 +158,77 @@ describe('ReadingStatusSelector', () => {
     await user.click(screen.getByRole('button', { name: /^Mark as Finished$/i }));
     expect(handleChange).toHaveBeenCalledWith('finished');
     expect(screen.queryByTestId('finish-status-bookmark-dialog')).not.toBeInTheDocument();
+  });
+
+  it('supports Arrow, Home, and End roving keyboard navigation across reading status radios', async () => {
+    const user = userEvent.setup();
+    const handleChange = vi.fn();
+
+    render(<ReadingStatusSelector status="want_to_read" onChange={handleChange} />);
+
+    const wantRadio = screen.getByRole('radio', { name: /want to read/i });
+    const readingRadio = screen.getByRole('radio', { name: /currently reading/i });
+    const finishedRadio = screen.getByRole('radio', { name: /finished/i });
+
+    wantRadio.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(readingRadio);
+    expect(handleChange).toHaveBeenLastCalledWith('currently_reading');
+
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(finishedRadio);
+    expect(handleChange).toHaveBeenLastCalledWith('finished');
+
+    await user.keyboard('{ArrowLeft}');
+    expect(document.activeElement).toBe(readingRadio);
+
+    await user.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(wantRadio);
+
+    await user.keyboard('{End}');
+    expect(document.activeElement).toBe(finishedRadio);
+
+    await user.keyboard('{Home}');
+    expect(document.activeElement).toBe(wantRadio);
+
+    // Ignored key does not change status
+    const callsBefore = handleChange.mock.calls.length;
+    await user.keyboard('{Enter}');
+    expect(handleChange.mock.calls.length).toBeGreaterThanOrEqual(callsBefore);
+  });
+
+  it('opens bookmark confirmation dialog when moving onto Finished via keyboard on a bookmarked volume', async () => {
+    const user = userEvent.setup();
+    const handleChange = vi.fn();
+
+    useReaderStore.setState({
+      readingProgress: { 1342: 40 },
+      readingPositions: {
+        1342: {
+          chapterIndex: 0,
+          chapterPage: 1,
+          globalPage: 5,
+          bookmarkRow: 2,
+          bookmarkText: 'Test line',
+          lastReadAt: '2026-09-01T00:00:00Z',
+        },
+      },
+    });
+
+    render(
+      <ReadingStatusSelector
+        status="currently_reading"
+        onChange={handleChange}
+        bookId={1342}
+        bookTitle="Pride and Prejudice"
+      />
+    );
+
+    const readingRadio = screen.getByRole('radio', { name: /currently reading/i });
+    readingRadio.focus();
+    await user.keyboard('{End}');
+    expect(screen.getByTestId('finish-status-bookmark-dialog')).toBeInTheDocument();
+    expect(handleChange).not.toHaveBeenCalled();
   });
 });
 

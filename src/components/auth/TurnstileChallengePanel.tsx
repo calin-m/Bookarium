@@ -104,7 +104,9 @@ export const TurnstileChallengePanel: React.FC<TurnstileChallengePanelProps> = (
       />
 
       {errorMessage && (
-        <p className="text-[11px] font-mono text-destructive text-center">{errorMessage}</p>
+        <p role="alert" className="text-[11px] font-mono text-destructive text-center">
+          {errorMessage}
+        </p>
       )}
     </div>
   );

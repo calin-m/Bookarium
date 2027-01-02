@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -83,27 +84,51 @@ export const BottomSheetDrawerShell: React.FC<
 }) => {
   const resolvedActiveCount = activeFilterCount ?? activeCount ?? 0;
   const sheetDialogRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
 
   useDialogFocusTrap({
     isOpen,
     containerRef: sheetDialogRef,
     onClose,
-    autoFocus: false,
+    autoFocus: 'container',
+    lockBodyScroll: false,
+    inertBackground: true,
   });
 
-  return (
+  useEffect(() => {
+    if (!isOpen) return;
+    const backdropEl = backdropRef.current;
+    if (!backdropEl) return;
+    const preventScrollBleed = (e: Event) => {
+      e.preventDefault();
+    };
+    backdropEl.addEventListener('touchmove', preventScrollBleed, { passive: false });
+    backdropEl.addEventListener('wheel', preventScrollBleed, { passive: false });
+    return () => {
+      backdropEl.removeEventListener('touchmove', preventScrollBleed);
+      backdropEl.removeEventListener('wheel', preventScrollBleed);
+    };
+  }, [isOpen]);
+
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <div
           ref={sheetDialogRef}
-          className="fixed inset-0 z-50 flex flex-col justify-end pointer-events-none overflow-hidden [contain:strict]"
+          tabIndex={-1}
+          className="fixed inset-0 z-[10010] flex flex-col justify-end pointer-events-none overflow-hidden [contain:strict] focus:outline-hidden"
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
           data-testid={dialogTestId}
         >
-          {/* Click-outside backdrop with 0-raster GPU crossfade & background scroll intercept */}
+          {/* Click-outside backdrop with 0-raster GPU crossfade & non-passive scroll bleed guard */}
           <motion.div
+            ref={backdropRef}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -111,8 +136,6 @@ export const BottomSheetDrawerShell: React.FC<
             style={{ willChange: 'opacity' }}
             className="fixed inset-0 bg-black/60 pointer-events-auto touch-none"
             onClick={onClose}
-            onTouchMove={(e) => e.preventDefault()}
-            onWheel={(e) => e.preventDefault()}
             aria-hidden="true"
             data-testid={backdropTestId}
           />
@@ -139,12 +162,12 @@ export const BottomSheetDrawerShell: React.FC<
                   {icon}
                 </div>
                 <div>
-                  <h3
+                  <h2
                     id={titleId}
                     className="font-serif font-bold text-base sm:text-lg leading-tight text-foreground"
                   >
                     {title}
-                  </h3>
+                  </h2>
                   <p className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
                     {subtitle}
                   </p>
@@ -199,6 +222,7 @@ export const BottomSheetDrawerShell: React.FC<
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };

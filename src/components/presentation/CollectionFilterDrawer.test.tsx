@@ -228,4 +228,33 @@ describe('CollectionFilterDrawer', () => {
     expect(activeDirection.className).toContain('bg-foreground text-background');
     expect(activeDirection.querySelectorAll('svg')).toHaveLength(1);
   });
+
+  it('supports Arrow, Home, and End roving keyboard navigation inside drawer radiogroups', () => {
+    const onSortChange = vi.fn();
+    render(
+      <CollectionFilterDrawer
+        {...defaultProps}
+        selectedSort="recent"
+        onSortChange={onSortChange}
+      />
+    );
+
+    const activeSort = screen.getByTestId('filter-sort-recent');
+    const sortGroup = activeSort.closest('[role="radiogroup"]')!;
+    const radios = Array.from(sortGroup.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+    expect(radios.length).toBeGreaterThanOrEqual(2);
+
+    radios[0].focus();
+    fireEvent.keyDown(radios[0], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(radios[1]);
+    fireEvent.keyDown(radios[1], { key: 'ArrowDown' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    fireEvent.keyDown(document.activeElement!, { key: 'End' });
+    expect(document.activeElement).toBe(radios[radios.length - 1]);
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    expect(document.activeElement).toBe(radios[0]);
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+    expect(onSortChange).toHaveBeenCalled();
+  });
 });

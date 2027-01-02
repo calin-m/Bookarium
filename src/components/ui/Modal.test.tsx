@@ -87,10 +87,41 @@ describe('Modal component', () => {
     const dialog = screen.getByRole('dialog');
 
     expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveClass('z-[10010]');
     expect(dialog).toHaveAttribute('data-no-swipe');
     expect(wrapper.contains(dialog)).toBe(false);
     expect(document.body.contains(dialog)).toBe(true);
     expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('supports custom zIndexClassName, ariaLabel, and ariaLabelledBy overrides', () => {
+    const { rerender } = render(
+      <Modal
+        isOpen={true}
+        onClose={() => {}}
+        ariaLabel="Custom Unnamed Modal"
+        zIndexClassName="z-[10015]"
+        showCloseButton={false}
+      >
+        <div>Body</div>
+      </Modal>
+    );
+
+    const namedDialog = screen.getByRole('dialog', { name: 'Custom Unnamed Modal' });
+    expect(namedDialog).toHaveClass('z-[10015]');
+
+    rerender(
+      <Modal
+        isOpen={true}
+        onClose={() => {}}
+        ariaLabelledBy="external-modal-heading"
+        showCloseButton={false}
+      >
+        <h3 id="external-modal-heading">External Heading</h3>
+      </Modal>
+    );
+
+    expect(screen.getByRole('dialog', { name: 'External Heading' })).toBeInTheDocument();
   });
 
   it('binds dynamic unique useId to dialog title and aria-labelledby', () => {

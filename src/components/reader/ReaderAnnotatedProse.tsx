@@ -44,7 +44,7 @@ export const ReaderSectionBanner: React.FC<ReaderSectionBannerProps> = ({
   if (sectionIndex === 0 && (bookTitle || bookAuthor)) {
     return (
       <header className={`mb-12 pb-8 border-b text-center ${borderClassName}`}>
-        <span className="inline-block text-[10px] sm:text-[11px] font-mono uppercase tracking-widest text-primary-600 dark:text-primary-400 font-bold mb-3 px-2.5 py-0.5 rounded-full border border-primary-500/30">
+        <span className="inline-block text-[10px] sm:text-[11px] font-mono uppercase tracking-widest text-primary-600 dark:text-primary-400 sepia:text-amber-400 font-bold mb-3 px-2.5 py-0.5 rounded-full border border-primary-500/30">
           Public Domain Edition • Project Gutenberg Source
         </span>
         <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-inherit mb-3">
@@ -59,7 +59,7 @@ export const ReaderSectionBanner: React.FC<ReaderSectionBannerProps> = ({
   if (sectionTitle) {
     return (
       <header className={`mb-10 pb-6 border-b text-center ${borderClassName}`}>
-        <span className="text-[11px] font-mono uppercase tracking-widest text-primary-600 dark:text-primary-400 font-bold block mb-2">
+        <span className="text-[11px] font-mono uppercase tracking-widest text-primary-600 dark:text-primary-400 sepia:text-amber-400 font-bold block mb-2">
           Section {sectionIndex + 1} of {totalChapters}
         </span>
         <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-inherit">
@@ -135,7 +135,7 @@ export const ReaderAnnotatedProse: React.FC<ReaderAnnotatedProseProps> = ({
       return rawSlice;
     }
     const nestedContrastClass = isInsideAnnotation
-      ? 'ring-1 ring-inset ring-primary-600/45 dark:ring-primary-400/45 font-medium'
+      ? 'ring-1 ring-inset ring-primary-600/45 dark:ring-primary-400/45 sepia:ring-amber-400/45 font-medium'
       : '';
 
     return (
@@ -182,10 +182,53 @@ export const ReaderAnnotatedProse: React.FC<ReaderAnnotatedProseProps> = ({
     const hasOverlap = Boolean(span.selfAnnotation && span.fellowAnnotation);
 
     const highlightClass = isFellowOnly
-      ? 'bg-amber-500/15 border-b-2 border-dashed border-amber-600/75 dark:border-amber-400/75 rounded-xs px-0.5 cursor-pointer transition-colors hover:bg-amber-500/25 text-inherit'
+      ? 'bg-amber-500/15 border-b-2 border-dashed border-amber-600/75 dark:border-amber-400/75 sepia:border-amber-400/75 rounded-xs px-0.5 cursor-pointer transition-colors hover:bg-amber-500/25 text-inherit'
       : hasOverlap
-      ? 'py-[3.5px] px-0.5 bg-amber-500/20 dark:bg-amber-500/25 border-b-2 border-dashed border-amber-600/85 dark:border-amber-400/85 rounded-xs cursor-pointer transition-colors text-inherit'
+      ? 'py-[3.5px] px-0.5 bg-amber-500/20 dark:bg-amber-500/25 border-b-2 border-dashed border-amber-600/85 dark:border-amber-400/85 sepia:border-amber-400/85 rounded-xs cursor-pointer transition-colors text-inherit'
       : colorConfig.surfaceHighlightClass;
+
+    const openHighlight = (targetEl: HTMLElement) => {
+      const rect = targetEl.getBoundingClientRect();
+      const pos = {
+        top: rect.top,
+        bottom: rect.bottom,
+        left: rect.left + rect.width / 2,
+      };
+      if (hasOverlap && span.selfAnnotation && span.fellowAnnotation) {
+        onSelectAnnotation?.(span.selfAnnotation, pos, span.fellowAnnotation);
+      } else {
+        onSelectAnnotation?.(span.annotation, pos);
+      }
+    };
+
+    const interactiveMarkProps = isOverlayPreview
+      ? {}
+      : {
+          role: 'button' as const,
+          tabIndex: 0,
+          'aria-label': isFellowOnly
+            ? 'View fellow highlight'
+            : hasOverlap
+              ? 'View your highlight and fellow note'
+              : 'Edit highlight',
+          onClick: (e: React.MouseEvent<HTMLElement>) => {
+            e.stopPropagation();
+            // If the user has an active non-collapsed text selection (e.g. dragged to select text inside <mark>),
+            // allow handleSelection to handle it without being clobbered by whole-annotation click.
+            const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+            if (sel && !sel.isCollapsed && sel.toString().trim().length >= 2) {
+              return;
+            }
+            openHighlight(e.currentTarget);
+          },
+          onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              openHighlight(e.currentTarget);
+            }
+          },
+        };
 
     elements.push(
       <mark
@@ -203,32 +246,12 @@ export const ReaderAnnotatedProse: React.FC<ReaderAnnotatedProseProps> = ({
         data-annotation-color={span.annotation.color}
         data-fellow-username={span.fellowAnnotation?.fellowUsername}
         data-fellow-display-name={span.fellowAnnotation?.fellowDisplayName}
-        onClick={
+        {...interactiveMarkProps}
+        className={
           isOverlayPreview
-            ? undefined
-            : (e) => {
-                e.stopPropagation();
-                // If the user has an active non-collapsed text selection (e.g. dragged to select text inside <mark>),
-                // allow handleSelection to handle it without being clobbered by whole-annotation click.
-                const sel = typeof window !== 'undefined' ? window.getSelection() : null;
-                if (sel && !sel.isCollapsed && sel.toString().trim().length >= 2) {
-                  return;
-                }
-
-                const rect = e.currentTarget.getBoundingClientRect();
-                const pos = {
-                  top: rect.top,
-                  bottom: rect.bottom,
-                  left: rect.left + rect.width / 2,
-                };
-                if (hasOverlap && span.selfAnnotation && span.fellowAnnotation) {
-                  onSelectAnnotation?.(span.selfAnnotation, pos, span.fellowAnnotation);
-                } else {
-                  onSelectAnnotation?.(span.annotation, pos);
-                }
-              }
+            ? highlightClass
+            : `${highlightClass} focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary`
         }
-        className={highlightClass}
       >
         {hasOverlap ? (
           <span
@@ -257,7 +280,7 @@ export const ReaderAnnotatedProse: React.FC<ReaderAnnotatedProseProps> = ({
             data-testid={
               isOverlayPreview ? 'curl-fellow-highlight-badge' : 'fellow-highlight-badge'
             }
-            className="ml-0.5 inline-flex items-center px-1 py-0 rounded text-[9px] font-mono font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 select-none"
+            className="ml-0.5 inline-flex items-center px-1 py-0 rounded text-[9px] font-mono font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 sepia:text-amber-300 border border-amber-500/30 select-none"
           >
             {span.fellowAnnotation.fellowDisplayName || `@${span.fellowAnnotation.fellowUsername}`}
           </sup>

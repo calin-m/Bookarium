@@ -95,7 +95,14 @@ export const PublicProfileTelemetrySection: React.FC<PublicProfileTelemetrySecti
                 {habits.completed_books_count} / {habits.annual_goal}
               </span>
             </div>
-            <div className="w-full h-3 bg-muted rounded-full overflow-hidden border border-border">
+            <div
+              role="progressbar"
+              aria-label={`Annual reading challenge: ${habits.completed_books_count} of ${habits.annual_goal} volumes read`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.min(100, Math.round((habits.completed_books_count / habits.annual_goal) * 100))}
+              className="w-full h-3 bg-muted rounded-full overflow-hidden border border-border"
+            >
               <div
                 className="h-full bg-gradient-to-r from-emerald-600 to-primary rounded-full transition-all duration-500"
                 style={{

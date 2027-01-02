@@ -101,7 +101,16 @@ describe('Footer component', () => {
     expect(copyrightText).toHaveClass('text-center', 'sm:text-left');
 
     const wikidataLink = screen.getByRole('link', { name: /Wikidata Knowledge Graph/i });
-    expect(wikidataLink).toHaveClass('py-1');
+    expect(wikidataLink).toHaveClass('py-1', 'focus-visible:ring-2');
+    expect(wikidataLink).toHaveTextContent(/\(opens in a new tab\)/i);
     expect(screen.getByTestId('brand-monogram-icon')).toHaveAttribute('viewBox', '30 38 456 456');
+  });
+
+  it('adds mobile bottom dock clearance when hasFloatingDock is true', () => {
+    const { container } = render(<Footer hasFloatingDock />);
+    expect(container.querySelector('footer')).toHaveClass(
+      'pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))]',
+      'sm:pb-5'
+    );
   });
 });

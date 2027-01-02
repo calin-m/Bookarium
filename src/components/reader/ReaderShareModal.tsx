@@ -368,6 +368,7 @@ export const ReaderShareModal: React.FC<ReaderShareModalProps> = ({
       ariaLabel="Share Book & Reading Card"
       closeAriaLabel="Close Share Dialog"
       backdropTestId="reader-share-backdrop"
+      backdropZIndexClassName="z-[10004]"
       panelTestId="reader-share-modal"
       className="z-[10005] max-h-[92dvh] p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:p-4 sm:top-[calc(4.25rem+env(safe-area-inset-top,0px))] sm:max-h-[calc(100dvh-5.25rem)] sm:w-[27rem] sm:max-w-lg"
       titleIcon={<Share2 className={`w-3.5 h-3.5 ${activeTheme.iconAccent}`} aria-hidden="true" />}

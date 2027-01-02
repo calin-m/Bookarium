@@ -137,10 +137,10 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
       {/* Section Header & Live Editorial Specimen Preview */}
       <div className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <label className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
+          <span className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
             <Type className="w-3.5 h-3.5 text-primary shrink-0" />
             <span>Reader Typography & Layout Defaults</span>
-          </label>
+          </span>
           <div className="flex flex-wrap items-center gap-2">
             <span
               data-testid="preferences-typography-summary"
@@ -194,14 +194,14 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
             {pageLayout === 'spread' && readingMode === 'paginated' ? (
               <div
                 data-testid="preferences-spread-preview"
-                className="grid grid-cols-2 gap-6 relative select-none"
+                className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 relative select-none"
               >
                 <div
                   aria-hidden="true"
-                  className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-px opacity-45 border-r ${previewTheme.border}`}
+                  className={`hidden sm:block pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-px opacity-45 border-r ${previewTheme.border}`}
                 />
-                <p className="min-w-0 pr-1">{SPECIMEN_QUOTES[0]}</p>
-                <p className="min-w-0 pl-1">{SPECIMEN_QUOTES[1]}</p>
+                <p className="min-w-0 sm:pr-1">{SPECIMEN_QUOTES[0]}</p>
+                <p className="min-w-0 sm:pl-1 pt-3 border-t sm:border-t-0 sm:pt-0 border-border/50">{SPECIMEN_QUOTES[1]}</p>
               </div>
             ) : (
               <p className="select-none">{SPECIMEN_QUOTES[specimenIndex]}</p>
@@ -212,12 +212,13 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
 
       {/* Typeface Family */}
       <div className="space-y-2">
-        <label className="text-xs font-mono text-foreground font-bold block">
+        <span className="text-xs font-mono text-foreground font-bold block">
           Default Typeface
-        </label>
+        </span>
         <SegmentedControl<ReaderFontFamily>
           value={fontFamily}
           onChange={onFontFamilyChange}
+          ariaLabel="Default Typeface"
           className="grid grid-cols-3 gap-3"
           optionClassName="flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
           activeClassName="bg-primary/10 border-primary text-primary shadow-xs"
@@ -270,6 +271,7 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
           <SegmentedControl<number>
             value={fontSize}
             onChange={onFontSizeChange}
+            ariaLabel="Preset font sizes"
             className="grid grid-cols-3 gap-1.5"
             optionClassName="py-1 rounded-md border text-[10px] font-mono transition-colors cursor-pointer"
             activeClassName="bg-primary/10 border-primary text-primary font-bold"
@@ -319,6 +321,7 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
           <SegmentedControl<number>
             value={lineHeight}
             onChange={onLineHeightChange}
+            ariaLabel="Preset line spacing"
             isSelected={(preset) => Math.abs(lineHeight - preset) < 0.03}
             className="grid grid-cols-3 gap-1.5"
             optionClassName="py-1 rounded-md border text-[10px] font-mono transition-colors cursor-pointer"
@@ -363,6 +366,7 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
         <SegmentedControl<number>
           value={brightness}
           onChange={onBrightnessChange}
+          ariaLabel="Preset page brightness"
           className="grid grid-cols-3 gap-1.5"
           optionClassName="py-1 rounded-md border text-[10px] font-mono transition-colors cursor-pointer"
           activeClassName="bg-primary/10 border-primary text-primary font-bold"
@@ -378,13 +382,14 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Reading Mode */}
         <div className="space-y-2">
-          <label className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
+          <span className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
             <AlignLeft className="w-3.5 h-3.5 text-primary shrink-0" />
             <span>Default Reading Flow</span>
-          </label>
+          </span>
           <SegmentedControl<ReaderReadingMode>
             value={readingMode}
             onChange={onReadingModeChange}
+            ariaLabel="Default Reading Flow"
             className="grid grid-cols-2 gap-2.5"
             optionClassName="p-2.5 rounded-xl border text-xs font-mono font-bold transition-colors cursor-pointer"
             activeClassName="bg-primary/10 border-primary text-primary shadow-xs"
@@ -398,13 +403,14 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
 
         {/* Column Width */}
         <div className="space-y-2">
-          <label className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
+          <span className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
             <Columns className="w-3.5 h-3.5 text-primary shrink-0" />
             <span>Default Page Width</span>
-          </label>
+          </span>
           <SegmentedControl<ReaderColumnWidth>
             value={columnWidth}
             onChange={onColumnWidthChange}
+            ariaLabel="Default Page Width"
             className="grid grid-cols-3 gap-2"
             optionClassName="p-2.5 rounded-xl border text-xs font-mono font-bold capitalize transition-colors cursor-pointer"
             activeClassName="bg-primary/10 border-primary text-primary shadow-xs"
@@ -421,10 +427,10 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
       {onPageLayoutChange && (
         <div className="space-y-2">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-            <label className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
+            <span className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 text-primary shrink-0" />
               <span>Default Page Layout</span>
-            </label>
+            </span>
             <span className="text-[11px] font-mono text-muted-foreground">
               {pageLayout === 'spread'
                 ? 'Open-Book Spread (>= 1024px)'
@@ -455,10 +461,10 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
       {/* Default Page Turn Animation */}
       <div className="space-y-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-          <label className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
+          <span className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
             <BookOpen className="w-3.5 h-3.5 text-primary shrink-0" />
             <span>Default Page Turn Animation</span>
-          </label>
+          </span>
           <span className="text-[11px] font-mono text-muted-foreground">
             {pageTransition === '3d'
               ? '3D Paper Curl'
@@ -491,16 +497,16 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
       {/* Symposium Spoiler Shield */}
       <div className="space-y-3 pt-4 border-t border-border">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-          <label className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
+          <span className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
             <Shield className="w-3.5 h-3.5 text-primary shrink-0" />
             <span>Symposium Spoiler Shield</span>
-          </label>
+          </span>
           <span className="text-[11px] font-mono text-muted-foreground">
             {spoilerShieldEnabled ? 'Spoiler Shield Active' : 'All Marginalia Visible'}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="group" aria-label="Symposium Spoiler Shield">
           <button
             type="button"
             aria-pressed={spoilerShieldEnabled}
@@ -549,16 +555,16 @@ export const AccountTypographySubPanel: React.FC<AccountTypographySubPanelProps>
       {onExitBookmarkReminderChange && (
         <div className="space-y-3 pt-4 border-t border-border">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-            <label className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
+            <span className="text-xs font-mono text-foreground font-bold flex items-center gap-1.5">
               <Bookmark className="w-3.5 h-3.5 text-primary shrink-0" />
               <span>Exit Bookmark Prompt</span>
-            </label>
+            </span>
             <span className="text-[11px] font-mono text-muted-foreground">
               {exitBookmarkReminderEnabled ? 'Prompt on Exit Enabled' : 'Silent Immediate Exit'}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="group" aria-label="Exit Bookmark Prompt">
             <button
               type="button"
               aria-pressed={exitBookmarkReminderEnabled}

@@ -42,6 +42,7 @@ describe('PinnedAccoladesShelf', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('2 Pinned Bookplates')).toBeInTheDocument();
     expect(screen.getByText(sampleDefinitions[0].title)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: sampleDefinitions[0].title })).toBeInTheDocument();
     expect(screen.getByText(sampleDefinitions[1].title)).toBeInTheDocument();
   });
 

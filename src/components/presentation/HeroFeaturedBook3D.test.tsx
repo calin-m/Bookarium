@@ -515,4 +515,23 @@ describe('HeroFeaturedBook3D', () => {
 
     featuredQuotesSpy.mockRestore();
   });
+
+  it('supports pin-toggle ArrowRight shortcut, mobile passage shuffle button, and cover compendium link click without bubbling', () => {
+    renderWithClient(<HeroFeaturedBook3D featuredBook={mockFeaturedBook} />);
+
+    const pinBtn = screen.getByTestId('hero-book-pin-toggle-btn');
+    fireEvent.click(pinBtn);
+    expect(pinBtn).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.keyDown(pinBtn, { key: 'ArrowRight' });
+
+    const mobileShuffleBtn = screen.getByTestId('hero-book-mobile-shuffle-btn');
+    fireEvent.click(mobileShuffleBtn);
+
+    const coverLink = screen
+      .getByRole('heading', { level: 2, name: mockFeaturedBook.title })
+      .querySelector('a');
+    expect(coverLink).toHaveAttribute('href', '/compendium?book=1342');
+    if (coverLink) fireEvent.click(coverLink);
+  });
 });

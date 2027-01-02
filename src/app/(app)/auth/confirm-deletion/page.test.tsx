@@ -40,8 +40,11 @@ describe('ConfirmDeletionPage', () => {
     });
 
     render(<ConfirmDeletionPage />);
-    expect(screen.getByText('Link Expired or Invalid')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Go to Account/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Link Expired or Invalid' })).toBeInTheDocument();
+    const goToAccountLink = screen.getByRole('link', { name: /Go to Account/i });
+    expect(goToAccountLink).toHaveAttribute('href', ROUTES.ACCOUNT);
+    expect(goToAccountLink.querySelector('button')).toBeNull();
+    expect(screen.getByRole('link', { name: /Return Home/i }).querySelector('button')).toBeNull();
   });
 
   it('blocks ambient signed-in sessions missing fresh email OTP re-auth and allows resending a fresh link', async () => {
@@ -59,8 +62,9 @@ describe('ConfirmDeletionPage', () => {
     render(<ConfirmDeletionPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('Email Re-Verification Required')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'Email Re-Verification Required' })).toBeInTheDocument();
     });
+    expect(screen.getByRole('link', { name: /Return to Account/i }).querySelector('button')).toBeNull();
     expect(screen.queryByRole('button', { name: /Permanently Delete Account/i })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Send Verification Email/i }));
@@ -96,7 +100,7 @@ describe('ConfirmDeletionPage', () => {
 
     await waitFor(() => {
       expect(mockDeleteAccount).toHaveBeenCalled();
-      expect(screen.getByText('Account Permanently Deleted')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'Account Permanently Deleted' })).toBeInTheDocument();
       expect(screen.getByText(/accolades, and Reader Circle & Symposium records have been permanently purged alongside deletion-challenge & invite-throttle telemetry, offline downloads, cached covers/i)).toBeInTheDocument();
     });
   });
@@ -154,8 +158,9 @@ describe('ConfirmDeletionPage', () => {
     render(<ConfirmDeletionPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('Email Re-Verification Required')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'Email Re-Verification Required' })).toBeInTheDocument();
     });
+    expect(screen.getByRole('link', { name: /Return to Account/i }).querySelector('button')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Send Verification Email/i }));
     await waitFor(() => {

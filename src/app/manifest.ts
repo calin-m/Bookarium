@@ -14,7 +14,7 @@ export default function manifest(): MetadataRoute.Manifest {
     description: SITE_CONFIG.DESCRIPTION,
     start_url: '/',
     display: 'standalone',
-    background_color: '#fcfbf9',
+    background_color: '#f9f8f6',
     theme_color: '#0e1117',
     orientation: 'any',
     categories: ['books', 'education', 'literature', 'reference'],

@@ -215,9 +215,14 @@ export const SymposiumInviteModal: React.FC<SymposiumInviteModalProps> = ({
                 )}
               </Select>
             ) : (
-              <p className="text-sm font-serif font-bold text-foreground">
-                Pride and Prejudice (#1342)
-              </p>
+              <div className="space-y-0.5">
+                <p className="text-sm font-serif font-bold text-foreground">
+                  Pride and Prejudice (#1342)
+                </p>
+                <p className="text-[11px] font-sans text-muted-foreground">
+                  No saved volumes on your shelf yet — defaulting to Pride and Prejudice (#1342).
+                </p>
+              </div>
             )}
           </div>
         </div>

@@ -62,6 +62,7 @@ export const NotebookFilterStrip: React.FC<NotebookFilterStripProps> = ({
         <>
           <button
             type="button"
+            aria-pressed={marginaliaSourceFilter === 'all'}
             data-testid="notebook-source-all"
             onClick={() => onSelectSourceFilter('all')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono transition-all shrink-0 border cursor-pointer ${
@@ -77,6 +78,7 @@ export const NotebookFilterStrip: React.FC<NotebookFilterStripProps> = ({
           </button>
           <button
             type="button"
+            aria-pressed={marginaliaSourceFilter === 'mine'}
             data-testid="notebook-source-mine"
             onClick={() => onSelectSourceFilter('mine')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono transition-all shrink-0 border cursor-pointer ${
@@ -92,6 +94,7 @@ export const NotebookFilterStrip: React.FC<NotebookFilterStripProps> = ({
           </button>
           <button
             type="button"
+            aria-pressed={marginaliaSourceFilter === 'fellows'}
             data-testid="notebook-source-fellows"
             onClick={() => onSelectSourceFilter('fellows')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono transition-all shrink-0 border cursor-pointer ${
@@ -120,6 +123,7 @@ export const NotebookFilterStrip: React.FC<NotebookFilterStripProps> = ({
           <button
             key={filter.id}
             type="button"
+            aria-pressed={isSelected}
             onClick={() => onSelectColor(filter.id)}
             data-testid={`notebook-filter-${filter.id}`}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono transition-all shrink-0 border cursor-pointer ${

@@ -261,7 +261,25 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
         <h4 className="text-xs font-mono font-bold uppercase tracking-widest text-foreground">
           Sort Order
         </h4>
-        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Sort Ordering">
+        <div
+          className="flex flex-wrap gap-1.5"
+          role="radiogroup"
+          aria-label="Sort Ordering"
+          onKeyDown={(e) => {
+            const radios = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+            const idx = radios.indexOf(e.target as HTMLButtonElement);
+            if (idx === -1 || radios.length === 0) return;
+            let nextIdx = -1;
+            if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % radios.length;
+            else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + radios.length) % radios.length;
+            else if (e.key === 'Home') nextIdx = 0;
+            else if (e.key === 'End') nextIdx = radios.length - 1;
+            if (nextIdx === -1) return;
+            e.preventDefault();
+            radios[nextIdx].focus();
+            radios[nextIdx].click();
+          }}
+        >
           {SORT_OPTIONS.map((sort) => {
             const isSelected = (draftSort || 'descending') === (sort.value || 'descending');
             return (
@@ -270,6 +288,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
                 type="button"
                 role="radio"
                 aria-checked={isSelected}
+                tabIndex={isSelected ? 0 : -1}
                 onClick={() => setDraftSort(sort.value as 'popular' | 'descending' | 'ascending' | '')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-sans font-medium flex items-center gap-1.5 border transition-colors cursor-pointer ${
                   isSelected

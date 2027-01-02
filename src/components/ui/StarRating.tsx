@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Star } from 'lucide-react';
 
 export interface StarRatingProps {
@@ -31,6 +31,7 @@ export const StarRating: React.FC<StarRatingProps> = ({
   'aria-label': customAriaLabel,
 }) => {
   const [hoverRating, setHoverRating] = useState<number | null>(null);
+  const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const displayRating = hoverRating !== null ? hoverRating : value || 0;
   const { icon: iconSize, text: textSize, labelWidth } = SIZE_CONFIG[size] || SIZE_CONFIG.md;
@@ -55,10 +56,20 @@ export const StarRating: React.FC<StarRatingProps> = ({
       e.preventDefault();
       const next = Math.min(5, (value || 0) + 1);
       onChange(next);
+      buttonRefs.current[next - 1]?.focus();
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
       e.preventDefault();
       const prev = Math.max(1, (value || 2) - 1);
       onChange(prev);
+      buttonRefs.current[prev - 1]?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      onChange(1);
+      buttonRefs.current[0]?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      onChange(5);
+      buttonRefs.current[4]?.focus();
     } else if (e.key === 'Escape') {
       setHoverRating(null);
     }
@@ -86,8 +97,8 @@ export const StarRating: React.FC<StarRatingProps> = ({
                 star > 1 && compactOnMobile ? 'hidden sm:block' : ''
               } ${
                 star <= (value || 0)
-                  ? 'text-amber-500 fill-amber-400 dark:text-amber-400 dark:fill-amber-400'
-                  : 'text-muted-foreground/30 fill-transparent'
+                  ? 'text-amber-600 fill-amber-500 dark:text-amber-400 dark:fill-amber-400 sepia:text-amber-400 sepia:fill-amber-400'
+                  : 'text-muted-foreground/70 fill-transparent'
               }`}
             />
           ))}
@@ -120,6 +131,9 @@ export const StarRating: React.FC<StarRatingProps> = ({
           return (
             <button
               key={star}
+              ref={(el) => {
+                buttonRefs.current[star - 1] = el;
+              }}
               type="button"
               role="radio"
               aria-checked={isSelected}
@@ -128,13 +142,13 @@ export const StarRating: React.FC<StarRatingProps> = ({
               onClick={() => handleStarClick(star)}
               onMouseEnter={() => setHoverRating(star)}
               onKeyDown={(e) => handleKeyDown(e, star)}
-              className="p-0.5 rounded focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary text-muted-foreground hover:scale-110 active:scale-95 transition-transform cursor-pointer"
+              className="inline-flex items-center justify-center min-w-6 min-h-6 p-0.5 rounded focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary text-muted-foreground hover:scale-110 active:scale-95 transition-transform cursor-pointer"
             >
               <Star
                 className={`${iconSize} transition-colors duration-150 ${
                   isFilled
-                    ? 'text-amber-500 fill-amber-400 dark:text-amber-400 dark:fill-amber-400 sepia:text-amber-400 sepia:fill-amber-400'
-                    : 'text-muted-foreground/30 fill-transparent hover:text-amber-400/60'
+                    ? 'text-amber-600 fill-amber-500 dark:text-amber-400 dark:fill-amber-400 sepia:text-amber-400 sepia:fill-amber-400'
+                    : 'text-muted-foreground/70 fill-transparent hover:text-amber-500'
                 }`}
               />
             </button>

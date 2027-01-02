@@ -49,6 +49,11 @@ describe('DiscoveryHubView component', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: /Free Gothic & Horror Fiction Books Online/i })
     ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Skip to main content' })).toHaveAttribute(
+      'href',
+      '#main-content'
+    );
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
     expect(screen.getByRole('link', { name: 'Compendium' })).toHaveAttribute('href', '/compendium');
     expect(screen.getByRole('link', { name: 'Collections' })).toHaveAttribute('href', '/genres');
     expect(screen.getByRole('link', { name: 'Poetry' })).toHaveAttribute('href', '/genres/poetry');

@@ -48,7 +48,7 @@ describe('Textarea component', () => {
       />
     );
     const readerArea = screen.getByRole('textbox', { name: 'Reader marginalia' });
-    expect(readerArea).toHaveClass('p-2', 'rounded-md', 'bg-white');
+    expect(readerArea).toHaveClass('p-2', 'rounded-md', 'bg-white', 'text-base', 'sm:text-xs');
     expect(readerArea).not.toHaveClass('resize-none');
 
     rerender(

@@ -2,7 +2,7 @@
 
 /**
  * @module src/hooks/reader/useReaderKeyboardShortcuts
- * @scope Focus Reader keyboard shortcut coordinator handling `Ctrl/Cmd+F`/`/` in-book search toggles and `ArrowLeft`/`ArrowRight`/`PageUp`/`PageDown` pagination for `BookReaderClient.tsx` with modifier, `contentEditable`, active-overlay, and scroll-mode guards.
+ * @scope Focus Reader keyboard shortcut coordinator handling `Ctrl/Cmd+F`/`/` in-book search toggles and `ArrowLeft`/`ArrowRight`/`PageUp`/`PageDown` pagination for `BookReaderClient.tsx` with modifier, `contentEditable`, active-overlay, live `[role="dialog"][aria-modal="true"]` modal, single-key `/` opt-out (`WCAG 2.1.4`), and scroll-mode guards.
  */
 
 import { useEffect } from 'react';
@@ -14,6 +14,14 @@ export interface UseReaderKeyboardShortcutsParams {
   isPaginationEnabled?: boolean;
   isOverlayActive?: boolean;
   isSearchOpen?: boolean;
+  isSlashShortcutEnabled?: boolean;
+}
+
+function isModalDialogOpen(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))
+  );
 }
 
 function isEditableShortcutTarget(target: EventTarget | null): boolean {
@@ -27,9 +35,9 @@ function isEditableShortcutTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * Registers Focus Reader keyboard search (`Ctrl/Cmd+F`, `/`) and paginated navigation shortcuts
+ * Registers Focus Reader keyboard search (`Ctrl/Cmd+F`, optional `/`) and paginated navigation shortcuts
  * (`ArrowLeft`/`ArrowRight`, `PageUp`/`PageDown`) without colliding with browser modifiers,
- * editable fields, active overlays, scroll-mode native paging, or `Escape` exit interception.
+ * editable fields, active overlays, open modal dialogs, scroll-mode native paging, or `Escape` exit interception.
  */
 export function useReaderKeyboardShortcuts({
   onToggleSearch,
@@ -38,15 +46,18 @@ export function useReaderKeyboardShortcuts({
   isPaginationEnabled = true,
   isOverlayActive = false,
   isSearchOpen = false,
+  isSlashShortcutEnabled = true,
 }: UseReaderKeyboardShortcutsParams): void {
-  // Keyboard shortcut: Ctrl+F / Cmd+F or unmodified '/' to toggle search
+  // Keyboard shortcut: Ctrl+F / Cmd+F or optional unmodified '/' to toggle search
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const isEditable =
         isEditableShortcutTarget(document.activeElement) || isEditableShortcutTarget(e.target);
       const isSearchCombo =
         e.key.toLowerCase() === 'f' && (e.ctrlKey || e.metaKey) && !e.altKey;
-      const isSlashAllowed = !isOverlayActive || isSearchOpen;
+      const modalOpen = isModalDialogOpen();
+      const isSlashAllowed =
+        isSlashShortcutEnabled && ((!isOverlayActive && !modalOpen) || isSearchOpen);
       const isSlashShortcut =
         e.key === '/' && !isEditable && isSlashAllowed && !e.ctrlKey && !e.metaKey && !e.altKey;
 
@@ -58,12 +69,12 @@ export function useReaderKeyboardShortcuts({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onToggleSearch, isOverlayActive, isSearchOpen]);
+  }, [onToggleSearch, isOverlayActive, isSearchOpen, isSlashShortcutEnabled]);
 
-  // Keyboard Navigation (paginated mode only, unmodified keys, no open overlay)
+  // Keyboard Navigation (paginated mode only, unmodified keys, no open overlay or modal dialog)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isPaginationEnabled || isOverlayActive) return;
+      if (!isPaginationEnabled || isOverlayActive || isModalDialogOpen()) return;
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (isEditableShortcutTarget(e.target) || isEditableShortcutTarget(document.activeElement)) {
         return;

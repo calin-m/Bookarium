@@ -43,7 +43,7 @@ export const PublicProfileSymposiumsSection: React.FC<PublicProfileSymposiumsSec
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Handshake className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+          <Handshake className="w-4 h-4 text-amber-600 dark:text-amber-400 sepia:text-amber-300 shrink-0" />
           <h2 className="text-sm font-serif font-bold text-foreground">
             Shared Literary Symposiums
           </h2>
@@ -66,7 +66,7 @@ export const PublicProfileSymposiumsSection: React.FC<PublicProfileSymposiumsSec
             <div
               key={sym.id}
               data-testid={`public-profile-shared-symposium-${sym.book_id}`}
-              className="p-3.5 rounded-xl border border-border bg-muted/20 flex items-center justify-between gap-3"
+              className="p-3.5 rounded-xl border border-border bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-1.5 flex-wrap">

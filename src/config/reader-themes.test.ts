@@ -38,6 +38,7 @@ describe('reader-themes', () => {
     expect(READER_THEMES.dark.surface).toContain('bg-[#0e1117]');
     expect(READER_THEMES.light.header).toContain('shadow-sm');
     expect(READER_THEMES.sepia.header).toContain('bg-[#332219]');
+    expect(READER_THEMES.sepia.popoverBg).toContain('bg-[#3c281e]');
     expect(READER_THEMES.dark.header).toContain('bg-[#161b26]');
   });
 

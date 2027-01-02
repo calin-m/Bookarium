@@ -126,7 +126,7 @@ export const AccountIdentityCard: React.FC<AccountIdentityCardProps> = ({
                   <span>Verified Reader</span>
                 </div>
               ) : (
-                <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-500/10 text-amber-500 border border-border whitespace-nowrap">
+                <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-500/10 text-amber-800 dark:text-amber-300 sepia:text-amber-300 border border-border whitespace-nowrap">
                   <AlertTriangle className="w-3 h-3 shrink-0" />
                   <span>Email Unverified</span>
                 </div>
@@ -152,7 +152,7 @@ export const AccountIdentityCard: React.FC<AccountIdentityCardProps> = ({
               onClick={onOpenLibraryBreakdown}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-mono font-semibold whitespace-nowrap border transition-colors cursor-pointer ${
                 readingStreak > 0
-                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20'
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 sepia:text-amber-300 hover:bg-amber-500/20'
                   : 'border-border bg-muted/30 text-muted-foreground hover:bg-muted/60 hover:text-foreground'
               }`}
               title="View reading streaks and habit telemetry"
@@ -182,7 +182,7 @@ export const AccountIdentityCard: React.FC<AccountIdentityCardProps> = ({
       {/* Unverified Email Warning & Resend Banner */}
       {!isEmailVerified && (
         <div className="relative mt-6 pt-5 border-t border-border">
-          <div className="p-3.5 rounded-xl border border-amber-500/40 dark:border-amber-500/50 bg-amber-500/5 space-y-3 text-xs font-mono">
+          <div className="p-3.5 rounded-xl border border-amber-500/40 dark:border-amber-500/50 sepia:border-amber-500/50 bg-amber-500/5 space-y-3 text-xs font-mono">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1 min-w-0">
                 <p className="font-bold text-foreground flex items-center gap-1.5">
@@ -193,10 +193,10 @@ export const AccountIdentityCard: React.FC<AccountIdentityCardProps> = ({
                   Verification links expire in 1 hour. Confirm your email to secure your account.
                 </p>
                 {resendError && (
-                  <p className="text-[11px] text-destructive font-mono pt-1">{resendError}</p>
+                  <p role="alert" className="text-[11px] text-destructive font-mono pt-1">{resendError}</p>
                 )}
                 {resendSuccess && (
-                  <p className="text-[11px] text-success font-mono pt-1">
+                  <p role="status" aria-live="polite" className="text-[11px] text-success font-mono pt-1">
                     Verification link sent! Check your inbox.
                   </p>
                 )}

@@ -185,7 +185,7 @@ export const BookGrid: React.FC<BookGridProps> = ({
                 className="shelf-contact-shadow pointer-events-none absolute inset-x-0 bottom-0 z-15"
               />
             </div>
-            <div className="shelf-wood-ledge w-full h-[18px] rounded-b-2xl relative z-20 border-t border-black/15 dark:border-black/30" />
+            <div className="shelf-wood-ledge w-full h-[18px] rounded-b-2xl relative z-20 border-t border-black/15 dark:border-black/30 sepia:border-black/30" />
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-6">
@@ -358,7 +358,7 @@ export const BookGrid: React.FC<BookGridProps> = ({
       )}
 
       {/* Main Content: Grid vs. Shelf with smooth page fade */}
-      <div key={`catalog-page-${page}-${activeViewMode}`} className="animate-page-turn [overflow-anchor:none] relative z-20" id="book-grid-content">
+      <div key={`catalog-page-${page}-${activeViewMode}`} className="animate-page-turn [overflow-anchor:none] relative" id="book-grid-content">
         {activeViewMode === 'shelf' ? (
           <BookshelfRack
             books={books}

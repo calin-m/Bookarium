@@ -1,7 +1,7 @@
 /**
  * @module src/components/reader/ReaderErrorView
  * @scope Focus Reader error, regional `HTTP 451` legal restriction, and non-plain-text archive fallback notice component (`ReaderErrorView`).
- * @invariant Evaluate `LegalRestrictionError` (`HTTP 451`) before `contentFormat !== 'txt'` archive notices so legally blocked `.epub`/`.html.zip` books render `reader-legal-restriction-view` instead of download prompts; render `reader-format-notice` with safe `/api/books/content?id=...&type=epub|html_zip` download links when rich fallback UI requires archive notice rendering (or unavailable notice for `'none'`), render `reader-legal-restriction-view` with restricting author/projected PD telemetry on `LegalRestrictionError`, and provide retry + library return controls on network/offline errors.
+ * @invariant Evaluate `LegalRestrictionError` (`HTTP 451`) before `contentFormat !== 'txt'` archive notices so legally blocked `.epub`/`.html.zip` books render `reader-legal-restriction-view` instead of download prompts; render `reader-format-notice` with safe `/api/books/content?id=...&type=epub|html_zip` download links when rich fallback UI requires archive notice rendering (or unavailable notice for `'none'`), render `reader-legal-restriction-view` with restricting author/projected PD telemetry on `LegalRestrictionError`, and provide retry + offline-aware guidance + library return controls on network/offline errors.
  * @rationale Surfacing distinct legal-compliance, missing-format, and transient-error recovery paths keeps Core Principle 2 copyright enforcement transparent to readers.
  * @adr ADR-036, ADR-084, ADR-087, ADR-089
  */
@@ -13,6 +13,7 @@ import type { BookContentFormat } from '@/types/book.types';
 import { API_ENDPOINTS } from '@/config/api-endpoints';
 import type { ReaderThemeConfig } from '@/config/reader-themes';
 import { LegalRestrictionError } from '@/hooks/queries/useBookContent';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { ROUTES } from '@/config/routes';
 
 export interface ReaderErrorViewProps {
@@ -34,6 +35,7 @@ export const ReaderErrorView: React.FC<ReaderErrorViewProps> = ({
   bookId,
   contentFormat,
 }) => {
+  const { isOffline } = useNetworkStatus();
   const isNonTxtFormat = Boolean(contentFormat && contentFormat !== 'txt');
   const isLegalRestriction =
     error instanceof LegalRestrictionError ||
@@ -47,10 +49,13 @@ export const ReaderErrorView: React.FC<ReaderErrorViewProps> = ({
   if (isLegalRestriction) {
     return (
       <main
-        className={`flex-1 flex flex-col items-center justify-center p-8 text-center overflow-y-auto overscroll-y-contain ${activeTheme.surface}`}
+        id="main-content"
+        tabIndex={-1}
+        className={`flex-1 flex flex-col items-center overflow-y-auto overscroll-y-contain pt-[calc(6.5rem+env(safe-area-inset-top,0px))] pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] px-6 sm:px-8 text-center focus:outline-hidden ${activeTheme.surface}`}
         role="main"
         data-testid="reader-legal-restriction-view"
       >
+        <div className="my-auto w-full flex flex-col items-center">
         <div className="w-16 h-16 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mb-6">
           <ShieldAlert className="w-8 h-8 text-amber-500" />
         </div>
@@ -107,6 +112,7 @@ export const ReaderErrorView: React.FC<ReaderErrorViewProps> = ({
             <span>Learn About Copyright Jurisdictions →</span>
           </Link>
         </div>
+        </div>
       </main>
     );
   }
@@ -121,9 +127,12 @@ export const ReaderErrorView: React.FC<ReaderErrorViewProps> = ({
 
     return (
       <main
+        id="main-content"
+        tabIndex={-1}
         data-testid="reader-format-notice"
-        className={`flex-1 flex flex-col items-center justify-center p-8 text-center overflow-y-auto overscroll-y-contain ${activeTheme.surface}`}
+        className={`flex-1 flex flex-col items-center overflow-y-auto overscroll-y-contain pt-[calc(6.5rem+env(safe-area-inset-top,0px))] pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] px-6 sm:px-8 text-center focus:outline-hidden ${activeTheme.surface}`}
       >
+        <div className="my-auto w-full flex flex-col items-center">
         <FileArchive className="w-10 h-10 text-primary mb-4" aria-hidden="true" />
         <h2 className="text-2xl font-serif font-bold mb-2">
           {isEpub
@@ -165,17 +174,21 @@ export const ReaderErrorView: React.FC<ReaderErrorViewProps> = ({
             <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Return to Library
           </Link>
         </div>
+        </div>
       </main>
     );
   }
 
   return (
     <main
-      className={`flex-1 flex flex-col items-center justify-center p-8 text-center overflow-y-auto overscroll-y-contain ${activeTheme.surface}`}
+      id="main-content"
+      tabIndex={-1}
+      className={`flex-1 flex flex-col items-center overflow-y-auto overscroll-y-contain pt-[calc(6.5rem+env(safe-area-inset-top,0px))] pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] px-6 sm:px-8 text-center focus:outline-hidden ${activeTheme.surface}`}
       role="main"
       data-testid="reader-error-view"
     >
-      <AlertCircle className="w-12 h-12 text-rose-500 mb-4" />
+      <div className="my-auto w-full flex flex-col items-center">
+      <AlertCircle className="w-12 h-12 text-rose-500 mb-4" aria-hidden="true" />
       {(bookTitle || bookAuthor) && (
         <div className="mb-3 max-w-md">
           {bookTitle && (
@@ -191,21 +204,34 @@ export const ReaderErrorView: React.FC<ReaderErrorViewProps> = ({
         </div>
       )}
       <h2 className="font-serif text-lg font-bold mb-2">
-        Unable to Load Masterwork Text
+        {isOffline ? 'You Are Currently Offline' : 'Unable to Load Masterwork Text'}
       </h2>
       <p className={`text-xs font-mono max-w-md mb-6 ${activeTheme.textMuted}`}>
-        This unabridged edition could not be streamed from Bookarium&apos;s archive storage at this time. Please check your connection, retry, or open an offline-saved copy.
+        {isOffline
+          ? 'This volume has not been saved for offline reading on this device. Reconnect to the internet to stream it, or return to your library to open an offline-saved copy.'
+          : "This unabridged edition could not be streamed from Bookarium's archive storage at this time. Please check your connection, retry, or open an offline-saved copy."}
       </p>
-      {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-mono font-bold transition-colors cursor-pointer"
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-mono font-bold transition-colors cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Retry Connection</span>
+          </button>
+        )}
+        <Link
+          href={ROUTES.HOME}
+          prefetch={false}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-border bg-card hover:bg-muted text-foreground text-xs font-mono font-medium transition-colors cursor-pointer"
         >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>Retry Connection</span>
-        </button>
-      )}
+          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Return to Library</span>
+        </Link>
+      </div>
+      </div>
     </main>
   );
 };

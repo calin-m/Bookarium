@@ -168,7 +168,7 @@ export const FellowshipInvitationsSubTab: React.FC<
                 className="p-4 rounded-xl border border-border bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div>
-                  <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold">
+                  <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 sepia:text-amber-300 font-bold">
                     {isIncoming
                       ? 'Incoming Symposium Pact'
                       : 'Sent Symposium Pact'}

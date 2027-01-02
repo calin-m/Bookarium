@@ -1,9 +1,9 @@
 # Quality Audit & Test Suite Catalog Report
 
-**Last Generated**: Fri, 01 Jan 2027 23:31:50 GMT  
+**Last Generated**: Sat, 02 Jan 2027 04:10:32 GMT  
 **Overall Status**: 🟢 PASSED  
 **Total Test Suites**: 494 passed  
-**Total Verified Tests**: 4175 passed  
+**Total Verified Tests**: 4211 passed  
 
 > _Note: Suite inventory, V8 coverage thresholds, and Pass 6 ESLint/Knip metrics are computed live (or via `--pass6-verified` inside `verify:build`); sibling gateway rows reflect the full 7-Gateway `verify:build` specification._
 
@@ -17,7 +17,7 @@
 | **Pass 0.75** | SAST, Lockfile, License & AST Taint Suite | ✅ Passed | 7-Pillar OWASP + Single-Pass Full-Tree `npm audit --json` + Lockfile SRI + Offline `GPL`/`AGPL` License SCA + GitHub Actions Workflow Guard + Comment-Stripped SQL RLS Parsing (`validateSqlSchemaSecurity`) + `.husky/pre-commit` (plus optional `.husky/pre-push`) Static Verification + `sast-validators.js` AST Suite + 9-Rule AST & Request-Taint verification across `src/`, `scripts/**/*.{js,cjs}`, `public/sw.js`, & root JS/TS configs |
 | **Pass 1** | TypeScript Compiler | ✅ Passed | Strict type checking (`next typegen && tsc --noEmit`) 0 errors |
 | **Pass 2** | MSW Server & Queries | ✅ Passed | Zero-spawn verification from Pass 3 `coverage/test-results.json` across `src/hooks/queries`, `src/app/api`, `src/app/auth/callback`, `src/app/covers`, & `src/app/og` (with on-disk suite-count parity) |
-| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **494/494 test suites passed** (4175 tests); V8 floors: Lines $\ge$ 96%, Statements $\ge$ 96%, Functions $\ge$ 93%, Branches $\ge$ 86% |
+| **Pass 3** | Vitest Test Suite & V8 Coverage Threshold | ✅ Passed | **494/494 test suites passed** (4211 tests); V8 floors: Lines $\ge$ 96%, Statements $\ge$ 96%, Functions $\ge$ 93%, Branches $\ge$ 86% |
 | **Pass 4** | Living Docs AST Sync | ✅ Passed | Content-idempotent `docs/ARCHITECTURE.md`, `docs/architecture/*.md`, `docs/CODEBASE_MAP.md`, `SECURITY.md` (`<!-- BEGIN:security-architecture -->`), `docs/GUTENBERG_PARSER.md`, `docs/SYSTEM_CONTRACTS.md`, `docs/contracts/*.md`, `CHANGELOG.md`, `ROADMAP.md`, & `docs/QUALITY_AUDIT_REPORT.md` synced |
 | **Pass 5** | ADR, Schema Parity, Graph & Co-Location Gate | ✅ Passed | 97 sequential ADRs, 19 governance docs, circular `SECURITY.md` & dynamic legal/erasure parity (`auditLegalDocumentationParity`), 0 broken Mermaid diagrams, 320 Tier-1..Tier-4 `@scope`/`@invariant` contracts + bidirectional `SYSTEM_CONTRACTS.md` parity, 0 stale doc/workflow paths or orphan lookup keys (14 maps), 1:1 SQL<->TS schema parity, 0 circular/parse-error/layer-violation/orphan modules & 100% co-located test suites validated |
 | **Pass 6** | ESLint (9-Rule AST Security) & Knip | ✅ Passed | 0 lint errors, 0 lint warnings, 0 unused exports / dead files |
@@ -27,14 +27,14 @@
 
 ## 📊 Code Coverage Metrics
 
-- **Lines**: **97.3%** (30345/31186) — *Target: $\ge$ 96%*
-- **Statements**: **96.07%** (32463/33790) — *Target: $\ge$ 96%*
-- **Functions**: **95.97%** (6006/6258) — *Target: $\ge$ 93%*
-- **Branches**: **88.19%** (30605/34700) — *Target: $\ge$ 86%*
+- **Lines**: **97.32%** (30897/31745) — *Target: $\ge$ 96%*
+- **Statements**: **96.05%** (33052/34410) — *Target: $\ge$ 96%*
+- **Functions**: **95.95%** (6089/6346) — *Target: $\ge$ 93%*
+- **Branches**: **88.2%** (31239/35416) — *Target: $\ge$ 86%*
 
 ---
 
-## 🧪 Comprehensive Test Suite Catalog (494 Suites / 4175 Tests)
+## 🧪 Comprehensive Test Suite Catalog (494 Suites / 4211 Tests)
 
 ### 🚀 App Routes & Pages (69 Suites · 398 Tests)
 
@@ -782,7 +782,7 @@
 <details>
 <summary><b><code>src/app/global-not-found.test.tsx</code></b> (1 tests)</summary>
 
-- ✔ `sets noindex metadata and renders 404 recovery anchors`
+- ✔ `sets noindex metadata, injects pre-paint theme script in head, and renders 404 recovery anchors`
 
 </details>
 
@@ -850,7 +850,7 @@
 
 </details>
 
-### 🎨 Catalog & Presentation (71 Suites · 764 Tests)
+### 🎨 Catalog & Presentation (71 Suites · 776 Tests)
 
 <details>
 <summary><b><code>src/components/compendium/CompendiumAcademicCitations.test.tsx</code></b> (1 tests)</summary>
@@ -991,12 +991,13 @@
 </details>
 
 <details>
-<summary><b><code>src/components/compendium/CompendiumFilterDrawer.test.tsx</code></b> (4 tests)</summary>
+<summary><b><code>src/components/compendium/CompendiumFilterDrawer.test.tsx</code></b> (5 tests)</summary>
 
 - ✔ `renders nothing when closed`
 - ✔ `stages numeric minBooks, era, sort, letter, browsing mode, and page size before applying`
 - ✔ `adapts sections for Timeline, Reading Lists, and Author Bibliography views`
 - ✔ `exercises Era radio, clear minBooks, Reading Lists sort, Timeline period, and Bibliography sort draft controls`
+- ✔ `supports Arrow, Home, and End roving keyboard navigation across all radiogroups`
 
 </details>
 
@@ -1015,7 +1016,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (24 tests)</summary>
+<summary><b><code>src/components/presentation/AdvancedFilterDrawer.test.tsx</code></b> (25 tests)</summary>
 
 - ✔ `should render drawer with all filter sections when open`
 - ✔ `should stage era selection and commit on Show Results click`
@@ -1041,6 +1042,7 @@
 - ✔ `synchronizes external props on drawer open rerender, toggles chip deselection / All resets, and invokes individual fallback callbacks on Apply`
 - ✔ `renders active filter chips without checkmark icons while maintaining aria-checked and active styles`
 - ✔ `renders dynamic Curated Reading Lists and Genres & Categories sections and commits bookshelf selection`
+- ✔ `supports Arrow, Home, and End roving keyboard navigation across Sort Ordering radiogroup`
 
 </details>
 
@@ -1293,7 +1295,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/bookshelf/BookshelfSpine.test.tsx</code></b> (12 tests)</summary>
+<summary><b><code>src/components/presentation/bookshelf/BookshelfSpine.test.tsx</code></b> (13 tests)</summary>
 
 - ✔ `renders spine title, author, and handles keyboard interaction`
 - ✔ `triggers quick actions from desktop hover card`
@@ -1307,14 +1309,16 @@
 - ✔ `applies physical drawn-out classes when isActive is true, and resting classes when false`
 - ✔ `renders fine-press binding archetype, top-to-bottom typography, board bevel, debossed groove, silk ribbon, progress bar, micro-dots, lazy cover, and Symposium trigger`
 - ✔ `renders 3D board depth slivers, genre textures, angle-preserving hover lift, directional leans, and omits TXT badge`
+- ✔ `supports ArrowRight, ArrowLeft, Enter, Space, and Escape keyboard navigation across sibling spines`
 
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/bookshelf/BookshelfSpineHoverCard.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/presentation/bookshelf/BookshelfSpineHoverCard.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders public-domain badges, cover placeholder vs preview, quick actions, and shelf switcher`
 - ✔ `triggers hover enter/leave tooltip states on quick actions and offline download toggle`
+- ✔ `opens downward on the first shelf row and triggers onEscapeDismiss on Escape`
 
 </details>
 
@@ -1439,7 +1443,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/CollectionFilterDrawer.test.tsx</code></b> (16 tests)</summary>
+<summary><b><code>src/components/presentation/CollectionFilterDrawer.test.tsx</code></b> (17 tests)</summary>
 
 - ✔ `renders nothing when isOpen is false`
 - ✔ `renders title, badge count, and all filter sections when isOpen is true`
@@ -1457,11 +1461,12 @@
 - ✔ `renders outer drawer wrapper with overflow-hidden and contain:strict for GPU isolation`
 - ✔ `hides sort direction when isDirectionDisabled is true and renders when enabled`
 - ✔ `renders active shelf, sort, viewmode, and direction chips without checkmark icons while maintaining aria-checked`
+- ✔ `supports Arrow, Home, and End roving keyboard navigation inside drawer radiogroups`
 
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/CollectionFloatingSearch.test.tsx</code></b> (13 tests)</summary>
+<summary><b><code>src/components/presentation/CollectionFloatingSearch.test.tsx</code></b> (14 tests)</summary>
 
 - ✔ `renders nothing when isOpen is false`
 - ✔ `renders input, focuses on mount, and handles typing when isOpen is true`
@@ -1476,6 +1481,7 @@
 - ✔ `submits on form submit for live collections, blurring input, auto-closing and triggering anchor scroll`
 - ✔ `preserves open state on submit when autoCloseOnSubmit is explicitly false`
 - ✔ `proactively blurs virtual keyboard on Enter keydown in the input`
+- ✔ `displays an inline role="alert" validation message when submitting a 1-character catalog query`
 
 </details>
 
@@ -1627,10 +1633,11 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/Footer.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/presentation/Footer.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `should render legal manifesto, links, and attribution`
 - ✔ `should apply responsive footer padding and centered copyright text alignment`
+- ✔ `adds mobile bottom dock clearance when hasFloatingDock is true`
 
 </details>
 
@@ -1643,7 +1650,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/HeroFeaturedBook3D.test.tsx</code></b> (17 tests)</summary>
+<summary><b><code>src/components/presentation/HeroFeaturedBook3D.test.tsx</code></b> (18 tests)</summary>
 
 - ✔ `renders book title, author, and public domain badges`
 - ✔ `triggers shuffle when shuffle button is clicked`
@@ -1662,6 +1669,7 @@
 - ✔ `does not fade the cover or right page on first paint, and only animates the content wrapper after a user shuffle`
 - ✔ `differentiates hero classic incipit from pool spreads using rawBook quote count`
 - ✔ `defers full-quote lookup on passive homepage render when 1-2 pool quotes exist and enables on shuffle or open`
+- ✔ `supports pin-toggle ArrowRight shortcut, mobile passage shuffle button, and cover compendium link click without bubbling`
 
 </details>
 
@@ -1762,10 +1770,11 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/HomeOverlays.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/presentation/HomeOverlays.test.tsx</code></b> (3 tests)</summary>
 
-- ✔ `renders desktop preview wrapper (hidden lg:contents), mobile sheet (lg:hidden), and catalog search`
+- ✔ `mounts only BookPreviewModal on desktop (>= 1024px) and only BookshelfMobileModal on mobile (< 1024px)`
 - ✔ `renders collection overlays, bottom dock (with layoutMode), clear modal, and remove offline modal when active`
+- ✔ `supports legacy matchMedia addListener/removeListener and reacts to media query changes`
 
 </details>
 
@@ -1802,7 +1811,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/Navbar.test.tsx</code></b> (49 tests)</summary>
+<summary><b><code>src/components/presentation/Navbar.test.tsx</code></b> (50 tests)</summary>
 
 - ✔ `should render brand and navigation items with responsive title classes`
 - ✔ `should fill highlighter icon when annotations are saved in notebook`
@@ -1823,7 +1832,7 @@
 - ✔ `renders theme icon synchronously according to store theme without defaulting to light`
 - ✔ `handles keyboard Enter and Space on brand logo to navigate back to catalog without reloading or resetting theme`
 - ✔ `falls back to router.push(ROUTES.HOME) when brand logo is clicked without onViewChange and preserves sepia/dark theme`
-- ✔ `applies -translate-y-full when isVisible is false`
+- ✔ `applies -translate-y-full, aria-hidden, and inert when isVisible is false`
 - ✔ `applies translate-y-0, transition-transform kinematics, and z-40 stacking context when isVisible is true so popovers stack above z-30 toolbars`
 - ✔ `suppresses desktop drop shadow via sm:shadow-none when hasShadow is false while retaining z-40 and mobile shadow-md`
 - ✔ `renders active account button styling when activeView is account`
@@ -1853,6 +1862,7 @@
 - ✔ `opens Account menu with ArrowDown, closes with Escape returning focus, and closes on outside blur`
 - ✔ `forwards optional onCompendiumClick, hover-debounced onPrefetchCompendium, and onAccountNavigate callbacks cleanly`
 - ✔ `CQ-3: still navigates home when signOut rejects from the account hover menu`
+- ✔ `renders Skip-to-Main-Content link, cycles Account menu with Arrow/Home/End, and wires aria-describedby for offline/notifications`
 
 </details>
 
@@ -1871,10 +1881,11 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/notebook/NotebookExportModal.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/presentation/notebook/NotebookExportModal.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `defaults to Markdown and personal-only scope, lets user opt into fellow marginalia, and triggers download`
 - ✔ `hides the fellow toggle when there are no fellow annotations`
+- ✔ `shows a helpful hint when filtered view contains only Fellow highlights and includeFellows is off`
 
 </details>
 
@@ -1901,7 +1912,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/presentation/NotebookQuoteCard.test.tsx</code></b> (18 tests)</summary>
+<summary><b><code>src/components/presentation/NotebookQuoteCard.test.tsx</code></b> (19 tests)</summary>
 
 - ✔ `renders book metadata, quote excerpt, and note`
 - ✔ `renders Protected badge when isRestricted is true`
@@ -1921,6 +1932,7 @@
 - ✔ `disables Read Passage button without repeating topline Not Downloaded pill when isUnavailableOffline is true`
 - ✔ `applies active tactile styling matching hover effect when isActive is true`
 - ✔ `invokes onActivate with annotation ID when card is clicked`
+- ✔ `supports Arrow, Home, and End keyboard navigation across edit-mode highlight color swatches`
 
 </details>
 
@@ -2042,7 +2054,7 @@
 
 </details>
 
-### 📖 In-Browser Focus Reader (33 Suites · 352 Tests)
+### 📖 In-Browser Focus Reader (33 Suites · 358 Tests)
 
 <details>
 <summary><b><code>src/components/reader/BookReaderClient.test.tsx</code></b> (64 tests)</summary>
@@ -2159,7 +2171,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderAnnotatedProse.test.tsx</code></b> (7 tests)</summary>
+<summary><b><code>src/components/reader/ReaderAnnotatedProse.test.tsx</code></b> (8 tests)</summary>
 
 - ✔ `renders archival frontispiece header for section 0 when title or author exists`
 - ✔ `renders chapter header for inner sections and null when sectionTitle is omitted after section 0`
@@ -2168,6 +2180,7 @@
 - ✔ `renders personal highlights, fellow badges, overlapping inner spans, and guards active text selection clicks`
 - ✔ `uses non-interactive curl preview testids and omits annotation click handlers when isOverlayPreview is true`
 - ✔ `highlights canonical speech sentences across line breaks, overlapping user/fellow annotations, and duplicate offset ratios`
+- ✔ `activates interactive highlight marks via Enter and Space keys`
 
 </details>
 
@@ -2236,7 +2249,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderDrawerShell.test.tsx</code></b> (13 tests)</summary>
+<summary><b><code>src/components/reader/ReaderDrawerShell.test.tsx</code></b> (15 tests)</summary>
 
 - ✔ `renders children when open`
 - ✔ `sets aria-modal="true" when role is dialog`
@@ -2247,10 +2260,12 @@
 - ✔ `applies min-h-0 and overflow-hidden to the panel by default`
 - ✔ `allows custom className to override overflow using cn/twMerge`
 - ✔ `renders mobile grab handle and bottom sheet responsive classes`
+- ✔ `supports custom backdropZIndexClassName override`
 - ✔ `traps focus with Tab and Shift+Tab within the drawer panel`
 - ✔ `restores focus to previous element when unmounted`
 - ✔ `supports ReactNode titles, sepia/dark themes, backdrop touchMove lock, auto-focus timer, and mobile viewport motion branches`
 - ✔ `supports mobile pull-down-to-dismiss gesture on header and grab handle while springing back on short pulls`
+- ✔ `tracks rapid flick velocity during mouse drag and closes on fast short downward flick (> 20px)`
 
 </details>
 
@@ -2336,12 +2351,14 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/ReaderHighlightAdjustOverlay.test.tsx</code></b> (4 tests)</summary>
+<summary><b><code>src/components/reader/ReaderHighlightAdjustOverlay.test.tsx</code></b> (6 tests)</summary>
 
 - ✔ `renders accessible crop sliders, supports keyboard word/row navigation, and invokes sentence/paragraph/save/cancel controls`
 - ✔ `displays repeated-passage warning badge when occurrenceCount > 1 and disables Save when unchanged or under minimum length`
 - ✔ `supports touch drag initiation, Cancel click, sepia/dark palettes, null fallback rects, and flips toolbar above bottom edges`
 - ✔ `deduplicates redundant touchStart immediately following touch pointerDown in real touch browsers`
+- ✔ `cancels adjust mode and prevents default when Escape is pressed from a toolbar button or window`
+- ✔ `ignores Escape when a modal dialog is open and supports ResizeObserver measurement callback`
 
 </details>
 
@@ -2549,10 +2566,11 @@
 </details>
 
 <details>
-<summary><b><code>src/components/reader/SpeechVoiceAndSpeedControls.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/reader/SpeechVoiceAndSpeedControls.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders categorized voice optgroups and updates selected voice and playback speed`
 - ✔ `falls back to ungrouped options when voice groups are empty and hides select when no voices exist`
+- ✔ `supports ArrowDown open and Arrow/Home/End roving keyboard navigation inside playback speed menu`
 
 </details>
 
@@ -2594,7 +2612,7 @@
 
 </details>
 
-### 🏛️ Account, Bookshelf, Profile & Social UI (44 Suites · 208 Tests)
+### 🏛️ Account, Bookshelf, Profile & Social UI (44 Suites · 215 Tests)
 
 <details>
 <summary><b><code>src/components/accolades/accolade-icons.test.ts</code></b> (1 tests)</summary>
@@ -2612,7 +2630,7 @@
 - ✔ `dismisses when backdrop is clicked`
 - ✔ `dismisses when Escape key is pressed`
 - ✔ `reads activeCelebration from useAccoladesStore, triggers vibration, stops inner card propagation, and dismisses via acceptance CTA`
-- ✔ `traps Tab and Shift+Tab within the celebration card while keeping autoFocus disabled`
+- ✔ `portals into document.body at z-[10010], focuses the celebration card container, and traps Tab and Shift+Tab`
 
 </details>
 
@@ -2656,9 +2674,10 @@
 </details>
 
 <details>
-<summary><b><code>src/components/account/AccountBottomDock.test.tsx</code></b> (6 tests)</summary>
+<summary><b><code>src/components/account/AccountBottomDock.test.tsx</code></b> (7 tests)</summary>
 
 - ✔ `renders ambient capsule with data-no-swipe, muted scroll-to-top at scrollY=0, and active scroll-to-top when scrolled`
+- ✔ `honors prefers-reduced-motion: reduce in defaultJumpToSection`
 - ✔ `supports profile mode section quick jumps and pending invite badge without public showcase link`
 - ✔ `supports habits mode jumps, accolade category filter popover selection, Escape, and outside click dismissal`
 - ✔ `supports preferences quick theme cycler and narration/display jumps`
@@ -2733,11 +2752,12 @@
 </details>
 
 <details>
-<summary><b><code>src/components/account/AccountNarrationSubPanel.test.tsx</code></b> (3 tests)</summary>
+<summary><b><code>src/components/account/AccountNarrationSubPanel.test.tsx</code></b> (4 tests)</summary>
 
 - ✔ `renders speed presets, voice select, and assistance toggles when active`
 - ✔ `applies hidden class when isActive is false and omits Reset button if callback is undefined`
 - ✔ `previews the highest-quality natural voice when speechVoiceURI is null (Auto-Select)`
+- ✔ `displays a polite status notice when Test Voice is clicked without Web Speech support`
 
 </details>
 
@@ -2818,7 +2838,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/account/AccountSymposiumSection.test.tsx</code></b> (8 tests)</summary>
+<summary><b><code>src/components/account/AccountSymposiumSection.test.tsx</code></b> (9 tests)</summary>
 
 - ✔ `renders un-tabbed Active Symposiums, Reader Circle, and conditional Pending Invitations simultaneously`
 - ✔ `hides the Invitations card when pendingCount is 0 and renders clean empty states for symposiums and circle`
@@ -2828,6 +2848,7 @@
 - ✔ `supports Reader Circle fellow Symposium launch, fellow removal with confirmation, and all pending invitation actions`
 - ✔ `disables live invitation controls and enforces offline parity for uncached symposiums when offline`
 - ✔ `renders Pending Invitations card when only outgoing sent invitations exist (0 incoming)`
+- ✔ `invites a scholar directly from the Scholar Directory and surfaces error or success feedback`
 
 </details>
 
@@ -2876,18 +2897,20 @@
 </details>
 
 <details>
-<summary><b><code>src/components/account/OfflineStorageLimitCard.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/account/OfflineStorageLimitCard.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders extended MB/GB/Browser Limit presets, usage formatting, and emits selected preset`
 - ✔ `preserves legacy 50 MB selection, formats GB usage, shows cover-cache delta, and handles persistence badge/request`
+- ✔ `renders an accessible progress bar for numeric limits and shows denial feedback when persist() returns false`
 
 </details>
 
 <details>
-<summary><b><code>src/components/account/SeasonalChallengesCard.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/account/SeasonalChallengesCard.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders the active seasonal anthology, switches season tabs, and links picks to reader/compendium routes`
 - ✔ `shows Seasonal Anthologist badge when 3 matching public-domain volumes are finished`
+- ✔ `supports ArrowLeft, ArrowRight, Home, and End roving focus across season tabs`
 
 </details>
 
@@ -2925,7 +2948,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/bookshelf/ReadingStatusSelector.test.tsx</code></b> (8 tests)</summary>
+<summary><b><code>src/components/bookshelf/ReadingStatusSelector.test.tsx</code></b> (10 tests)</summary>
 
 - ✔ `renders all three reading status options`
 - ✔ `marks current status as checked`
@@ -2935,6 +2958,8 @@
 - ✔ `renders clear button immediately following the selected option across all status variants`
 - ✔ `applies theme-aware border and background classes to active and inactive buttons without unsupported opacity variants`
 - ✔ `opens confirmation modal with bookmark reset notice when marking Finished on a book with an active bookmark`
+- ✔ `supports Arrow, Home, and End roving keyboard navigation across reading status radios`
+- ✔ `opens bookmark confirmation dialog when moving onto Finished via keyboard on a bookmarked volume`
 
 </details>
 
@@ -2950,7 +2975,7 @@
 <summary><b><code>src/components/profile/PrivateProfileNotice.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders neutral not-found sanctuary title and classical description without echoing username`
-- ✔ `renders catalog navigation buttons with proper hrefs`
+- ✔ `renders distinct catalog and compendium navigation links with no nested buttons`
 - ✔ `renders gracefully without username parameter, uses solid border-border on epigraph, and mounts decorative warm sanctuary glow`
 
 </details>
@@ -3068,7 +3093,7 @@
 
 </details>
 
-### 🔐 Authentication, Security, Policy & SAST (28 Suites · 263 Tests)
+### 🔐 Authentication, Security, Policy & SAST (28 Suites · 264 Tests)
 
 <details>
 <summary><b><code>src/components/auth/AuthModal.test.tsx</code></b> (30 tests)</summary>
@@ -3238,11 +3263,12 @@
 </details>
 
 <details>
-<summary><b><code>src/lib/csp.test.ts</code></b> (5 tests)</summary>
+<summary><b><code>src/lib/csp.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `generates distinct 128-bit Base64 cryptographic nonces`
 - ✔ `gates document CSP nonces strictly to HTML routes while skipping API, asset, prefetch, and RSC requests`
-- ✔ `builds strict production CSP with per-request nonce, strict-dynamic, worker-src, and zero unsafe-inline/eval in script-src`
+- ✔ `builds strict production CSP with per-request nonce, strict-dynamic, pre-paint theme hash, worker-src, and zero unsafe-inline/eval in script-src`
+- ✔ `cryptographically matches PUBLIC_PREPAINT_THEME_SCRIPT_HASH in both buildContentSecurityPolicy and next.config.ts`
 - ✔ `gates unsafe-eval and loopback connect-src strictly to development and ignores malformed nonces`
 - ✔ `pins Supabase connect-src to the configured project origin and safely serializes JSON-LD payloads`
 
@@ -4077,9 +4103,9 @@
 <summary><b><code>src/stores/useThemeStore.test.ts</code></b> (8 tests)</summary>
 
 - ✔ `initializes with default light theme`
-- ✔ `sets sepia theme and syncs sepia DOM class`
-- ✔ `sets dark theme and syncs dark DOM class`
-- ✔ `sets light theme and clears dark/sepia DOM classes`
+- ✔ `sets sepia theme and syncs sepia DOM class and theme-color meta tag`
+- ✔ `sets dark theme and syncs dark DOM class and theme-color meta tag`
+- ✔ `sets light theme and clears dark/sepia DOM classes and syncs theme-color meta tag`
 - ✔ `cycles theme through light -> sepia -> dark -> light`
 - ✔ `applyThemeToDocument handles document manipulation safely and appends Secure on https`
 - ✔ `preserves client-persisted dark or sepia theme when initializeTheme is called with fallback light`
@@ -5258,7 +5284,7 @@
 
 </details>
 
-### 🔄 Hooks & React Query (62 Suites · 503 Tests)
+### 🔄 Hooks & React Query (62 Suites · 506 Tests)
 
 <details>
 <summary><b><code>src/hooks/queries/useBookContent.test.ts</code></b> (24 tests)</summary>
@@ -5501,7 +5527,7 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/reader/useReaderExitBookmark.test.ts</code></b> (21 tests)</summary>
+<summary><b><code>src/hooks/reader/useReaderExitBookmark.test.ts</code></b> (22 tests)</summary>
 
 - ✔ `returns false when existingPos is null, undefined, or lacks a placed bookmark`
 - ✔ `returns true when a placed bookmark exists in a later chapter`
@@ -5524,6 +5550,7 @@
 - ✔ `prioritizes closing open drawers on handleHeaderBack and Escape key before opening the exit modal`
 - ✔ `strips duplicate Page 1 chapter headings and resolves scrolled viewport row with immediateCloudSync on confirm`
 - ✔ `persists caller-supplied bookMetadata when confirming exit bookmark without hydrated currentBook`
+- ✔ `ignores Escape when a modal dialog with aria-modal="true" is open`
 
 </details>
 
@@ -5883,12 +5910,14 @@
 </details>
 
 <details>
-<summary><b><code>src/hooks/useDialogFocusTrap.test.ts</code></b> (4 tests)</summary>
+<summary><b><code>src/hooks/useDialogFocusTrap.test.ts</code></b> (6 tests)</summary>
 
 - ✔ `auto-focuses the first enabled visible tabbable element, handles Escape, wraps Tab/Shift+Tab, and restores prior focus on close`
 - ✔ `skips initial focus jump when autoFocus is false while still containing Tab and Shift+Tab inside the dialog`
 - ✔ `prevents Tab navigation when the container has zero tabbable descendants`
-- ✔ `excludes tabbable elements nested inside [inert] or [aria-hidden="true"] ancestors`
+- ✔ `excludes tabbable elements nested inside [inert], [aria-hidden="true"], [hidden], or display:none/visibility:hidden ancestors`
+- ✔ `enforces topmost-dialog stack isolation, prevents Escape default, locks html scroll, supports container autoFocus, and restores inertBackground before returning focus`
+- ✔ `preserves pre-existing inert attribute and skips status/tooltip siblings when restoring background`
 
 </details>
 
@@ -6664,7 +6693,7 @@
 
 </details>
 
-### 🧩 UI Primitives, Motion, Config & Test Harness (51 Suites · 223 Tests)
+### 🧩 UI Primitives, Motion, Config & Test Harness (51 Suites · 230 Tests)
 
 <details>
 <summary><b><code>src/components/motion/ContentCrossfade.test.tsx</code></b> (3 tests)</summary>
@@ -6684,10 +6713,11 @@
 </details>
 
 <details>
-<summary><b><code>src/components/motion/MotionReveal.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/motion/MotionReveal.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `should render children elements properly`
 - ✔ `supports staggerChild and disabled modes cleanly inside StaggerGroup`
+- ✔ `merges positive delay cleanly without breaking rendering`
 
 </details>
 
@@ -6756,7 +6786,7 @@
 
 - ✔ `splits and toggles CSV filter tokens accurately`
 - ✔ `renders nothing when closed and handles Escape, backdrop click, reset, and apply actions when open`
-- ✔ `traps Tab navigation within the bottom sheet without stealing initial focus on open`
+- ✔ `portals into document.body at z-[10010], focuses the dialog container without highlighting Close, and traps Tab navigation`
 
 </details>
 
@@ -6771,7 +6801,7 @@
 </details>
 
 <details>
-<summary><b><code>src/components/ui/Button.test.tsx</code></b> (6 tests)</summary>
+<summary><b><code>src/components/ui/Button.test.tsx</code></b> (7 tests)</summary>
 
 - ✔ `should render button text and handle click events`
 - ✔ `should display loading spinner and disable button when isLoading is true`
@@ -6779,6 +6809,7 @@
 - ✔ `should render polymorphically with as="a" and apply chip size styling`
 - ✔ `supports all 6 variants, all 5 sizes, and forwards refs to the underlying element`
 - ✔ `uses disabled:cursor-not-allowed without blocking pointer hover tooltips on disabled buttons`
+- ✔ `exports buttonVariants with hover:* for links and maps disabled polymorphic links to aria-disabled`
 
 </details>
 
@@ -6799,15 +6830,16 @@
 </details>
 
 <details>
-<summary><b><code>src/components/ui/ConfirmActionModal.test.tsx</code></b> (2 tests)</summary>
+<summary><b><code>src/components/ui/ConfirmActionModal.test.tsx</code></b> (3 tests)</summary>
 
 - ✔ `renders heading, description, optional preview children, and invokes onClose and onConfirm`
 - ✔ `supports primary tone, omitted heading, and disabled loading state`
+- ✔ `uses semantic destructive variant and supports optional backdropClassName override`
 
 </details>
 
 <details>
-<summary><b><code>src/components/ui/CursorTooltip.test.tsx</code></b> (13 tests)</summary>
+<summary><b><code>src/components/ui/CursorTooltip.test.tsx</code></b> (15 tests)</summary>
 
 - ✔ `renders null when not visible`
 - ✔ `renders null when mousePos is null`
@@ -6822,17 +6854,20 @@
 - ✔ `CopyBookLinkButton renders accessible sibling button attributes, stops propagation, and defaults author to Anonymous`
 - ✔ `GlobalTitleTooltip supports keyboard focusin/focusout and Escape dismissal`
 - ✔ `hits exact 0-hit native title backup/restore on focusIn, switch-before-timer, and copy-revert cleanup`
+- ✔ `links aria-describedby to the live tooltip id, restores pre-existing tokens, and preserves copy confirmation on Enter/Space`
+- ✔ `clears active tooltip on focusOut outside active element and preserves tooltip on internal focusOut`
 
 </details>
 
 <details>
-<summary><b><code>src/components/ui/EditorialUnderlineTabs.test.tsx</code></b> (5 tests)</summary>
+<summary><b><code>src/components/ui/EditorialUnderlineTabs.test.tsx</code></b> (6 tests)</summary>
 
 - ✔ `renders tabs with active underline, responsive label visibility, count badges, and handles selection`
 - ✔ `supports aria-pressed selection mode when selectionAttr is aria-pressed`
 - ✔ `displays all tab labels inline by default when tabs.length <= 2`
 - ✔ `renders zero-shift fixed grid columns, uniform active/inactive padding, compact mobile labels, and roving keyboard navigation`
 - ✔ `renders inline 2-tab capsule layout, supports aria-pressed & >4 tabs fallback, and glides GPU capsule when measurable`
+- ✔ `supports default Arrow/Home/End keyboard navigation, buttonId/ariaControls, and renders div tablist on underline variant`
 
 </details>
 
@@ -6848,13 +6883,14 @@
 </details>
 
 <details>
-<summary><b><code>src/components/ui/Modal.test.tsx</code></b> (9 tests)</summary>
+<summary><b><code>src/components/ui/Modal.test.tsx</code></b> (10 tests)</summary>
 
 - ✔ `should not render anything when isOpen is false`
 - ✔ `should render modal content when isOpen is true`
 - ✔ `should trigger onClose when clicking backdrop or pressing Escape`
 - ✔ `supports custom backdropClassName to override default dimming`
 - ✔ `portals modal dialog directly into document.body outside transformed parent containers and sets data-no-swipe`
+- ✔ `supports custom zIndexClassName, ariaLabel, and ariaLabelledBy overrides`
 - ✔ `binds dynamic unique useId to dialog title and aria-labelledby`
 - ✔ `traps keyboard Tab and Shift+Tab navigation within modal dialog`
 - ✔ `restores focus to previously active element on modal unmount`
@@ -6958,7 +6994,7 @@
 - ✔ `calls onChange with star index on click`
 - ✔ `toggles rating off (calls onChange with null) when clicking active star`
 - ✔ `updates display rating on hover and restores on mouse leave with fixed width to prevent layout shift`
-- ✔ `supports keyboard navigation with arrow keys and enter`
+- ✔ `supports keyboard navigation with arrow keys, Home, End, focus tracking, and 24px minimum target sizing`
 - ✔ `renders correctly in readOnly mode without interactive buttons`
 - ✔ `supports compactOnMobile in readOnly mode hiding stars 2 to 5 on mobile viewports`
 

@@ -40,6 +40,8 @@ describe('CatalogTelemetryBadge', () => {
     );
 
     const badge = screen.getByTestId('api-status-badge');
+    expect(badge.tagName).toBe('BUTTON');
+    expect(badge).not.toHaveAttribute('role', 'status');
     expect(screen.getByTestId('api-latency-loading')).toHaveTextContent('•••');
     expect(badge).toHaveAttribute('aria-label', 'Catalog status: Measuring response time');
     expect(screen.getByTestId('catalog-telemetry-popover')).not.toHaveTextContent(

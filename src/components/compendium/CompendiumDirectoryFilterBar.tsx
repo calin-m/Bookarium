@@ -283,10 +283,12 @@ export const CompendiumDirectoryFilterBar: React.FC<CompendiumDirectoryFilterBar
       {activeTab === 'authors' && (
         <div
           className="hidden sm:flex flex-wrap items-center gap-1"
+          role="group"
           aria-label="Filter authors by initial letter"
         >
           <button
             type="button"
+            aria-pressed={selectedLetter === ''}
             onClick={() => onSelectLetter('')}
             className={`px-2 py-1 rounded text-[11px] font-mono border transition-colors cursor-pointer ${
               selectedLetter === ''
@@ -300,6 +302,7 @@ export const CompendiumDirectoryFilterBar: React.FC<CompendiumDirectoryFilterBar
             <button
               key={letter}
               type="button"
+              aria-pressed={selectedLetter === letter}
               onClick={() => onSelectLetter(selectedLetter === letter ? '' : letter)}
               className={`w-7 h-7 rounded text-[11px] font-mono border transition-colors cursor-pointer ${
                 selectedLetter === letter

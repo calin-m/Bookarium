@@ -11,12 +11,17 @@ describe('PublicRouteError', () => {
 
     render(<PublicRouteError error={error} reset={reset} />);
 
-    expect(screen.getByRole('alert')).toBeInTheDocument();
+    const alertMain = screen.getByRole('alert');
+    expect(alertMain).toBeInTheDocument();
+    expect(alertMain.tagName).toBe('MAIN');
+    expect(alertMain).toHaveAttribute('id', 'main-content');
     expect(screen.getByText('A Disturbance in the Library')).toBeInTheDocument();
     expect(screen.getByText(/PUB-42/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Try Again/i }));
     expect(reset).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('link', { name: /Return to Catalog/i })).toHaveAttribute('href', '/');
+    const catalogLink = screen.getByRole('link', { name: /Return to Catalog/i });
+    expect(catalogLink).toHaveAttribute('href', '/');
+    expect(catalogLink.querySelector('button')).toBeNull();
 
     const reloadMock = vi.fn();
     const chunkErr = Object.assign(new Error('Loading chunk 55 failed'), {

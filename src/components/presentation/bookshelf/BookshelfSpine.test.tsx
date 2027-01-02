@@ -767,4 +767,55 @@ describe('BookshelfSpine Component', () => {
     expect(activeInner.style.getPropertyValue('--spine-lean-deg')).toBe('0deg');
     expect(screen.getByTestId('shelf-book-2')).toHaveClass('focus-within:z-50');
   });
+
+  it('supports ArrowRight, ArrowLeft, Enter, Space, and Escape keyboard navigation across sibling spines', () => {
+    const onSpineClick = vi.fn();
+    const bookTwo: CatalogBook = { ...mockBook, id: 84, title: 'Frankenstein' };
+
+    render(
+      <div data-testid="shelf-items-row-0">
+        <BookshelfSpine
+          book={mockBook}
+          bookIndex={0}
+          isSaved={true}
+          isFavorite={false}
+          isOffline={false}
+          onToggleSave={vi.fn()}
+          onToggleFavorite={vi.fn()}
+          onSpineClick={onSpineClick}
+        />
+        <BookshelfSpine
+          book={bookTwo}
+          bookIndex={1}
+          isSaved={true}
+          isFavorite={false}
+          isOffline={false}
+          onToggleSave={vi.fn()}
+          onToggleFavorite={vi.fn()}
+          onSpineClick={onSpineClick}
+        />
+      </div>
+    );
+
+    const triggers = Array.from(
+      screen.getByTestId('shelf-items-row-0').querySelectorAll<HTMLElement>('[data-spine-trigger="true"]')
+    );
+    expect(triggers).toHaveLength(2);
+
+    act(() => {
+      triggers[0].focus();
+    });
+    fireEvent.keyDown(triggers[0], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(triggers[1]);
+
+    fireEvent.keyDown(triggers[1], { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(triggers[0]);
+
+    fireEvent.keyDown(triggers[0], { key: 'Enter' });
+    fireEvent.keyDown(triggers[0], { key: ' ' });
+    expect(onSpineClick).toHaveBeenCalledTimes(2);
+
+    fireEvent.keyDown(triggers[0], { key: 'Escape' });
+    expect(document.activeElement).not.toBe(triggers[0]);
+  });
 });

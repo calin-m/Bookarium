@@ -770,6 +770,7 @@ describe('Providers component', () => {
 
     const alert = screen.getByTestId('storage-quota-warning-notice');
     expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert).toHaveClass('z-[10018]');
     expect(alert).toHaveTextContent(/Browser Storage Full/i);
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss storage warning' }));
@@ -846,6 +847,7 @@ describe('Providers component', () => {
 
     const alert = await screen.findByTestId('global-signout-partial-notice');
     expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert).toHaveClass('z-[10018]');
     expect(alert).toHaveTextContent(/Signed Out on This Browser Only/i);
     expect(replaceStateSpy).toHaveBeenCalledWith({}, '', '/');
 

@@ -27,9 +27,19 @@ describe('ReaderRowBookmark', () => {
     const slider = screen.getByRole('slider', { name: 'Reading line bookmark' });
     expect(slider).toHaveAttribute('aria-valuenow', '4');
     expect(slider).toHaveAttribute('aria-valuetext', 'Line 4');
+    expect(screen.getByTestId('reader-bookmark-live-status')).toHaveTextContent('Bookmark at line 4');
     expect(screen.queryByTestId('reader-bookmark-line-badge')).toBeNull();
     const tabEl = screen.getByTestId('reader-bookmark-tab');
-    expect(tabEl).toHaveClass('right-full', 'mr-0.5', 'sm:mr-2', 'origin-right', 'after:-right-2', 'opacity-35', 'backdrop-blur-xs');
+    expect(tabEl).toHaveClass(
+      'right-full',
+      'mr-0.5',
+      'sm:mr-2',
+      'origin-right',
+      'after:-right-2',
+      'opacity-35',
+      'backdrop-blur-xs',
+      'group-focus-visible/bookmark:ring-2'
+    );
 
     fireEvent.click(screen.getByTestId('reader-bookmark-rail'), { clientY: 140 });
     expect(onEmitRowChange).toHaveBeenCalledWith(5);

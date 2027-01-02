@@ -3,7 +3,7 @@
 /**
  * @module src/components/presentation/BookCardTopicPills
  * @scope Single-row mobile/desktop subject & shelf tag pills with `+N` overflow trigger and upward-opening Framer popover dialog (`role="dialog"`, `id="book-card-topics-popover-${bookId}"`) for `BookCard`.
- * @invariant Preserve exact popover ARIA attributes (`aria-haspopup="true"`, `aria-expanded`, `aria-controls`), native `<button type="button">` semantics when `onTopicClick` is supplied, and `pointerdown` / `Escape` dismissal cleanup while isolating popover state from the rest of `BookCard`.
+ * @invariant Preserve exact popover ARIA attributes (`aria-haspopup="true"`, `aria-expanded`, `aria-controls`), native `<button type="button">` semantics when `onTopicClick` is supplied, focus-in to the Close button on open and focus-restore to the active `+N` trigger on `Escape`/Close dismissal, and `pointerdown` / `Escape` dismissal cleanup while isolating popover state from the rest of `BookCard`.
  * @rationale Moving tag resolution and popover listeners out of `BookCard` isolates open/close re-renders across 12–48 mounted catalog cards.
  * @adr ADR-080, ADR-093
  */
@@ -37,17 +37,28 @@ export const BookCardTopicPills: React.FC<BookCardTopicPillsProps> = ({
 
   const [isTagPopoverOpen, setIsTagPopoverOpen] = React.useState(false);
   const popoverRef = React.useRef<HTMLDivElement>(null);
+  const activeTriggerRef = React.useRef<HTMLButtonElement | null>(null);
+  const closeBtnRef = React.useRef<HTMLButtonElement>(null);
+
+  const closePopover = React.useCallback((restoreFocus = false) => {
+    setIsTagPopoverOpen(false);
+    if (restoreFocus) {
+      activeTriggerRef.current?.focus();
+    }
+  }, []);
 
   React.useEffect(() => {
     if (!isTagPopoverOpen) return;
+    closeBtnRef.current?.focus();
     const handleClickOutside = (e: MouseEvent) => {
       if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        setIsTagPopoverOpen(false);
+        closePopover(false);
       }
     };
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsTagPopoverOpen(false);
+        e.stopPropagation();
+        closePopover(true);
       }
     };
     document.addEventListener('pointerdown', handleClickOutside);
@@ -56,7 +67,7 @@ export const BookCardTopicPills: React.FC<BookCardTopicPillsProps> = ({
       document.removeEventListener('pointerdown', handleClickOutside);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [isTagPopoverOpen]);
+  }, [isTagPopoverOpen, closePopover]);
 
   return (
     <div className="relative">
@@ -71,7 +82,7 @@ export const BookCardTopicPills: React.FC<BookCardTopicPillsProps> = ({
                 e.stopPropagation();
                 onTopicClick(tag);
               }}
-              className="sm:hidden inline-flex items-center rounded-full font-medium text-[9px] border border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-0.5 px-1.5 shrink-0 cursor-pointer hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+              className="sm:hidden inline-flex items-center min-h-6 rounded-full font-medium text-[9px] border border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-1 px-1.5 shrink-0 cursor-pointer hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             >
               {tag}
             </button>
@@ -98,7 +109,7 @@ export const BookCardTopicPills: React.FC<BookCardTopicPillsProps> = ({
                 e.stopPropagation();
                 onTopicClick(tag);
               }}
-              className="hidden sm:inline-flex items-center rounded-full font-medium text-[10px] border border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-0.5 px-2 shrink-0 cursor-pointer hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+              className="hidden sm:inline-flex items-center min-h-6 rounded-full font-medium text-[10px] border border-border text-foreground font-mono uppercase transition-colors shadow-2xs py-1 px-2 shrink-0 cursor-pointer hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             >
               {tag}
             </button>
@@ -120,12 +131,13 @@ export const BookCardTopicPills: React.FC<BookCardTopicPillsProps> = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
+              activeTriggerRef.current = e.currentTarget;
               setIsTagPopoverOpen((prev) => !prev);
             }}
             aria-expanded={isTagPopoverOpen}
             aria-haspopup="true"
             aria-controls={isTagPopoverOpen ? `book-card-topics-popover-${bookId}` : undefined}
-            className="sm:hidden px-1.5 py-0.5 text-[9px] font-mono font-bold rounded-full hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors shrink-0"
+            className="sm:hidden inline-flex items-center justify-center min-h-6 px-1.5 py-1 text-[9px] font-mono font-bold rounded-full hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             aria-label={`View ${tagSet.overflowMobile} more topics for ${bookTitle}`}
             title="Click to view all topics"
           >
@@ -139,12 +151,13 @@ export const BookCardTopicPills: React.FC<BookCardTopicPillsProps> = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
+              activeTriggerRef.current = e.currentTarget;
               setIsTagPopoverOpen((prev) => !prev);
             }}
             aria-expanded={isTagPopoverOpen}
             aria-haspopup="true"
             aria-controls={isTagPopoverOpen ? `book-card-topics-popover-${bookId}` : undefined}
-            className="hidden sm:inline-flex px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-full hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors shrink-0"
+            className="hidden sm:inline-flex items-center justify-center min-h-6 px-1.5 py-1 text-[10px] font-mono font-bold rounded-full hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             aria-label={`View ${tagSet.overflowDesktop} more topics for ${bookTitle}`}
             title="Click to view all topics"
           >
@@ -174,9 +187,10 @@ export const BookCardTopicPills: React.FC<BookCardTopicPillsProps> = ({
                 All Topics ({tagSet.allTags.length})
               </span>
               <button
+                ref={closeBtnRef}
                 type="button"
-                onClick={() => setIsTagPopoverOpen(false)}
-                className="text-muted-foreground hover:text-foreground p-0.5 rounded"
+                onClick={() => closePopover(true)}
+                className="text-muted-foreground hover:text-foreground min-w-6 min-h-6 flex items-center justify-center p-1 rounded focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label="Close topic list"
               >
                 <X className="w-3 h-3" />

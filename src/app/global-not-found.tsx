@@ -1,7 +1,7 @@
 /**
  * @module src/app/global-not-found
  * @scope Next.js 16 top-level document 404 boundary (`experimental.globalNotFound`) rendered for totally unmatched URLs when Bookarium uses dual `(app)` and `(public)` root layouts.
- * @invariant Render its own complete `<html>` / `<body>` document importing `./globals.css` and loading the same font variables (`Playfair_Display`, `Inter`, `JetBrains_Mono`), exposing accessible `404` status copy and safe catalog recovery links without requiring request cookies, headers, or `Providers`.
+ * @invariant Render its own complete `<html>` / `<body>` document importing `./globals.css`, executing the deterministic SHA-256-hashed `PUBLIC_PREPAINT_THEME_SCRIPT` pre-paint (zero FOUC), and loading the same font variables (`Playfair_Display`, `Inter`, `JetBrains_Mono`), exposing accessible `404` status copy and safe catalog recovery links without requiring request cookies, headers, or `Providers`.
  * @rationale Splitting the former top-level root layout into `(app)` dynamic nonce-CSP and `(public)` ISR root layouts removes the single root layout, so `global-not-found.tsx` guarantees unmatched paths still receive Bookarium's styled 404 document.
  * @adr ADR-016, ADR-092
  */
@@ -12,6 +12,7 @@ import { Playfair_Display, Inter, JetBrains_Mono } from 'next/font/google';
 import { Compass, BookOpen, Library } from 'lucide-react';
 import { SITE_CONFIG } from '@/config/site-config';
 import { ROUTES } from '@/config/routes';
+import { PUBLIC_PREPAINT_THEME_SCRIPT } from '@/lib/csp';
 import './globals.css';
 
 const playfair = Playfair_Display({
@@ -42,8 +43,12 @@ export default function GlobalNotFound() {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${playfair.variable} ${inter.variable} ${jetbrainsMono.variable}`.trim()}
     >
+      <head>
+        <script>{PUBLIC_PREPAINT_THEME_SCRIPT}</script>
+      </head>
       <body className="min-h-dvh flex items-center justify-center p-6 bg-background text-foreground antialiased font-sans">
         <main className="relative overflow-hidden max-w-lg w-full bg-card border border-border rounded-3xl p-8 sm:p-10 text-center space-y-6 shadow-booksaw">
           <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">

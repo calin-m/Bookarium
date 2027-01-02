@@ -339,4 +339,31 @@ describe('CollectionFloatingSearch', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(blurSpy).toHaveBeenCalled();
   });
+
+  it('displays an inline role="alert" validation message when submitting a 1-character catalog query', () => {
+    const handleSubmit = vi.fn();
+    render(
+      <CollectionFloatingSearch
+        isOpen={true}
+        onClose={vi.fn()}
+        searchQuery=""
+        submitOnEnter={true}
+        onSearchChange={vi.fn()}
+        onSubmit={handleSubmit}
+      />
+    );
+
+    const input = screen.getByTestId('collection-floating-search-input');
+    fireEvent.change(input, { target: { value: 'a' } });
+    fireEvent.submit(input.closest('form')!);
+
+    expect(handleSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Please enter at least 2 characters to search.'
+    );
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+
+    fireEvent.change(input, { target: { value: 'ab' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

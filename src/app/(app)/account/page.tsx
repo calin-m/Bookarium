@@ -396,7 +396,9 @@ function AccountDashboardContent() {
       )}
 
       <main
-        className={`flex-1 w-full max-w-7xl mx-auto pt-8 pb-24 sm:pb-28 px-4 sm:px-6 lg:px-8 space-y-6 touch-pan-y overflow-x-clip ${transitionClassName}`}
+        id="main-content"
+        tabIndex={-1}
+        className={`flex-1 w-full max-w-7xl mx-auto pt-8 pb-24 sm:pb-28 px-4 sm:px-6 lg:px-8 space-y-6 touch-pan-y overflow-x-clip focus:outline-hidden ${transitionClassName}`}
         onAnimationEnd={handleTransitionAnimationEnd}
       >
         {/* Offline Mode Banner */}

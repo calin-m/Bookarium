@@ -20,6 +20,7 @@ describe('DeleteAnnotationModal', () => {
     );
 
     expect(screen.getByTestId('delete-single-note-dialog')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveClass('z-[10015]');
     expect(screen.getByTestId('modal-backdrop')).toHaveClass('bg-transparent', 'backdrop-blur-none');
     expect(screen.getByText('Delete Highlight?')).toBeInTheDocument();
     expect(screen.getByText(/Are you sure you want to delete this highlight\?/i)).toBeInTheDocument();

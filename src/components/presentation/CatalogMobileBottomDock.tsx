@@ -84,7 +84,7 @@ export const CatalogMobileBottomDock: React.FC<
             type="button"
             onClick={onSearchToggle}
             data-testid="mobile-dock-search-btn"
-            className={`w-8 h-8 rounded-full flex items-center justify-center text-xs transition-all cursor-pointer ${
+            className={`w-10 h-10 rounded-full flex items-center justify-center text-xs transition-all cursor-pointer ${
               isSearchOpen || searchQuery
                 ? 'text-primary bg-primary/10'
                 : 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -106,7 +106,7 @@ export const CatalogMobileBottomDock: React.FC<
         type="button"
         onClick={onOpenFilters}
         data-testid="mobile-dock-filters-btn"
-        className={`relative w-8 h-8 rounded-full flex items-center justify-center text-xs transition-all cursor-pointer ${
+        className={`relative w-10 h-10 rounded-full flex items-center justify-center text-xs transition-all cursor-pointer ${
           isFiltersOpen || activeFilterCount > 0
             ? 'text-primary bg-primary/10'
             : 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -139,7 +139,7 @@ export const CatalogMobileBottomDock: React.FC<
           onViewModeChange(viewMode === 'grid' ? 'shelf' : 'grid')
         }
         data-testid="mobile-dock-view-mode-btn"
-        className={`p-2 rounded-full text-xs transition-all cursor-pointer ${
+        className={`w-10 h-10 flex items-center justify-center rounded-full text-xs transition-all cursor-pointer ${
           viewMode === 'shelf'
             ? 'bg-primary/10 text-primary'
             : 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -177,9 +177,9 @@ export const CatalogMobileBottomDock: React.FC<
             type="button"
             onClick={onSortToggle}
             data-testid="mobile-dock-sort-toggle-btn"
-            className={`p-2 rounded-full text-xs transition-all cursor-pointer ${
+            className={`w-10 h-10 flex items-center justify-center rounded-full text-xs transition-all cursor-pointer ${
               currentSort === 'popular'
-                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300 sepia:text-amber-300'
                 : 'text-muted-foreground hover:text-foreground hover:bg-muted'
             }`}
             aria-label={
@@ -225,7 +225,7 @@ export const CatalogMobileBottomDock: React.FC<
         disabled={isAtTop}
         aria-disabled={isAtTop}
         data-testid="mobile-dock-top-btn"
-        className={`p-2 rounded-full transition-all ${
+        className={`w-10 h-10 flex items-center justify-center rounded-full transition-all ${
           isAtTop
             ? 'opacity-25 pointer-events-none text-muted-foreground'
             : 'text-muted-foreground hover:text-primary hover:bg-muted transition-colors cursor-pointer'

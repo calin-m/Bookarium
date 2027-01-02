@@ -55,11 +55,11 @@ export const NotablePassagesSpread: React.FC<NotablePassagesSpreadProps> = ({
         <span>Notable Passages</span>
         <div className="flex items-center gap-1.5 shrink-0">
           {isRestricted ? (
-            <span className="text-amber-600 dark:text-amber-400 font-bold uppercase" data-testid="notable-passages-restricted-badge">
+            <span className="text-amber-700 dark:text-amber-400 sepia:text-amber-300 font-bold uppercase" data-testid="notable-passages-restricted-badge">
               Protected ({country || 'Restricted'})
             </span>
           ) : isUnavailableOffline ? (
-            <span className="text-amber-600 dark:text-amber-400 font-bold uppercase" data-testid="notable-passages-offline-unavailable-badge">
+            <span className="text-amber-700 dark:text-amber-400 sepia:text-amber-300 font-bold uppercase" data-testid="notable-passages-offline-unavailable-badge">
               Not Downloaded
             </span>
           ) : isNonTxtFormat ? (
@@ -90,7 +90,7 @@ export const NotablePassagesSpread: React.FC<NotablePassagesSpreadProps> = ({
             className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-4 sm:p-5 flex flex-col justify-between flex-1 min-h-[160px] text-foreground"
           >
             <div>
-              <div className="flex items-center gap-2 mb-2 text-amber-700 dark:text-amber-400">
+              <div className="flex items-center gap-2 mb-2 text-amber-800 dark:text-amber-300 sepia:text-amber-300">
                 <ShieldAlert className="w-4 h-4 shrink-0" />
                 <span className="text-[11px] font-mono font-bold tracking-wider uppercase">
                   Jurisdictional Protection Notice
@@ -107,7 +107,7 @@ export const NotablePassagesSpread: React.FC<NotablePassagesSpreadProps> = ({
             {evaluation?.publicDomainYear && (
               <div className="pt-2 border-t border-amber-500/20 flex items-center justify-between text-[10px] font-mono text-muted-foreground">
                 <span className="uppercase tracking-wider">Public Domain Entry:</span>
-                <span className="font-bold text-amber-600 dark:text-amber-400">
+                <span className="font-bold text-amber-700 dark:text-amber-400 sepia:text-amber-300">
                   {evaluation.publicDomainYear}
                 </span>
               </div>

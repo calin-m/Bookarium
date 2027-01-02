@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { Filter } from 'lucide-react';
 import {
   BottomSheetDrawerShell,
@@ -89,13 +89,14 @@ describe('BottomSheetDrawerShell & CSV token helpers', () => {
     expect(onApply).toHaveBeenCalledTimes(1);
   });
 
-  it('traps Tab navigation within the bottom sheet without stealing initial focus on open', () => {
+  it('portals into document.body at z-[10010], focuses the dialog container without highlighting Close, and traps Tab navigation', () => {
+    vi.useFakeTimers();
     const trigger = document.createElement('button');
     trigger.textContent = 'Trigger Filters';
     document.body.appendChild(trigger);
     trigger.focus();
 
-    render(
+    const { container } = render(
       <BottomSheetDrawerShell
         isOpen={true}
         onClose={vi.fn()}
@@ -115,8 +116,18 @@ describe('BottomSheetDrawerShell & CSV token helpers', () => {
       </BottomSheetDrawerShell>
     );
 
-    // Zero visual focus shift: opening never steals focus onto close button
-    expect(document.activeElement).toBe(trigger);
+    const dialog = screen.getByTestId('trap-drawer-dialog');
+    expect(dialog).toHaveClass('z-[10010]');
+    expect(screen.getByRole('heading', { level: 2, name: 'Filter Bookshelf' })).toBeInTheDocument();
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.body.contains(dialog)).toBe(true);
+
+    act(() => {
+      vi.runAllTimers();
+    });
+
+    // Moves focus into the dialog container itself instead of flashing the Close button
+    expect(document.activeElement).toBe(dialog);
 
     const closeBtn = screen.getByTestId('trap-drawer-close');
     const applyBtn = screen.getByTestId('trap-drawer-apply');
@@ -129,5 +140,6 @@ describe('BottomSheetDrawerShell & CSV token helpers', () => {
     expect(document.activeElement).toBe(closeBtn);
 
     document.body.removeChild(trigger);
+    vi.useRealTimers();
   });
 });

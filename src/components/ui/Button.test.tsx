@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
-import { Button } from './Button';
+import { Button, buttonVariants } from './Button';
 
 describe('Button component', () => {
   it('should render button text and handle click events', () => {
@@ -68,7 +68,8 @@ describe('Button component', () => {
       </Button>
     );
     expect(screen.getByRole('button', { name: 'Delete item' })).toHaveClass(
-      'bg-red-600',
+      'bg-destructive',
+      'text-destructive-foreground',
       'h-9',
       'w-9'
     );
@@ -93,6 +94,29 @@ describe('Button component', () => {
     expect(btn).toHaveAttribute('title', 'Protected in region');
     expect(btn).toHaveClass('disabled:cursor-not-allowed', 'disabled:active:scale-100');
     expect(btn).not.toHaveClass('disabled:pointer-events-none');
+  });
+
+  it('exports buttonVariants with hover:* for links and maps disabled polymorphic links to aria-disabled', () => {
+    const linkClasses = buttonVariants({ variant: 'destructive', size: 'md', isLink: true });
+    expect(linkClasses).toContain('bg-destructive');
+    expect(linkClasses).toContain('hover:bg-destructive/90');
+    expect(linkClasses).not.toContain('enabled:hover:');
+
+    const handleClick = vi.fn();
+    render(
+      <Button as="a" href="/restricted" variant="outline" disabled onClick={handleClick}>
+        Locked Link
+      </Button>
+    );
+
+    const link = screen.getByText('Locked Link').closest('a')!;
+    expect(link).toHaveAttribute('aria-disabled', 'true');
+    expect(link).toHaveAttribute('tabIndex', '-1');
+    expect(link).not.toHaveAttribute('disabled');
+    expect(link.className).not.toContain('enabled:hover:');
+
+    fireEvent.click(link);
+    expect(handleClick).not.toHaveBeenCalled();
   });
 });
 

@@ -33,12 +33,25 @@ export const MotionReveal: React.FC<MotionRevealProps> = ({
     );
   }
 
+  const resolvedVariants =
+    delay > 0
+      ? {
+          ...fadeInVariants,
+          visible: {
+            ...fadeInVariants.visible,
+            transition: {
+              ...fadeInVariants.visible.transition,
+              delay,
+            },
+          },
+        }
+      : fadeInVariants;
+
   return (
     <motion.div
-      variants={fadeInVariants}
+      variants={resolvedVariants}
       initial={disabled ? false : 'hidden'}
       animate="visible"
-      transition={{ delay }}
       className={className}
       {...props}
     >

@@ -19,8 +19,8 @@ describe('Switch component', () => {
     const switchBtn = screen.getByRole('switch', { name: 'Toggle Exit Bookmark Prompt' });
     expect(switchBtn.tagName).toBe('BUTTON');
     expect(switchBtn).toHaveAttribute('aria-checked', 'false');
-    expect(switchBtn).toHaveClass('bg-muted-foreground/30', 'custom-track');
-    expect(switchBtn.firstElementChild).toHaveClass('translate-x-0');
+    expect(switchBtn).toHaveClass('h-6', 'w-11', 'bg-muted', 'border-input', 'custom-track');
+    expect(switchBtn.firstElementChild).toHaveClass('translate-x-0', 'bg-foreground/80');
 
     fireEvent.click(switchBtn);
     expect(onCheckedChange).toHaveBeenCalledWith(true);
@@ -36,8 +36,8 @@ describe('Switch component', () => {
 
     const checkedSwitch = screen.getByTestId('exit-prompt-switch');
     expect(checkedSwitch).toHaveAttribute('aria-checked', 'true');
-    expect(checkedSwitch).toHaveClass('bg-primary', 'focus-visible:ring-2', 'focus-visible:ring-primary');
-    expect(checkedSwitch.firstElementChild).toHaveClass('translate-x-4');
+    expect(checkedSwitch).toHaveClass('bg-primary', 'border-primary', 'focus-visible:ring-2', 'focus-visible:ring-primary');
+    expect(checkedSwitch.firstElementChild).toHaveClass('translate-x-5', 'bg-primary-foreground');
   });
 
   it('applies disabled cursor-not-allowed and peer-disabled cues in checkbox mode', () => {
@@ -55,7 +55,7 @@ describe('Switch component', () => {
     const input = screen.getByRole('switch', { name: 'Disabled Switch' });
     expect(input).toBeDisabled();
     expect(input.closest('label')).toHaveClass('cursor-not-allowed');
-    expect(input.nextElementSibling).toHaveClass('peer-disabled:opacity-50', 'border-border');
+    expect(input.nextElementSibling).toHaveClass('peer-disabled:opacity-50', 'border-input');
   });
 
   it('renders checkbox-backed peer switch compatible with .toBeChecked() assertions', () => {

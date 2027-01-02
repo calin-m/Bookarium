@@ -253,7 +253,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
   return (
     <article
       aria-label={`${displayName} Public Scholar Profile`}
-      className="max-w-7xl mx-auto py-6 sm:py-8 px-4 sm:px-6 lg:px-8 space-y-8"
+      className="max-w-7xl mx-auto py-6 sm:py-8 space-y-8"
     >
       <PublicProfileHeaderCard
         profile={profile}

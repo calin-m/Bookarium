@@ -52,6 +52,7 @@ export const DeleteAnnotationModal: React.FC<DeleteAnnotationModalProps> = ({
       onClose={onClose}
       title={title}
       maxWidth="md"
+      zIndexClassName="z-[10015]"
       backdropClassName={backdropClassName}
       surfaceClassName={activeTheme ? `${activeTheme.drawerBg} ${activeTheme.border}` : undefined}
       headerClassName={activeTheme ? activeTheme.border : undefined}

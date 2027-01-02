@@ -173,6 +173,7 @@ export const ProfileShareModal: React.FC<ProfileShareModalProps> = ({
           <div className="relative rounded-xl overflow-hidden border border-border bg-muted/20 shadow-sm">
             <canvas
               ref={handleCanvasRef}
+              role="img"
               width={CARD_DIMENSIONS.width}
               height={CARD_DIMENSIONS.height}
               data-testid="profile-card-canvas"

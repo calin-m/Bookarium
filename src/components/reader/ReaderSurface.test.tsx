@@ -952,7 +952,7 @@ describe('ReaderSurface', () => {
 
     // Verify symmetrical mobile padding on article and bookmark handle
     const articleEl = bookmarkSlider.closest('article');
-    expect(articleEl).toHaveClass('px-5');
+    expect(articleEl).toHaveClass('pl-8', 'pr-5');
     const tabEl = screen.getByTestId('reader-bookmark-tab');
     expect(tabEl).toHaveClass('right-full', 'origin-right');
 

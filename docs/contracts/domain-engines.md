@@ -440,13 +440,13 @@
 
 - **Intended Scope (`@scope`)**: Per-request cryptographic CSP nonce generation, HTML document route gating, origin-safe JSON-LD escaping (`serializeJsonLd`), dynamic Supabase `connect-src` resolution (`resolveSupabaseConnectOrigin`), and strict Content-Security-Policy header assembly shared across `src/proxy.ts` and root/route layouts.
 - **Behavioral Invariants (`@invariant`)**:
-  - Generate 128-bit Base64 nonces strictly via Web Crypto CSPRNG (`generateCspNonce`), attach per-request `'nonce-<value>' 'strict-dynamic'` CSP only on HTML document routes while skipping `/api/*`, `/covers/*`, `/og/*`, `/auth/callback` redirect handlers, prefetches, and App Router RSC payloads (`shouldAttachDocumentCspNonce`), emit explicit `worker-src 'self' blob:` so `'strict-dynamic'` never blocks `public/sw.js` or `gutenberg.worker.ts`, emit `upgrade-insecure-requests` whenever `!isDev && isHttps`, never include `'unsafe-inline'` in `script-src`, gate `'unsafe-eval'` strictly behind `isDev`, and escape `<`, `>`, `&`, `\u2028`, `\u2029` inside `serializeJsonLd()` ahead of `<script type="application/ld+json">` injection.
+  - Generate 128-bit Base64 nonces strictly via Web Crypto CSPRNG (`generateCspNonce`), attach per-request `'nonce-<value>' 'strict-dynamic'` CSP only on HTML document routes while skipping `/api/*`, `/covers/*`, `/og/*`, `/auth/callback` redirect handlers, prefetches, and App Router RSC payloads (`shouldAttachDocumentCspNonce`), emit explicit `worker-src 'self' blob:` so `'strict-dynamic'` never blocks `public/sw.js` or `gutenberg.worker.ts`, emit `upgrade-insecure-requests` whenever `!isDev && isHttps`, never include `'unsafe-inline'` in `script-src` (authorizing `PUBLIC_PREPAINT_THEME_SCRIPT` strictly via its deterministic SHA-256 hash `PUBLIC_PREPAINT_THEME_SCRIPT_HASH`), gate `'unsafe-eval'` strictly behind `isDev`, and escape `<`, `>`, `&`, `\u2028`, `\u2029` inside `serializeJsonLd()` ahead of `<script type="application/ld+json">` injection.
 - **Design Rationale (`@rationale`)**:
   - Centralizing CSP construction and document-only nonce gating eliminates `'unsafe-inline'` script execution in production without mutating headers or fragmenting Edge CDN cache keys on stateless API, cover, and OpenGraph routes.
 - **Governing Decisions (`@adr`)**: [ADR-022](../decisions/adr-001-035.md), [ADR-073](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 15 runtime, 0 type-only ([`src/app/(app)/layout.tsx`](<../../src/app/(app)/layout.tsx>), [`src/app/(app)/read/[id]/layout.tsx`](<../../src/app/(app)/read/[id]/layout.tsx>), [`src/app/(app)/u/[username]/layout.tsx`](<../../src/app/(app)/u/[username]/layout.tsx>), [`src/app/(public)/authors/[slug]/page.tsx`](<../../src/app/(public)/authors/[slug]/page.tsx>), …)
+- **AST Blast Radius**: 16 runtime, 0 type-only ([`src/app/(app)/layout.tsx`](<../../src/app/(app)/layout.tsx>), [`src/app/(app)/read/[id]/layout.tsx`](<../../src/app/(app)/read/[id]/layout.tsx>), [`src/app/(app)/u/[username]/layout.tsx`](<../../src/app/(app)/u/[username]/layout.tsx>), [`src/app/(public)/authors/[slug]/page.tsx`](<../../src/app/(public)/authors/[slug]/page.tsx>), …)
 - **Cross-Boundary Coupling**: Env Vars: `NEXT_PUBLIC_SUPABASE_URL`
-- **Test Contract**: [`src/lib/csp.test.ts`](../../src/lib/csp.test.ts) (5 tests)
+- **Test Contract**: [`src/lib/csp.test.ts`](../../src/lib/csp.test.ts) (6 tests)
 
 #### [`src/lib/dictionary-lookup.ts`](../../src/lib/dictionary-lookup.ts)
 
@@ -950,7 +950,7 @@
 - **Design Rationale (`@rationale`)**:
   - Standard `scrollIntoView` overshoots collection headers while dynamic card re-sorts trigger browser scroll jumps; preserving exact viewport coordinates keeps browsing and tab scrubbing jitter-free.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-081](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 20 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/accolades/ExLibrisBookplate.tsx`](../../src/components/accolades/ExLibrisBookplate.tsx), [`src/components/account/AccountBottomDock.tsx`](../../src/components/account/AccountBottomDock.tsx), [`src/components/compendium/CompendiumBottomDock.tsx`](../../src/components/compendium/CompendiumBottomDock.tsx), …)
+- **AST Blast Radius**: 22 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/accolades/ExLibrisBookplate.tsx`](../../src/components/accolades/ExLibrisBookplate.tsx), [`src/components/account/AccountBottomDock.tsx`](../../src/components/account/AccountBottomDock.tsx), [`src/components/compendium/CompendiumBottomDock.tsx`](../../src/components/compendium/CompendiumBottomDock.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/lib/scroll-utils.test.ts`](../../src/lib/scroll-utils.test.ts) (19 tests)
 

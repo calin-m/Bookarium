@@ -32,5 +32,15 @@ describe('MotionReveal component', () => {
     expect(screen.getByText('Child Reveal').parentElement).toHaveClass('stagger-item');
     expect(screen.getByText('Standalone Disabled')).toBeInTheDocument();
   });
+
+  it('merges positive delay cleanly without breaking rendering', () => {
+    render(
+      <MotionReveal delay={0.2} className="delayed-item">
+        <span>Delayed Content</span>
+      </MotionReveal>
+    );
+
+    expect(screen.getByText('Delayed Content').parentElement).toHaveClass('delayed-item');
+  });
 });
 

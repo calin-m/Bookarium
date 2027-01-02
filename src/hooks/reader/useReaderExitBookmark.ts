@@ -103,6 +103,8 @@ export interface UseReaderExitBookmarkOptions {
   userId?: string;
   isAnyDrawerOpen?: boolean;
   closeAllDrawers?: () => void;
+  areBarsHidden?: boolean;
+  onRestoreBars?: () => void;
   onExit?: () => void;
   setReadingStatus: (bookId: number, status: ReadingStatus, userId?: string) => void;
   setBookmarkRow: (row: number, bookmarkText?: string) => void;
@@ -136,6 +138,8 @@ export function useReaderExitBookmark({
   userId,
   isAnyDrawerOpen = false,
   closeAllDrawers,
+  areBarsHidden = false,
+  onRestoreBars,
   onExit,
   setReadingStatus,
   setBookmarkRow,
@@ -217,6 +221,12 @@ export function useReaderExitBookmark({
     if (typeof window === 'undefined') return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (
+        typeof document !== 'undefined' &&
+        Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))
+      ) {
+        return;
+      }
       if (isExitModalOpen) {
         setIsExitModalOpen(false);
         return;
@@ -226,12 +236,17 @@ export function useReaderExitBookmark({
         closeAllDrawers();
         return;
       }
+      if (areBarsHidden && onRestoreBars) {
+        e.preventDefault();
+        onRestoreBars();
+        return;
+      }
       e.preventDefault();
       handleHeaderBack();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isExitModalOpen, isAnyDrawerOpen, closeAllDrawers, handleHeaderBack]);
+  }, [isExitModalOpen, isAnyDrawerOpen, closeAllDrawers, areBarsHidden, onRestoreBars, handleHeaderBack]);
 
   const handleConfirmBookmarkAndExit = useCallback(() => {
     setIsExitModalOpen(false);

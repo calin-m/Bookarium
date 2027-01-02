@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   AlertTriangle,
   Star,
@@ -46,6 +46,7 @@ export interface BookshelfSpineProps {
   onMoveBookToShelf?: (bookId: number, targetShelfId: string, userId: string) => Promise<boolean | void>;
   isActive?: boolean;
   rowLength?: number;
+  isFirstRow?: boolean;
   spec?: SpineVisualSpec;
   hasTallerLeftNeighbor?: boolean;
   isTallerThanRightNeighbor?: boolean;
@@ -80,6 +81,7 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = React.memo(({
   onMoveBookToShelf,
   isActive = false,
   rowLength,
+  isFirstRow = false,
   spec: specProp,
   hasTallerLeftNeighbor = false,
   isTallerThanRightNeighbor = false,
@@ -97,6 +99,7 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = React.memo(({
     const pos = s.readingPositions[book.id];
     return Boolean((pos?.bookmarkRow && pos.bookmarkRow > 0) || pos?.bookmarkText);
   });
+  const spineTriggerRef = useRef<HTMLDivElement>(null);
   const authUserId = useAuthStore((s) => s.user?.id);
   const symposiums = useFellowshipStore((s) => s.symposiums);
   const { hasActiveSymposium, hasPendingSymposium, companionLabel: symCompanionLabel } = useMemo(
@@ -207,13 +210,32 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = React.memo(({
     >
       {/* Fine-Press Cloth Spine (draws toward viewer on hover along existing lean so inclined spines never jitter) */}
       <div
+        ref={spineTriggerRef}
         role="button"
         tabIndex={0}
+        data-spine-trigger="true"
         onClick={() => onSpineClick(book)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             onSpineClick(book);
+          } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            const row = e.currentTarget.closest('[data-testid^="shelf-items-row-"]');
+            if (!row) return;
+            const triggers = Array.from(
+              row.querySelectorAll<HTMLElement>('[data-spine-trigger="true"]')
+            );
+            const idx = triggers.indexOf(e.currentTarget);
+            if (idx === -1) return;
+            const nextIdx = e.key === 'ArrowRight' ? idx + 1 : idx - 1;
+            if (nextIdx >= 0 && nextIdx < triggers.length) {
+              e.preventDefault();
+              triggers[nextIdx].focus();
+            }
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            e.currentTarget.blur();
           }
         }}
         aria-label={`Read ${book.title} by ${authorName}`}
@@ -355,7 +377,7 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = React.memo(({
             />
           )}
 
-          <span className="font-serif text-[9px] uppercase tracking-wider [writing-mode:vertical-rl] line-clamp-1 max-h-[46px] text-[color:var(--spine-muted-ink)] shrink-0">
+          <span className="font-serif text-[10px] uppercase tracking-wider [writing-mode:vertical-rl] line-clamp-1 max-h-[46px] text-[color:var(--spine-muted-ink)] shrink-0">
             {authorName}
           </span>
         </div>
@@ -440,6 +462,13 @@ export const BookshelfSpine: React.FC<BookshelfSpineProps> = React.memo(({
         book={book}
         fallbackAuthorName={authorName}
         horizontalPositionClass={horizontalPositionClass}
+        isFirstRow={isFirstRow}
+        onEscapeDismiss={() => {
+          if (spineTriggerRef.current) {
+            spineTriggerRef.current.focus();
+            spineTriggerRef.current.blur();
+          }
+        }}
         formatBadgeLabel={formatBadgeLabel ?? undefined}
         progressPercent={progressPercent}
         rating={rating}

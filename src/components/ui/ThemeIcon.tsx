@@ -36,15 +36,18 @@ export const ThemeIcon: React.FC<ThemeIconProps> = ({
     tone === 'monochrome'
       ? ''
       : tone === 'surface'
-        ? 'text-amber-700 dark:text-amber-500'
+        ? 'text-amber-700 dark:text-amber-500 sepia:text-amber-400'
         : tone === 'surface-light'
           ? 'text-amber-700'
-          : 'text-amber-500';
+          : 'text-amber-600 dark:text-amber-400 sepia:text-amber-400';
 
   if (theme === 'light') {
     return (
       <Sun
-        className={cn(className, tone === 'monochrome' ? undefined : 'text-amber-500')}
+        className={cn(
+          className,
+          tone === 'monochrome' ? undefined : 'text-amber-600 dark:text-amber-400 sepia:text-amber-400'
+        )}
         aria-hidden={ariaHidden}
       />
     );
@@ -54,7 +57,10 @@ export const ThemeIcon: React.FC<ThemeIconProps> = ({
   }
   return (
     <Moon
-      className={cn(className, tone === 'monochrome' ? undefined : 'text-indigo-400')}
+      className={cn(
+        className,
+        tone === 'monochrome' ? undefined : 'text-indigo-600 dark:text-indigo-400 sepia:text-indigo-300'
+      )}
       aria-hidden={ariaHidden}
     />
   );

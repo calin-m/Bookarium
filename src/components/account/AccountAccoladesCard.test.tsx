@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { AccountAccoladesCard } from './AccountAccoladesCard';
 import { useAccoladesStore } from '@/stores/useAccoladesStore';
 import { useHabitsStore } from '@/stores/useHabitsStore';
@@ -31,8 +31,15 @@ describe('AccountAccoladesCard', () => {
     expect(screen.getByText('Ex-Libris Bookplates & Accolades')).toBeInTheDocument();
     expect(screen.getByText(/Classical honors for scholarly streaks/i)).toBeInTheDocument();
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-    expect(screen.getByTestId('accolades-active-category-badge')).toHaveTextContent('All Bookplates');
-    expect(screen.queryByTestId('accolades-reset-filter-btn')).not.toBeInTheDocument();
+    const inlineFilters = screen.getByTestId('accolades-inline-category-filters');
+    expect(inlineFilters).toBeInTheDocument();
+    const streaksBtn = within(inlineFilters).getByRole('button', { name: 'Streaks' });
+    expect(streaksBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(streaksBtn);
+    expect(streaksBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Seven-Day Sage')).toBeInTheDocument();
+    expect(screen.queryByText('The Marathon Reader')).not.toBeInTheDocument();
+    expect(screen.getByTestId('accolades-reset-filter-btn')).toBeInTheDocument();
   });
 
   it('shows empty showcase message when no bookplates are pinned', () => {

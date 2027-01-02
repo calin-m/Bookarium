@@ -77,7 +77,7 @@ function defaultJumpToSection(elementId: string): void {
   if (!el) return;
   const rect = el.getBoundingClientRect();
   const targetY = Math.max(0, (window.scrollY || 0) + rect.top - 88);
-  window.scrollTo({ top: targetY, behavior: 'smooth' });
+  window.scrollTo({ top: targetY, behavior: resolveAccessibleScrollBehavior('smooth') });
 }
 
 const PILL_BTN_BASE =
@@ -122,6 +122,20 @@ export const AccountBottomDock: React.FC<AccountBottomDockProps> = ({
   );
 
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const filterTriggerRef = useRef<HTMLButtonElement>(null);
+  const firstPopoverItemRef = useRef<HTMLButtonElement>(null);
+  const wasFilterOpenRef = useRef(false);
+
+  // Move focus into the filter popover when opened and restore to trigger on close
+  useEffect(() => {
+    if (mode !== 'habits') return;
+    if (isFilterOpen && !wasFilterOpenRef.current) {
+      firstPopoverItemRef.current?.focus();
+    } else if (!isFilterOpen && wasFilterOpenRef.current) {
+      filterTriggerRef.current?.focus();
+    }
+    wasFilterOpenRef.current = isFilterOpen;
+  }, [isFilterOpen, mode]);
 
   // Close Accolades filter popover on outside click or Escape key
   useEffect(() => {
@@ -208,14 +222,16 @@ export const AccountBottomDock: React.FC<AccountBottomDockProps> = ({
                   Accolade Categories
                 </div>
                 <div className="space-y-0.5">
-                  {ACCOLADE_CATEGORIES.map((category) => {
+                  {ACCOLADE_CATEGORIES.map((category, index) => {
                     const isSelected = accoladeCategory === category.id;
                     const count =
                       accoladeCategoryCounts?.[category.id] ?? DEFAULT_CATEGORY_COUNTS[category.id];
                     return (
                       <button
                         key={category.id}
+                        ref={index === 0 ? firstPopoverItemRef : undefined}
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => {
                           onAccoladeCategoryChange?.(category.id);
                           setFilterOpen(false);
@@ -314,10 +330,12 @@ export const AccountBottomDock: React.FC<AccountBottomDockProps> = ({
 
             {onAccoladeCategoryChange && (
               <button
+                ref={filterTriggerRef}
                 type="button"
                 onClick={() => setFilterOpen((prev) => !prev)}
                 data-testid="account-dock-filter-btn"
                 aria-expanded={isFilterOpen}
+                aria-pressed={isFilterOpen || accoladeCategory !== 'all'}
                 aria-label={`Filter accolades: ${activeCategoryLabel}`}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-mono font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                   isFilterOpen || accoladeCategory !== 'all'
@@ -438,6 +456,7 @@ export const AccountBottomDock: React.FC<AccountBottomDockProps> = ({
           <>
             <button
               type="button"
+              aria-pressed={mode === 'guest-preferences'}
               onClick={() => onSwitchGuestMode('preferences')}
               data-testid="account-dock-guest-prefs-btn"
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-mono font-semibold whitespace-nowrap transition-colors cursor-pointer ${
@@ -452,6 +471,7 @@ export const AccountBottomDock: React.FC<AccountBottomDockProps> = ({
 
             <button
               type="button"
+              aria-pressed={mode === 'guest-habits'}
               onClick={() => onSwitchGuestMode('habits')}
               data-testid="account-dock-guest-habits-btn"
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-mono font-semibold whitespace-nowrap transition-colors cursor-pointer ${

@@ -348,6 +348,11 @@ describe('TextHighlightPopover', () => {
       expect(popover.style.top).toBe('196px');
       expect(popover.style.zIndex).toBe('10002');
 
+      const escEvent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+      document.dispatchEvent(escEvent);
+      expect(escEvent.defaultPrevented).toBe(true);
+      expect(defaultProps.onClose).toHaveBeenCalled();
+
       // Anchor near top header flips cleanly below anchorBottom + 12
       rerender(
         <TextHighlightPopover
@@ -702,6 +707,7 @@ describe('TextHighlightPopover', () => {
       const defineBtn = screen.getByTestId('highlight-define-btn');
       fireEvent.click(defineBtn);
       expect(screen.getByTestId('highlight-dictionary-panel')).toBeInTheDocument();
+      expect(screen.getByTestId('text-highlight-popover')).toHaveAttribute('tabIndex', '-1');
       fireEvent.click(defineBtn);
       expect(screen.queryByTestId('highlight-dictionary-panel')).not.toBeInTheDocument();
 

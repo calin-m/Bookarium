@@ -130,13 +130,13 @@
 
 - **Intended Scope (`@scope`)**: Shared device-local IndexedDB storage quota & persistence card displaying exact `offline_books` usage, MB/GB/Browser Limit presets, separate browsing cover-cache / app-shell delta notes, and `navigator.storage.persist()` eviction protection.
 - **Behavioral Invariants (`@invariant`)**:
-  - Render all `OFFLINE_STORAGE_LIMIT_PRESETS` (`100 | 250 | 500 | 1024 | 2048 | null`, prepending legacy `50` only when actively persisted), format MB vs. GB cleanly via `formatOfflineStorageLimit` and `formatOfflineStorageBytes`, disclose non-counted browser cache deltas when `browserUsageBytes - offlineUsageBytes >= 0.1 MiB`, and expose interactive `Protect Storage` persistence upgrade when `isStoragePersisted === false`.
+  - Render all `OFFLINE_STORAGE_LIMIT_PRESETS` (`100 | 250 | 500 | 1024 | 2048 | null`, prepending legacy `50` only when actively persisted), format MB vs. GB cleanly via `formatOfflineStorageLimit` and `formatOfflineStorageBytes`, expose a `role="progressbar"` quota utilization bar when a numeric limit is active (`bg-destructive` `>= 95%`, `bg-warning` `>= 80%`, `bg-primary` `< 80%`), disclose non-counted browser cache deltas when `browserUsageBytes - offlineUsageBytes >= 0.1 MiB`, and expose interactive `Protect Storage` persistence upgrade when `isStoragePersisted === false` with `role="status"` feedback if the browser denies or skips persistence.
 - **Design Rationale (`@rationale`)**:
   - Sharing one presentational card across `AccountPreferencesSection` and online `AccountGuestWorkspace` eliminates JSX drift and clarifies exact `offline_books` limits vs. browser-wide origin caches.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-089](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/account/AccountPreferencesSection.tsx`](../../src/components/account/AccountPreferencesSection.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/account/OfflineStorageLimitCard.test.tsx`](../../src/components/account/OfflineStorageLimitCard.test.tsx) (2 tests)
+- **Test Contract**: [`src/components/account/OfflineStorageLimitCard.test.tsx`](../../src/components/account/OfflineStorageLimitCard.test.tsx) (3 tests)
 
 #### [`src/components/account/SeasonalChallengesCard.tsx`](../../src/components/account/SeasonalChallengesCard.tsx)
 
@@ -148,7 +148,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-027](../decisions/adr-001-035.md), [ADR-033](../decisions/adr-001-035.md), [ADR-097](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 2 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountGuestWorkspace.tsx`](../../src/components/account/AccountGuestWorkspace.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/account/SeasonalChallengesCard.test.tsx`](../../src/components/account/SeasonalChallengesCard.test.tsx) (2 tests)
+- **Test Contract**: [`src/components/account/SeasonalChallengesCard.test.tsx`](../../src/components/account/SeasonalChallengesCard.test.tsx) (3 tests)
 
 #### [`src/components/account/symposium/ScholarDirectorySubTab.tsx`](../../src/components/account/symposium/ScholarDirectorySubTab.tsx)
 
@@ -190,7 +190,7 @@
 
 - **Intended Scope (`@scope`)**: Shared Cloudflare Turnstile Managed CAPTCHA widget wrapper for authentication, resend verification, and account password-reset forms.
 - **Behavioral Invariants (`@invariant`)**:
-  - Render zero external scripts, containers, or UI overhead when `getTurnstileSiteKey()` is blank or `active` is false, load `challenges.cloudflare.com/turnstile/v0/api.js` via Next.js `<Script strategy="lazyOnload">` (skipping `ReactDOM.preload` so zero un-nonced `<link rel="preload">` tags are injected while remaining trusted automatically under `'strict-dynamic'` without serializing plaintext CSP nonces into client RSC payloads), isolate per-mount widget lifecycles via `removeTurnstileInstance`, and clear tokens deterministically on reset/expiration/error callbacks.
+  - Render zero external scripts, containers, or UI overhead when `getTurnstileSiteKey()` is blank or `active` is false, load `challenges.cloudflare.com/turnstile/v0/api.js` via Next.js `<Script strategy="lazyOnload">` (skipping `ReactDOM.preload` so zero un-nonced `<link rel="preload">` tags are injected while remaining trusted automatically under `'strict-dynamic'` without serializing plaintext CSP nonces into client RSC payloads), resolve `theme="auto"` against `useThemeStore` (`'dark'` for Dark/Sepia, `'light'` for Light), expose `role="status"` loading state and an interactive `Retry` control on load/widget error, isolate per-mount widget lifecycles via `removeTurnstileInstance`, and clear tokens deterministically on reset/expiration/error callbacks.
 - **Design Rationale (`@rationale`)**:
   - Keeping CAPTCHA rendering strictly optional and keyless-graceful preserves 100% zero-config local/offline usability while hardening public auth forms in production deployments without leaking CSP nonces or emitting preload violations.
 - **Governing Decisions (`@adr`)**: [ADR-022](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md)
@@ -274,7 +274,7 @@
 
 - **Intended Scope (`@scope`)**: Floating bottom capsule dock for `/compendium` built on `AmbientCapsuleDock` and `useAmbientDockScrollState`, offering quick Search (or Back to Directory in `?author=` / `?collection=` modes), a slide-in `CompendiumFilterDrawer` trigger with active counter badge, 1-tap Quick Sort toggle, and context-aware Scroll to Top.
 - **Behavioral Invariants (`@invariant`)**:
-  - Reuse `AmbientCapsuleDock` + `useAmbientDockScrollState` + `resolveAccessibleScrollBehavior('smooth')`, delegate multi-field filtering to `<CompendiumFilterDrawer />` via `onOpenFilters` (mirroring `CatalogMobileBottomDock`), hide cleanly whenever `isDossierOpen` is true while the full-page inline book dossier view is open, hide the empty disabled Scroll-to-Top capsule at scroll top when no primary actions are available (e.g. `Historical Eras`, `Observatory`), pin awake while Search or Filter drawer is open, dismiss open Search popover on `Escape` or outside `pointerdown`, and perform `0` network calls.
+  - Reuse `AmbientCapsuleDock` + `useAmbientDockScrollState` + `resolveAccessibleScrollBehavior('smooth')`, delegate multi-field filtering to `<CompendiumFilterDrawer />` via `onOpenFilters` (mirroring `CatalogMobileBottomDock`), hide cleanly whenever `isDossierOpen` is true while the full-page inline book dossier view is open, hide the empty disabled Scroll-to-Top capsule at scroll top when no primary actions are available (e.g. `Historical Eras`, `Observatory`), keep pinned awake when `isAtTop && hasPrimaryActions` or while Search/Filter drawer is open, dismiss open Search popover on `Escape` or outside `pointerdown`, and perform `0` network calls.
 - **Design Rationale (`@rationale`)**:
   - Adapting Bookarium's shared frosted capsule dock gives `/compendium` mobile-friendly one-handed search, drawer filtering, sorting, and back-to-top ergonomics consistent with Catalog, Bookshelf, Notebook, and Account.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
@@ -364,7 +364,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 1 runtime, 1 type-only ([`src/components/compendium/CompendiumClient.tsx`](../../src/components/compendium/CompendiumClient.tsx), [`src/components/compendium/CompendiumArchivePanels.tsx`](../../src/components/compendium/CompendiumArchivePanels.tsx) *(type)*)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/compendium/CompendiumFilterDrawer.test.tsx`](../../src/components/compendium/CompendiumFilterDrawer.test.tsx) (4 tests)
+- **Test Contract**: [`src/components/compendium/CompendiumFilterDrawer.test.tsx`](../../src/components/compendium/CompendiumFilterDrawer.test.tsx) (5 tests)
 
 #### [`src/components/compendium/CompendiumPublicDomainPassport.tsx`](../../src/components/compendium/CompendiumPublicDomainPassport.tsx) *(Tier-4 Protected)*
 
@@ -386,7 +386,7 @@
 - **Design Rationale (`@rationale`)**:
   - Keeping theme synchronization and bot-filtered pageview analytics inside a tiny leaf island lets all 13 public discovery hubs compile as 24h Edge-cached ISR HTML while still respecting returning dark/sepia reader preferences.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-092](../decisions/adr-085-092.md)
-- **AST Blast Radius**: 1 runtime, 0 type-only ([`src/app/(public)/layout.tsx`](<../../src/app/(public)/layout.tsx>))
+- **AST Blast Radius**: 3 runtime, 0 type-only ([`src/app/(public)/layout.tsx`](<../../src/app/(public)/layout.tsx>), [`src/components/presentation/DiscoveryDirectoryShell.tsx`](../../src/components/presentation/DiscoveryDirectoryShell.tsx), [`src/components/presentation/DiscoveryHubView.tsx`](../../src/components/presentation/DiscoveryHubView.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/layout/PublicShellClient.test.tsx`](../../src/components/layout/PublicShellClient.test.tsx) (1 test)
 
@@ -418,7 +418,7 @@
 
 - **Intended Scope (`@scope`)**: Single-row mobile/desktop subject & shelf tag pills with `+N` overflow trigger and upward-opening Framer popover dialog (`role="dialog"`, `id="book-card-topics-popover-${bookId}"`) for `BookCard`.
 - **Behavioral Invariants (`@invariant`)**:
-  - Preserve exact popover ARIA attributes (`aria-haspopup="true"`, `aria-expanded`, `aria-controls`), native `<button type="button">` semantics when `onTopicClick` is supplied, and `pointerdown` / `Escape` dismissal cleanup while isolating popover state from the rest of `BookCard`.
+  - Preserve exact popover ARIA attributes (`aria-haspopup="true"`, `aria-expanded`, `aria-controls`), native `<button type="button">` semantics when `onTopicClick` is supplied, focus-in to the Close button on open and focus-restore to the active `+N` trigger on `Escape`/Close dismissal, and `pointerdown` / `Escape` dismissal cleanup while isolating popover state from the rest of `BookCard`.
 - **Design Rationale (`@rationale`)**:
   - Moving tag resolution and popover listeners out of `BookCard` isolates open/close re-renders across 12–48 mounted catalog cards.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
@@ -502,13 +502,13 @@
 
 - **Intended Scope (`@scope`)**: Top navigation bar orchestrating view switching, collection counters, auth CTA/account hover menu, theme cycling, and hardware-adaptive active underline gliding.
 - **Behavioral Invariants (`@invariant`)**:
-  - Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), subscribe reactively to `useFellowshipStore` via primitive `selectIncomingInviteCount` (`incomingInviteCount`) and `useAuthStore` email verification (`isEmailUnverified`) for the `Account` button's amber notification count bubble (`navbar-fellowship-dot`) and simplified hover/keyboard dropdown actions (`Account` + `Verify` badge when unverified, `Fellowship` / `Invitations` + count bubble, `Public Profile` when public, and `Sign Out`), disambiguate touch taps from desktop pointer hover and keyboard navigation (`aria-haspopup`, `aria-expanded`, `aria-controls`, `ArrowDown`, `Escape`, focus-out dismissal) on the Account dropdown with lightweight CSS entry transitions, support optional `signInHref` routing for static `(public)` pages lacking `<AuthModal />`, label primary navigation (`aria-label="Primary navigation"` + `aria-current="page"`), render the standalone Compendium `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` without modifying `NAV_ITEMS`, debounce both hover-intent and keyboard focus `onPrefetchCompendium` by `COMPENDIUM_PREFETCH_HOVER_DELAY_MS` (`120 ms`, cancelled on `mouseLeave`, `blur`, `click`, or unmount), forward optional `onCompendiumClick`, `onPrefetchCompendium`, and `onAccountNavigate` callbacks without coupling `Navbar` to `AppShellChromeProvider` or `useQueryClient`, prevent Spacebar scroll on the brand button, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `!activeTabId` (e.g. `'account'`).
+  - Preserve zero-flash auth chrome via `initialIsAuthenticated`, `useAuthHint()`, and `STORAGE_KEYS.AUTH_HINT` (`bookarium-auth-hint`), mark `<header>` `inert` and `aria-hidden` whenever `isVisible` is `false` so hidden navigation controls cannot trap keyboard focus, subscribe reactively to `useFellowshipStore` via primitive `selectIncomingInviteCount` (`incomingInviteCount`) and `useAuthStore` email verification (`isEmailUnverified`) for the `Account` button's amber notification count bubble (`navbar-fellowship-dot`) and simplified hover/keyboard dropdown actions (`Account` + `Verify` badge when unverified, `Fellowship` / `Invitations` + count bubble, `Public Profile` when public, and `Sign Out`), disambiguate touch taps from desktop pointer hover and keyboard navigation (`aria-haspopup`, `aria-expanded`, `aria-controls`, `ArrowDown`, `Escape`, focus-out dismissal) on the Account dropdown with lightweight CSS entry transitions, support optional `signInHref` routing for static `(public)` pages lacking `<AuthModal />`, label primary navigation (`aria-label="Primary navigation"` + `aria-current="page"`), render the standalone Compendium `<Link href={ROUTES.COMPENDIUM} prefetch={false}>` (`ScrollText`) immediately after `Catalog` without modifying `NAV_ITEMS`, debounce both hover-intent and keyboard focus `onPrefetchCompendium` by `COMPENDIUM_PREFETCH_HOVER_DELAY_MS` (`120 ms`, cancelled on `mouseLeave`, `blur`, `click`, or unmount), forward optional `onCompendiumClick`, `onPrefetchCompendium`, and `onAccountNavigate` callbacks without coupling `Navbar` to `AppShellChromeProvider` or `useQueryClient`, prevent Spacebar scroll on the brand button, gate sliding indicator updates behind `allowHeavyMotion`, and skip indicator measurement when `!activeTabId` (e.g. `'account'`).
 - **Design Rationale (`@rationale`)**:
   - Coupling server auth hints, touch/pointer/keyboard accessibility, and capability-gated layout measurement eliminates hydration CTA flicker, sticky mobile hover traps, keyboard nav gaps, and main-thread jank on lower-tier devices.
 - **Governing Decisions (`@adr`)**: [ADR-005](../decisions/adr-001-035.md), [ADR-055](../decisions/adr-036-065.md), [ADR-072](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-093](../decisions/adr-093-110.md)
 - **AST Blast Radius**: 11 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/u/[username]/page.tsx`](<../../src/app/(app)/u/[username]/page.tsx>), [`src/app/(public)/about/page.tsx`](<../../src/app/(public)/about/page.tsx>), …)
 - **Cross-Boundary Coupling**: Storage/Cookies: `bookarium-auth-hint`
-- **Test Contract**: [`src/components/presentation/Navbar.test.tsx`](../../src/components/presentation/Navbar.test.tsx) (49 tests)
+- **Test Contract**: [`src/components/presentation/Navbar.test.tsx`](../../src/components/presentation/Navbar.test.tsx) (50 tests)
 
 #### [`src/components/presentation/bookshelf/BookshelfRecommendationsStrip.tsx`](../../src/components/presentation/bookshelf/BookshelfRecommendationsStrip.tsx)
 
@@ -532,7 +532,7 @@
 - **Governing Decisions (`@adr`)**: [ADR-072](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-089](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/presentation/NotebookView.tsx`](../../src/components/presentation/NotebookView.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/presentation/notebook/NotebookExportModal.test.tsx`](../../src/components/presentation/notebook/NotebookExportModal.test.tsx) (2 tests)
+- **Test Contract**: [`src/components/presentation/notebook/NotebookExportModal.test.tsx`](../../src/components/presentation/notebook/NotebookExportModal.test.tsx) (3 tests)
 
 #### [`src/components/profile/PublicProfileHeaderCard.tsx`](../../src/components/profile/PublicProfileHeaderCard.tsx) *(Tier-4 Protected)*
 
@@ -592,25 +592,25 @@
 - **Governing Decisions (`@adr`)**: [ADR-018](../decisions/adr-001-035.md), [ADR-019](../decisions/adr-001-035.md), [ADR-068](../decisions/adr-066-079.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/ReaderSurface.tsx`](../../src/components/reader/ReaderSurface.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/ReaderAnnotatedProse.test.tsx`](../../src/components/reader/ReaderAnnotatedProse.test.tsx) (7 tests)
+- **Test Contract**: [`src/components/reader/ReaderAnnotatedProse.test.tsx`](../../src/components/reader/ReaderAnnotatedProse.test.tsx) (8 tests)
 
 #### [`src/components/reader/ReaderDrawerShell.tsx`](../../src/components/reader/ReaderDrawerShell.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Portaled theme-aware reader drawer frame (`ReaderDrawerShell`) wrapping backdrop click, focus trapping (`useDialogFocusTrap`), and mobile sheet swipe dismissal.
 - **Behavioral Invariants (`@invariant`)**:
-  - Gate portal rendering behind `useHasMounted`, clamp/clean up active drag gesture listeners on unmount, and synchronize the active `role` (`'region'` or `'dialog'`) and `onClose` ref without forcing transition resets.
+  - Gate portal rendering behind `useHasMounted`, clamp/clean up active drag gesture listeners on unmount, support overridable `backdropZIndexClassName` (default `'z-[9998]'`) so elevated drawers keep backdrops synchronized, and synchronize the active `role` (`'region'` or `'dialog'`) and `onClose` ref without forcing transition resets.
 - **Design Rationale (`@rationale`)**:
   - Unifying reader overlay portaling, focus trapping, and touch-sheet dismissal prevents z-index stacking bugs and duplicate drag physics across TOC, search, settings, and annotation drawers.
 - **Governing Decisions (`@adr`)**: [ADR-012](../decisions/adr-001-035.md), [ADR-058](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 6 runtime, 0 type-only ([`src/components/reader/ReaderAnnotationsDrawer.tsx`](../../src/components/reader/ReaderAnnotationsDrawer.tsx), [`src/components/reader/ReaderControls.tsx`](../../src/components/reader/ReaderControls.tsx), [`src/components/reader/ReaderLanguageDrawer.tsx`](../../src/components/reader/ReaderLanguageDrawer.tsx), [`src/components/reader/ReaderSearchDrawer.tsx`](../../src/components/reader/ReaderSearchDrawer.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/reader/ReaderDrawerShell.test.tsx`](../../src/components/reader/ReaderDrawerShell.test.tsx) (13 tests)
+- **Test Contract**: [`src/components/reader/ReaderDrawerShell.test.tsx`](../../src/components/reader/ReaderDrawerShell.test.tsx) (15 tests)
 
 #### [`src/components/reader/ReaderErrorView.tsx`](../../src/components/reader/ReaderErrorView.tsx) *(Tier-3 Protected)*
 
 - **Intended Scope (`@scope`)**: Focus Reader error, regional `HTTP 451` legal restriction, and non-plain-text archive fallback notice component (`ReaderErrorView`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Evaluate `LegalRestrictionError` (`HTTP 451`) before `contentFormat !== 'txt'` archive notices so legally blocked `.epub`/`.html.zip` books render `reader-legal-restriction-view` instead of download prompts; render `reader-format-notice` with safe `/api/books/content?id=...&type=epub|html_zip` download links when rich fallback UI requires archive notice rendering (or unavailable notice for `'none'`), render `reader-legal-restriction-view` with restricting author/projected PD telemetry on `LegalRestrictionError`, and provide retry + library return controls on network/offline errors.
+  - Evaluate `LegalRestrictionError` (`HTTP 451`) before `contentFormat !== 'txt'` archive notices so legally blocked `.epub`/`.html.zip` books render `reader-legal-restriction-view` instead of download prompts; render `reader-format-notice` with safe `/api/books/content?id=...&type=epub|html_zip` download links when rich fallback UI requires archive notice rendering (or unavailable notice for `'none'`), render `reader-legal-restriction-view` with restricting author/projected PD telemetry on `LegalRestrictionError`, and provide retry + offline-aware guidance + library return controls on network/offline errors.
 - **Design Rationale (`@rationale`)**:
   - Surfacing distinct legal-compliance, missing-format, and transient-error recovery paths keeps Core Principle 2 copyright enforcement transparent to readers.
 - **Governing Decisions (`@adr`)**: [ADR-036](../decisions/adr-036-065.md), [ADR-084](../decisions/adr-080-084.md), [ADR-087](../decisions/adr-085-092.md), [ADR-089](../decisions/adr-085-092.md)
@@ -668,15 +668,15 @@
 
 #### [`src/components/ui/Button.tsx`](../../src/components/ui/Button.tsx) *(Tier-4 Protected)*
 
-- **Intended Scope (`@scope`)**: Polymorphic accessible button primitive (`Button`) supporting `ButtonVariant` and `ButtonSize` design tokens alongside loading state disablement.
+- **Intended Scope (`@scope`)**: Polymorphic accessible button primitive (`Button`) and shared `buttonVariants` helper supporting `ButtonVariant` and `ButtonSize` design tokens alongside loading state disablement.
 - **Behavioral Invariants (`@invariant`)**:
-  - Lock interactive clicks (`disabled || isLoading`) while preserving hover tooltips (`disabled:cursor-not-allowed` + `enabled:hover:*` without `disabled:pointer-events-none`), suppress loading spinner motion under `motion-reduce:animate-none`, forward refs safely across polymorphic `as` targets, and render deterministic Tailwind styling via `cn`.
+  - Export `buttonVariants` for non-button links (`isLink: true` using `hover:*` rather than `enabled:hover:*`), use semantic `bg-destructive text-destructive-foreground` for destructive actions, lock native `<button>` clicks via `disabled={disabled || isLoading}` (`disabled:cursor-not-allowed` + `enabled:hover:*` without `disabled:pointer-events-none`), map disabled polymorphic non-button elements to `aria-disabled` + `tabIndex={-1}` + prevented `onClick` without emitting invalid HTML `disabled`, suppress loading spinner motion under `motion-reduce:animate-none`, forward refs safely, and render deterministic Tailwind styling via `cn`.
 - **Design Rationale (`@rationale`)**:
-  - Keeping button variants, focus-visible rings, and loading locks in one isolated `src/components/ui/` primitive guarantees uniform WCAG focus styling across forms, modals, and toolbars without coupling UI atoms to stores or app routes.
+  - Keeping button variants, focus-visible rings, and loading locks in one isolated `src/components/ui/` primitive guarantees uniform WCAG focus styling across forms, links, modals, and toolbars without coupling UI atoms to stores or app routes.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 57 runtime, 0 type-only ([`src/app/(app)/auth/confirm-deletion/page.tsx`](<../../src/app/(app)/auth/confirm-deletion/page.tsx>), [`src/app/(app)/error.tsx`](<../../src/app/(app)/error.tsx>), [`src/app/(app)/not-found.tsx`](<../../src/app/(app)/not-found.tsx>), [`src/app/(public)/error.tsx`](<../../src/app/(public)/error.tsx>), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/ui/Button.test.tsx`](../../src/components/ui/Button.test.tsx) (6 tests)
+- **Test Contract**: [`src/components/ui/Button.test.tsx`](../../src/components/ui/Button.test.tsx) (7 tests)
 
 #### [`src/components/ui/CompendiumAuthorLinks.tsx`](../../src/components/ui/CompendiumAuthorLinks.tsx) *(Tier-4 Protected)*
 
@@ -694,25 +694,25 @@
 
 - **Intended Scope (`@scope`)**: Shared warning/primary confirmation dialog (`ConfirmActionModal`) built atop `<Modal>` for collection removals, session revocations, offline deletes, and account confirmations.
 - **Behavioral Invariants (`@invariant`)**:
-  - Compose `<Modal>` with transparent backdrop override (`bg-transparent backdrop-blur-none`), support optional semantic `heading` banners, `tone?: 'destructive' | 'primary'` styling, and async `isLoading` lockstates (disabling Cancel and displaying spinner feedback on Confirm) while keeping buttons explicitly typed (`type="button"`) with caller `buttonSize` and explicit test IDs.
+  - Compose `<Modal>` with elevated `z-[10015]` stacking and default transparent backdrop (`bg-transparent backdrop-blur-none`, overridable via `backdropClassName`), support optional semantic `heading` banners, `tone?: 'destructive' | 'primary'` routing destructive confirmations through `Button` `variant="destructive"`, default `buttonSize="sm"`, and async `isLoading` lockstates (disabling Cancel and displaying spinner feedback on Confirm) while keeping buttons explicitly typed (`type="button"`) with explicit test IDs.
 - **Design Rationale (`@rationale`)**:
-  - Centralizing warning/primary confirmation typography, async loading locks, and backdrop pass-through prevents duplicate confirmation modal markup across cards, drawers, and account dialogs.
+  - Centralizing warning/primary confirmation typography, elevated stacking above parent modals/drawers, async loading locks, and backdrop pass-through prevents duplicate confirmation modal markup across cards, drawers, and account dialogs.
 - **Governing Decisions (`@adr`)**: [ADR-080](../decisions/adr-080-084.md), [ADR-086](../decisions/adr-085-092.md)
 - **AST Blast Radius**: 14 runtime, 0 type-only ([`src/components/account/AccountGuestWorkspace.tsx`](../../src/components/account/AccountGuestWorkspace.tsx), [`src/components/account/AccountIdentityCard.tsx`](../../src/components/account/AccountIdentityCard.tsx), [`src/components/account/AccountNarrationSubPanel.tsx`](../../src/components/account/AccountNarrationSubPanel.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../../src/components/account/AccountPreferencesSection.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/ui/ConfirmActionModal.test.tsx`](../../src/components/ui/ConfirmActionModal.test.tsx) (2 tests)
+- **Test Contract**: [`src/components/ui/ConfirmActionModal.test.tsx`](../../src/components/ui/ConfirmActionModal.test.tsx) (3 tests)
 
 #### [`src/components/ui/CursorTooltip.tsx`](../../src/components/ui/CursorTooltip.tsx) *(Tier-4 Protected)*
 
 - **Intended Scope (`@scope`)**: Cursor-tracking portal tooltip (`CursorTooltip`), cross-component `BOOK_LINK_COPIED_EVENT` clipboard feedback (`copyBookLinkToClipboard`, `handleCopyBookLinkClick`, `CopyBookLinkIndicator`, `CopyBookLinkBlock`, `CopyBookLinkButton`), and global `[title]`/`[data-tooltip]` delegate (`GlobalTitleTooltip`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Skip hover delegation on coarse non-hover devices (`(hover: none)`), honor `[data-cursor-tooltip-zone="true"]` opt-outs, restore stashed `[data-original-title]` attributes safely before unmount/clear, construct share links exclusively via `buildBookShareUrl`, update live pointer coordinates imperatively via `applyCursorTooltipPosition` (zero `setMousePos` re-renders during hidden hover delays or mouse movement), and clamp viewport flips against `window.innerWidth`/`window.innerHeight`.
+  - Skip hover delegation on coarse non-hover devices (`(hover: none)`), honor `[data-cursor-tooltip-zone="true"]` opt-outs, restore stashed `[data-original-title]` and `[data-original-describedby]` attributes safely before unmount/clear while wiring `aria-describedby` to the live portal tooltip ID, preserve `"Copied link to book!"` feedback when `Enter`/`Space` activates `[data-copy-book-id]`, construct share links exclusively via `buildBookShareUrl`, update live pointer coordinates imperatively via `applyCursorTooltipPosition` (zero `setMousePos` re-renders during hidden hover delays or mouse movement), and clamp viewport flips against `window.innerWidth`/`window.innerHeight`.
 - **Design Rationale (`@rationale`)**:
   - Upgrading native OS `title` hints and syncing copy indicators cleanly in one portal prevents parent overflow clipping and stale browser tooltips across interactive bookshelves and citation cards.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 12 runtime, 0 type-only ([`src/app/providers.tsx`](../../src/app/providers.tsx), [`src/components/presentation/BookCard.tsx`](../../src/components/presentation/BookCard.tsx), [`src/components/presentation/BookIdCopyChip.tsx`](../../src/components/presentation/BookIdCopyChip.tsx), [`src/components/presentation/BookmarkCard.tsx`](../../src/components/presentation/BookmarkCard.tsx), …)
 - **Cross-Boundary Coupling**: Signals: emits `CustomEvent:bookarium:book-link-copied`; listens `CustomEvent:bookarium:book-link-copied`
-- **Test Contract**: [`src/components/ui/CursorTooltip.test.tsx`](../../src/components/ui/CursorTooltip.test.tsx) (13 tests)
+- **Test Contract**: [`src/components/ui/CursorTooltip.test.tsx`](../../src/components/ui/CursorTooltip.test.tsx) (15 tests)
 
 #### [`src/components/ui/Input.tsx`](../../src/components/ui/Input.tsx) *(Tier-4 Protected)*
 
@@ -730,13 +730,13 @@
 
 - **Intended Scope (`@scope`)**: Accessible portal modal shell (`Modal`, `ModalProps`) rendering backdrop blur, `role="dialog"`, header/surface style overrides (`headerClassName`, `surfaceClassName`), and `useDialogFocusTrap` keyboard isolation.
 - **Behavioral Invariants (`@invariant`)**:
-  - Return `null` cleanly during SSR (`typeof document === 'undefined'`), mount into `document.body` via `createPortal` with `aria-modal="true"`, `data-no-swipe`, `text-inherit` heading cascading, `backdrop-blur-xs`, and `useDialogFocusTrap` Escape/focus management whenever `isOpen` is active.
+  - Return `null` cleanly during SSR (`typeof document === 'undefined'`), mount into `document.body` via `createPortal` with default `z-[10010]` (overridable via `zIndexClassName`), `aria-modal="true"`, accessible naming via `ariaLabelledBy` / `title` / `ariaLabel`, `data-no-swipe`, `text-inherit` heading cascading, `backdrop-blur-xs`, and `useDialogFocusTrap` (`inertBackground: true`) Escape/focus management whenever `isOpen` is active.
 - **Design Rationale (`@rationale`)**:
-  - Isolating portal mounting, focus trapping, and swipe-blocking inside one shared dialog primitive prevents keyboard focus leaks and tactile view-swipe collisions across reader and account modals.
+  - Isolating portal mounting, elevated z-index stacking above reader drawers/chrome, focus trapping, and swipe-blocking inside one shared dialog primitive prevents occluded modals, keyboard focus leaks, and tactile view-swipe collisions across reader and account modals.
 - **Governing Decisions (`@adr`)**: [ADR-079](../decisions/adr-066-079.md), [ADR-080](../decisions/adr-080-084.md), [ADR-081](../decisions/adr-080-084.md)
 - **AST Blast Radius**: 14 runtime, 0 type-only ([`src/components/account/AccountDeleteModal.tsx`](../../src/components/account/AccountDeleteModal.tsx), [`src/components/account/HighlightBioPickerModal.tsx`](../../src/components/account/HighlightBioPickerModal.tsx), [`src/components/bookshelf/ReadingStatusSelector.tsx`](../../src/components/bookshelf/ReadingStatusSelector.tsx), [`src/components/presentation/DownloadDrawer.tsx`](../../src/components/presentation/DownloadDrawer.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/components/ui/Modal.test.tsx`](../../src/components/ui/Modal.test.tsx) (9 tests)
+- **Test Contract**: [`src/components/ui/Modal.test.tsx`](../../src/components/ui/Modal.test.tsx) (10 tests)
 
 #### [`src/components/ui/SegmentedControl.tsx`](../../src/components/ui/SegmentedControl.tsx) *(Tier-4 Protected)*
 
@@ -782,6 +782,6 @@
 - **Design Rationale (`@rationale`)**:
   - Decoupling theme iconography and contrast rules prevents visual drift across navbar toggles, monochrome share pills, and reader appearance controls.
 - **Governing Decisions (`@adr`)**: [ADR-055](../decisions/adr-036-065.md), [ADR-080](../decisions/adr-080-084.md)
-- **AST Blast Radius**: 8 runtime, 0 type-only ([`src/components/account/AccountBottomDock.tsx`](../../src/components/account/AccountBottomDock.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../../src/components/account/AccountPreferencesSection.tsx), [`src/components/presentation/Navbar.tsx`](../../src/components/presentation/Navbar.tsx), [`src/components/profile/ProfileShareModal.tsx`](../../src/components/profile/ProfileShareModal.tsx), …)
+- **AST Blast Radius**: 9 runtime, 0 type-only ([`src/components/account/AccountBottomDock.tsx`](../../src/components/account/AccountBottomDock.tsx), [`src/components/account/AccountPreferencesSection.tsx`](../../src/components/account/AccountPreferencesSection.tsx), [`src/components/layout/PublicShellClient.tsx`](../../src/components/layout/PublicShellClient.tsx), [`src/components/presentation/Navbar.tsx`](../../src/components/presentation/Navbar.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/components/ui/ThemeIcon.test.tsx`](../../src/components/ui/ThemeIcon.test.tsx) (1 test)

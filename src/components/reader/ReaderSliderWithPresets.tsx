@@ -95,7 +95,7 @@ export const ReaderSliderWithPresets: React.FC<ReaderSliderWithPresetsProps> = (
         onChange={onChange}
         emitAriaPressed={emitAriaPressed}
         className="grid grid-cols-3 gap-1 mt-1.5"
-        optionClassName="py-0.5 rounded text-[9px] font-mono border transition-colors"
+        optionClassName="min-h-6 py-1 rounded text-[9px] font-mono border transition-colors"
         activeClassName={`${activeTheme.activePill} ${
           theme === 'sepia' ? 'border-[#f59e0b]' : 'border-primary-600'
         } font-bold`}

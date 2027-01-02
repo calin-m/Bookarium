@@ -61,7 +61,7 @@ export const AmbientCapsuleDock: React.FC<AmbientCapsuleDockProps> = ({
           aria-hidden="true"
         />
 
-        <div className="flex items-center gap-1.5 p-1.5 bg-card/95 backdrop-blur-md border border-border/80 shadow-[0_12px_36px_-4px_rgba(0,0,0,0.22),0_4px_14px_-2px_rgba(0,0,0,0.10)] dark:shadow-[0_0_28px_rgba(217,119,6,0.18),0_12px_44px_rgba(0,0,0,0.7),0_0_0_1px_rgba(217,119,6,0.22)] sepia:shadow-[0_0_24px_rgba(180,83,9,0.16),0_10px_30px_rgba(67,40,24,0.18)] rounded-full text-foreground ring-1 ring-black/5 dark:ring-white/10">
+        <div className="flex items-center gap-1.5 p-1.5 bg-card/95 backdrop-blur-md border border-border/80 shadow-[0_12px_36px_-4px_rgba(0,0,0,0.22),0_4px_14px_-2px_rgba(0,0,0,0.10)] dark:shadow-[0_0_28px_rgba(217,119,6,0.18),0_12px_44px_rgba(0,0,0,0.7),0_0_0_1px_rgba(217,119,6,0.22)] sepia:shadow-[0_0_24px_rgba(180,83,9,0.16),0_10px_30px_rgba(67,40,24,0.18)] rounded-full text-foreground ring-1 ring-black/5 dark:ring-white/10 sepia:ring-white/10">
           {children}
         </div>
       </div>

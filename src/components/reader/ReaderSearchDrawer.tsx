@@ -100,9 +100,9 @@ export const ReaderSearchDrawer: React.FC<ReaderSearchDrawerProps> = ({
               clearIcon={<X className="w-3 h-3" />}
               placeholder="Search phrase, character, or quote..."
               typewriterPlaceholder={READER_SEARCH_TYPEWRITER}
-              overlayClassName="pl-9 pr-8 text-xs font-mono text-muted-foreground"
+              overlayClassName="pl-9 pr-8 text-base sm:text-xs font-mono text-muted-foreground"
               inactivePlaceholderClassName="placeholder:text-muted-foreground"
-              className={`w-full h-9 pl-9 pr-8 py-2 text-xs font-mono rounded-lg border ${activeTheme.border} ${
+              className={`w-full h-9 pl-9 pr-8 py-2 text-base sm:text-xs font-mono rounded-lg border ${activeTheme.border} ${
                 theme === 'sepia' ? activeTheme.pill : 'bg-background/50'
               } focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all leading-normal`}
               data-testid="in-book-search-input"
@@ -111,7 +111,12 @@ export const ReaderSearchDrawer: React.FC<ReaderSearchDrawerProps> = ({
 
             {/* Results Metadata Summary */}
             {searchQuery.trim().length >= 2 && (
-              <div className={`flex items-center justify-between text-[11px] font-mono mb-2 px-1 ${activeTheme.textMuted}`}>
+              <div
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                className={`flex items-center justify-between text-[11px] font-mono mb-2 px-1 ${activeTheme.textMuted}`}
+              >
                 <span>
                   {isSearchStale
                     ? 'Searching…'

@@ -153,5 +153,22 @@ describe('AccountNarrationSubPanel', () => {
       delete (window as any).SpeechSynthesisUtterance;
     }
   });
+
+  it('displays a polite status notice when Test Voice is clicked without Web Speech support', () => {
+    const originalSpeechSynthesis = (window as any).speechSynthesis;
+    delete (window as any).speechSynthesis;
+
+    try {
+      render(<AccountNarrationSubPanel {...defaultProps} />);
+      fireEvent.click(screen.getByRole('button', { name: /Test Voice/i }));
+      const notice = screen.getByTestId('speech-unsupported-notice');
+      expect(notice).toHaveAttribute('role', 'status');
+      expect(notice).toHaveTextContent(/not supported in this browser/i);
+    } finally {
+      if (originalSpeechSynthesis) {
+        (window as any).speechSynthesis = originalSpeechSynthesis;
+      }
+    }
+  });
 });
 

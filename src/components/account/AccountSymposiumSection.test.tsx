@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AccountSymposiumSection } from './AccountSymposiumSection';
 import { useFellowshipStore } from '@/stores/useFellowshipStore';
@@ -593,6 +593,74 @@ describe('AccountSymposiumSection', () => {
     const scholarLink = screen.getByRole('link', { name: /Charles Dickens \(@dickens\)/i });
     expect(scholarLink).toHaveAttribute('href', '/u/dickens');
     expect(screen.getByRole('button', { name: /Cancel Request/i })).toBeInTheDocument();
+  });
+
+  it('invites a scholar directly from the Scholar Directory and surfaces error or success feedback', async () => {
+    const inviteSpy = vi
+      .spyOn(useFellowshipStore.getState(), 'inviteFellowByUsername')
+      .mockResolvedValueOnce({
+        error: null,
+        circle: {
+          id: 'c-dir-1',
+          requester_id: 'u1',
+          requester_username: 'jane_austen',
+          requester_display_name: 'Jane Austen',
+          recipient_id: 'u8',
+          recipient_username: 'homer',
+          recipient_display_name: 'Homer',
+          status: 'pending',
+          created_at: '',
+          updated_at: '',
+        },
+      })
+      .mockResolvedValueOnce({ error: new Error('Invite cooldown active') });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          scholars: [
+            {
+              username: 'homer',
+              displayName: 'Homer',
+              bioBookTitle: null,
+              bioBookId: null,
+              publicShelfCount: 1,
+              pinnedAccoladeIds: [],
+            },
+          ],
+          hasMore: false,
+        }),
+      })
+    );
+
+    try {
+      const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <AccountSymposiumSection userId="u1" />
+        </QueryClientProvider>
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Browse Scholar Directory/i }));
+      const homerCard = await screen.findByTestId('directory-scholar-card-homer');
+      const inviteBtn = within(homerCard).getByRole('button', { name: /^Invite$/i });
+      await act(async () => {
+        fireEvent.click(inviteBtn);
+      });
+      expect(inviteSpy).toHaveBeenCalledWith('homer');
+      expect(await screen.findByText(/Fellowship invitation sent to @homer/i)).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(inviteBtn);
+      });
+      expect(await screen.findByText('Invite cooldown active')).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+      inviteSpy.mockRestore();
+    }
   });
 });
 

@@ -82,6 +82,9 @@ export const CompendiumDossierActionRail: React.FC<CompendiumDossierActionRailPr
           <img
             src={activeCoverUrl}
             alt={`Cover of ${book.title}`}
+            width={240}
+            height={360}
+            decoding="async"
             onLoad={onImageLoad}
             onError={onImageError}
             className={`w-full h-full object-cover ${getBookCoverStateClasses({
@@ -189,6 +192,7 @@ export const CompendiumDossierActionRail: React.FC<CompendiumDossierActionRailPr
           <button
             type="button"
             onClick={onToggleFavorite}
+            aria-pressed={isFavorite}
             aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
             title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
             data-testid="dossier-favorite-btn"
@@ -204,6 +208,7 @@ export const CompendiumDossierActionRail: React.FC<CompendiumDossierActionRailPr
           <button
             type="button"
             onClick={onToggleSave}
+            aria-pressed={isSaved}
             aria-label={isSaved ? 'Remove from bookshelf' : 'Save to bookshelf'}
             title={isSaved ? 'Remove from bookshelf' : 'Save to bookshelf'}
             data-testid="dossier-bookshelf-btn"

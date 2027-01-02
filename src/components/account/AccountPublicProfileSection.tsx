@@ -479,7 +479,7 @@ export const AccountPublicProfileSection: React.FC<AccountPublicProfileSectionPr
                     </p>
                   )}
                   {usernameError && (
-                    <p id="username-error-desc" className="text-xs font-mono text-destructive">
+                    <p id="username-error-desc" role="alert" className="text-xs font-mono text-destructive">
                       {usernameError}
                     </p>
                   )}
@@ -534,10 +534,10 @@ export const AccountPublicProfileSection: React.FC<AccountPublicProfileSectionPr
                   className="shrink-0 font-mono text-xs"
                 >
                   {copiedLink ? (
-                    <>
+                    <span role="status" aria-live="polite" className="inline-flex items-center">
                       <Check className="w-3.5 h-3.5 mr-1 text-success" />
                       <span>Copied!</span>
-                    </>
+                    </span>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5 mr-1" />

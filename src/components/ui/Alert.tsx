@@ -25,10 +25,10 @@ export interface AlertProps {
 }
 
 const ALERT_VARIANTS: Record<AlertVariant, string> = {
-  info: 'bg-primary/10 border-border text-primary font-mono text-xs',
+  info: 'bg-primary/10 border-border text-primary-700 dark:text-primary sepia:text-primary font-mono text-xs',
   neutral: 'bg-muted/30 border-border text-[11px] text-muted-foreground leading-relaxed',
   success:
-    'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 sepia:text-emerald-300 text-xs font-mono',
+    'bg-emerald-500/10 border-emerald-500/30 text-success text-xs font-mono',
   'success-token': 'bg-success/10 border-border text-xs font-mono text-success',
   warning:
     'bg-amber-500/10 border-amber-500/40 dark:border-amber-500/50 text-amber-800 dark:text-amber-200 sepia:text-amber-300 text-xs',

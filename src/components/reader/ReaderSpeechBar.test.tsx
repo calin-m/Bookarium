@@ -240,7 +240,7 @@ describe('ReaderSpeechBar', () => {
     await user.click(speedToggle);
 
     // Click 1.5x preset
-    const option15 = screen.getByRole('button', { name: '1.5x' });
+    const option15 = screen.getByRole('menuitemradio', { name: '1.5x' });
     await user.click(option15);
 
     expect(onRateChange).toHaveBeenCalledWith(1.5);
@@ -265,7 +265,7 @@ describe('ReaderSpeechBar', () => {
 
     // Open speed menu in sepia theme to verify sepia hover classes
     fireEvent.click(screen.getByRole('button', { name: 'Speech rate: 1.15x' }));
-    expect(screen.getByRole('button', { name: '1.5x' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemradio', { name: '1.5x' })).toBeInTheDocument();
 
     rerender(<ReaderSpeechBar {...defaultProps} theme="dark" isPlaying={true} />);
     expect(screen.getByTestId('reader-speech-bar')).toBeInTheDocument();
@@ -355,7 +355,7 @@ describe('ReaderSpeechBar', () => {
 
     // Rate change via facade
     fireEvent.click(screen.getByRole('button', { name: 'Speech rate: 1x' }));
-    fireEvent.click(screen.getByRole('button', { name: '1.25x' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '1.25x' }));
     expect(setRate).toHaveBeenCalledWith(1.25);
 
     // Pause via facade when playing

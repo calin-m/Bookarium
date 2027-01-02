@@ -189,7 +189,7 @@ export const PublicProfileHeaderCard: React.FC<PublicProfileHeaderCardProps> = (
                     data-testid="public-profile-circle-pending-btn"
                     className="flex-1 sm:flex-initial justify-center font-mono text-xs uppercase flex items-center gap-1.5 opacity-80"
                   >
-                    <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 sepia:text-amber-300 shrink-0" />
                     <span>Request Sent</span>
                   </Button>
                   {existingCircle && (

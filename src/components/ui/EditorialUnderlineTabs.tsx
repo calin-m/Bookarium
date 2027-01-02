@@ -110,7 +110,39 @@ function resolveCountBadgeColor(
   if (variant === 'highlight') {
     return 'bg-primary text-primary-foreground';
   }
-  return isActive ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground';
+  return isActive
+    ? 'bg-primary/15 text-primary-700 dark:text-primary sepia:text-primary'
+    : 'bg-muted text-muted-foreground';
+}
+
+function handleTablistKeyDown<T extends string>(
+  e: React.KeyboardEvent<HTMLElement>,
+  tabs: readonly EditorialUnderlineTabItem<T>[],
+  activeTab: T,
+  invokeSelect: (tabId: T) => void,
+  buttonRefs: React.MutableRefObject<Partial<Record<T, HTMLButtonElement | null>>>
+): void {
+  if (tabs.length === 0) return;
+  const currentIndex = Math.max(
+    0,
+    tabs.findIndex((t) => t.id === activeTab)
+  );
+  let nextIndex: number | null = null;
+  if (e.key === 'ArrowRight') {
+    nextIndex = (currentIndex + 1) % tabs.length;
+  } else if (e.key === 'ArrowLeft') {
+    nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+  } else if (e.key === 'Home') {
+    nextIndex = 0;
+  } else if (e.key === 'End') {
+    nextIndex = tabs.length - 1;
+  }
+  if (nextIndex === null) return;
+  e.preventDefault();
+  const nextTab = tabs[nextIndex];
+  if (!nextTab) return;
+  invokeSelect(nextTab.id);
+  buttonRefs.current[nextTab.id]?.focus();
 }
 
 function RecessedCapsuleTabs<T extends string = string>({
@@ -121,12 +153,13 @@ function RecessedCapsuleTabs<T extends string = string>({
   trackClassName = '',
   capsuleTestId = 'recessed-tab-active-capsule',
   compactLayout,
-  useKeyboardNavigation = false,
+  useKeyboardNavigation,
   navRole = 'tablist',
   buttonRole = 'tab',
   selectionAttr = 'aria-selected',
 }: EditorialUnderlineTabsProps<T>) {
   const invokeSelect = onSelectTab as (tabId: T) => void;
+  const keyboardNavEnabled = useKeyboardNavigation ?? (navRole === 'tablist');
   const { allowHeavyMotion } = usePerformanceTier();
   const trackRef = useRef<HTMLDivElement | null>(null);
   const buttonRefs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
@@ -195,22 +228,8 @@ function RecessedCapsuleTabs<T extends string = string>({
   }, [activeTab, allowHeavyMotion, measureCapsule]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!useKeyboardNavigation || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) {
-      return;
-    }
-    e.preventDefault();
-    const currentIndex = Math.max(
-      0,
-      tabs.findIndex((t) => t.id === activeTab)
-    );
-    const nextIndex =
-      e.key === 'ArrowRight'
-        ? (currentIndex + 1) % tabs.length
-        : (currentIndex - 1 + tabs.length) % tabs.length;
-    const nextTab = tabs[nextIndex];
-    if (!nextTab) return;
-    invokeSelect(nextTab.id);
-    buttonRefs.current[nextTab.id]?.focus();
+    if (!keyboardNavEnabled) return;
+    handleTablistKeyDown(e, tabs, activeTab, invokeSelect, buttonRefs);
   };
 
   const isCapsuleGliding = Boolean(allowHeavyMotion && capsuleRect && capsuleRect.width > 0);
@@ -232,7 +251,7 @@ function RecessedCapsuleTabs<T extends string = string>({
       role={navRole ?? undefined}
       aria-label={ariaLabel}
       data-no-swipe="true"
-      onKeyDown={useKeyboardNavigation ? handleKeyDown : undefined}
+      onKeyDown={keyboardNavEnabled ? handleKeyDown : undefined}
       {...createTabScrubberHandlers(onSelectTab)}
       className={`relative ${trackContainerClass} gap-1 sm:gap-1.5 p-1 sm:p-1.5 bg-muted/55 border border-border rounded-2xl w-full select-none touch-pan-y ${trackClassName}`.trim()}
     >
@@ -288,7 +307,7 @@ function RecessedCapsuleTabs<T extends string = string>({
             aria-controls={tab.ariaControls}
             aria-label={resolvedAriaLabel}
             title={resolvedTitle}
-            tabIndex={useKeyboardNavigation ? (isActive ? 0 : -1) : undefined}
+            tabIndex={keyboardNavEnabled ? (isActive ? 0 : -1) : undefined}
             onClick={() => invokeSelect(tab.id)}
             className={`relative z-10 w-full min-w-0 ${layoutPaddingClass} rounded-xl font-semibold whitespace-nowrap border transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] [-webkit-tap-highlight-color:transparent] cursor-pointer select-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${stateSurfaceClass}`}
           >
@@ -335,6 +354,138 @@ function RecessedCapsuleTabs<T extends string = string>({
   );
 }
 
+function UnderlineTabs<T extends string = string>({
+  tabs,
+  activeTab,
+  onSelectTab,
+  ariaLabel,
+  wrapperClassName = 'flex items-center justify-center border-b border-border',
+  useKeyboardNavigation,
+  navRole = 'tablist',
+  buttonRole = 'tab',
+  selectionAttr = 'aria-selected',
+  inactiveLabelClass,
+  hideInactiveCountOnMobile = false,
+  compactPadding = false,
+}: EditorialUnderlineTabsProps<T>) {
+  const invokeSelect = onSelectTab as (tabId: T) => void;
+  const keyboardNavEnabled = useKeyboardNavigation ?? (navRole === 'tablist');
+  const buttonRefs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
+  const activeIndex = Math.max(
+    0,
+    tabs.findIndex((t) => t.id === activeTab)
+  );
+  const paddingClass = compactPadding
+    ? 'px-2 sm:px-3.5 py-2 sm:py-2.5'
+    : 'px-2.5 sm:px-4 py-2.5';
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!keyboardNavEnabled) return;
+    handleTablistKeyDown(e, tabs, activeTab, invokeSelect, buttonRefs);
+  };
+
+  const tabStripClassName =
+    'flex items-center justify-between w-full gap-1.5 sm:gap-2 overflow-x-auto p-px [scrollbar-width:none] select-none touch-pan-y';
+
+  const tabButtons = tabs.map((tab, index) => {
+    const isActive = activeTab === tab.id;
+    const distance = Math.abs(index - activeIndex);
+    const flexClass = getAccordionTabFlexClass(distance, tabs.length, inactiveLabelClass);
+    const labelClass = getAccordionTabLabelClass(
+      distance,
+      tabs.length,
+      inactiveLabelClass
+    );
+    const resolvedAriaLabel = tab.ariaLabel ?? tab.label;
+    const resolvedTitle = tab.title ?? resolvedAriaLabel;
+    const showCount =
+      typeof tab.count === 'number' && (!tab.hideZeroCount || tab.count > 0);
+
+    const selectionProps =
+      selectionAttr === 'aria-pressed'
+        ? { 'aria-pressed': isActive }
+        : { 'aria-selected': isActive };
+
+    const countVisibilityClass = hideInactiveCountOnMobile
+      ? isActive
+        ? 'inline-flex'
+        : 'hidden sm:inline-flex'
+      : 'inline-flex';
+
+    const countColorClass = resolveCountBadgeColor(tab.countVariant, isActive);
+
+    return (
+      <button
+        key={tab.id}
+        ref={(el) => {
+          buttonRefs.current[tab.id] = el;
+        }}
+        id={tab.buttonId}
+        type="button"
+        role={buttonRole ?? undefined}
+        data-tab-id={tab.id}
+        data-tab-distance={distance}
+        data-testid={tab.testId}
+        {...selectionProps}
+        aria-controls={tab.ariaControls}
+        aria-label={resolvedAriaLabel}
+        title={resolvedTitle}
+        tabIndex={keyboardNavEnabled ? (isActive ? 0 : -1) : undefined}
+        onClick={() => invokeSelect(tab.id)}
+        className={`relative flex items-center ${flexClass} gap-1.5 sm:gap-2 ${paddingClass} text-[11px] sm:text-xs font-mono uppercase tracking-wider font-bold border-b-2 transition-colors duration-150 [-webkit-tap-highlight-color:transparent] whitespace-nowrap cursor-pointer select-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
+          isActive
+            ? 'border-primary text-primary'
+            : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
+        }`}
+      >
+        {tab.icon}
+        <span className={labelClass}>{tab.label}</span>
+        {showCount && (
+          <span
+            data-testid={tab.countTestId}
+            className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none font-bold ${countVisibilityClass} ${countColorClass}`}
+          >
+            {tab.count}
+          </span>
+        )}
+        {isActive && tabs.length > 1 && (
+          <ActiveTabBorderArrows
+            canLeft={index > 0}
+            canRight={index < tabs.length - 1}
+          />
+        )}
+      </button>
+    );
+  });
+
+  return (
+    <div className={wrapperClassName}>
+      {navRole === 'tablist' ? (
+        <div
+          role="tablist"
+          data-no-swipe
+          aria-label={ariaLabel}
+          onKeyDown={keyboardNavEnabled ? handleKeyDown : undefined}
+          {...createTabScrubberHandlers(onSelectTab)}
+          className={tabStripClassName}
+        >
+          {tabButtons}
+        </div>
+      ) : (
+        <nav
+          data-no-swipe
+          aria-label={ariaLabel}
+          onKeyDown={keyboardNavEnabled ? handleKeyDown : undefined}
+          {...createTabScrubberHandlers(onSelectTab)}
+          className={tabStripClassName}
+        >
+          {tabButtons}
+        </nav>
+      )}
+    </div>
+  );
+}
+
 /**
  * Shared responsive tab navigation strip supporting both `'underline'`
  * (editorial underline + optional accordion scrub) and zero-shift `'recessed-capsule'`
@@ -346,104 +497,5 @@ export function EditorialUnderlineTabs<T extends string = string>(
   if (props.variant === 'recessed-capsule') {
     return <RecessedCapsuleTabs {...props} />;
   }
-
-  const {
-    tabs,
-    activeTab,
-    onSelectTab,
-    ariaLabel,
-    wrapperClassName = 'flex items-center justify-center border-b border-border',
-    navRole = 'tablist',
-    buttonRole = 'tab',
-    selectionAttr = 'aria-selected',
-    inactiveLabelClass,
-    hideInactiveCountOnMobile = false,
-    compactPadding = false,
-  } = props;
-
-  const invokeSelect = onSelectTab as (tabId: T) => void;
-  const activeIndex = Math.max(
-    0,
-    tabs.findIndex((t) => t.id === activeTab)
-  );
-  const paddingClass = compactPadding
-    ? 'px-2 sm:px-3.5 py-2 sm:py-2.5'
-    : 'px-2.5 sm:px-4 py-2.5';
-
-  return (
-    <div className={wrapperClassName}>
-      <nav
-        role={navRole ?? undefined}
-        data-no-swipe
-        aria-label={ariaLabel}
-        {...createTabScrubberHandlers(onSelectTab)}
-        className="flex items-center justify-between w-full gap-1.5 sm:gap-2 overflow-x-auto p-px [scrollbar-width:none] select-none touch-pan-y"
-      >
-        {tabs.map((tab, index) => {
-          const isActive = activeTab === tab.id;
-          const distance = Math.abs(index - activeIndex);
-          const flexClass = getAccordionTabFlexClass(distance, tabs.length, inactiveLabelClass);
-          const labelClass = getAccordionTabLabelClass(
-            distance,
-            tabs.length,
-            inactiveLabelClass
-          );
-          const resolvedAriaLabel = tab.ariaLabel ?? tab.label;
-          const resolvedTitle = tab.title ?? resolvedAriaLabel;
-          const showCount =
-            typeof tab.count === 'number' && (!tab.hideZeroCount || tab.count > 0);
-
-          const selectionProps =
-            selectionAttr === 'aria-pressed'
-              ? { 'aria-pressed': isActive }
-              : { 'aria-selected': isActive };
-
-          const countVisibilityClass = hideInactiveCountOnMobile
-            ? isActive
-              ? 'inline-flex'
-              : 'hidden sm:inline-flex'
-            : 'inline-flex';
-
-          const countColorClass = resolveCountBadgeColor(tab.countVariant, isActive);
-
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role={buttonRole ?? undefined}
-              data-tab-id={tab.id}
-              data-tab-distance={distance}
-              data-testid={tab.testId}
-              {...selectionProps}
-              aria-label={resolvedAriaLabel}
-              title={resolvedTitle}
-              onClick={() => invokeSelect(tab.id)}
-              className={`relative flex items-center ${flexClass} gap-1.5 sm:gap-2 ${paddingClass} text-[11px] sm:text-xs font-mono uppercase tracking-wider font-bold border-b-2 transition-colors duration-150 [-webkit-tap-highlight-color:transparent] whitespace-nowrap cursor-pointer select-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
-                isActive
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
-              }`}
-            >
-              {tab.icon}
-              <span className={labelClass}>{tab.label}</span>
-              {showCount && (
-                <span
-                  data-testid={tab.countTestId}
-                  className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none font-bold ${countVisibilityClass} ${countColorClass}`}
-                >
-                  {tab.count}
-                </span>
-              )}
-              {isActive && tabs.length > 1 && (
-                <ActiveTabBorderArrows
-                  canLeft={index > 0}
-                  canRight={index < tabs.length - 1}
-                />
-              )}
-            </button>
-          );
-        })}
-      </nav>
-    </div>
-  );
+  return <UnderlineTabs {...props} />;
 }

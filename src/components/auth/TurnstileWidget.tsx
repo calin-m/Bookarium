@@ -3,13 +3,14 @@
 /**
  * @module src/components/auth/TurnstileWidget
  * @scope Shared Cloudflare Turnstile Managed CAPTCHA widget wrapper for authentication, resend verification, and account password-reset forms.
- * @invariant Render zero external scripts, containers, or UI overhead when `getTurnstileSiteKey()` is blank or `active` is false, load `challenges.cloudflare.com/turnstile/v0/api.js` via Next.js `<Script strategy="lazyOnload">` (skipping `ReactDOM.preload` so zero un-nonced `<link rel="preload">` tags are injected while remaining trusted automatically under `'strict-dynamic'` without serializing plaintext CSP nonces into client RSC payloads), isolate per-mount widget lifecycles via `removeTurnstileInstance`, and clear tokens deterministically on reset/expiration/error callbacks.
+ * @invariant Render zero external scripts, containers, or UI overhead when `getTurnstileSiteKey()` is blank or `active` is false, load `challenges.cloudflare.com/turnstile/v0/api.js` via Next.js `<Script strategy="lazyOnload">` (skipping `ReactDOM.preload` so zero un-nonced `<link rel="preload">` tags are injected while remaining trusted automatically under `'strict-dynamic'` without serializing plaintext CSP nonces into client RSC payloads), resolve `theme="auto"` against `useThemeStore` (`'dark'` for Dark/Sepia, `'light'` for Light), expose `role="status"` loading state and an interactive `Retry` control on load/widget error, isolate per-mount widget lifecycles via `removeTurnstileInstance`, and clear tokens deterministically on reset/expiration/error callbacks.
  * @rationale Keeping CAPTCHA rendering strictly optional and keyless-graceful preserves 100% zero-config local/offline usability while hardening public auth forms in production deployments without leaking CSP nonces or emitting preload violations.
  * @adr ADR-022, ADR-080
  */
 
-import React, { useEffect, useImperativeHandle, useRef } from 'react';
+import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import Script from 'next/script';
+import { useThemeStore } from '@/stores/useThemeStore';
 
 export interface TurnstileRenderOptions {
   sitekey: string;
@@ -82,6 +83,11 @@ export const TurnstileWidget = React.forwardRef<TurnstileWidgetHandle, Turnstile
     ref
   ) {
     const siteKey = getTurnstileSiteKey();
+    const appTheme = useThemeStore((s) => s.theme);
+    const resolvedTheme: 'light' | 'dark' =
+      theme === 'auto' ? (appTheme === 'light' ? 'light' : 'dark') : theme;
+    const [isLoaded, setIsLoaded] = useState(false);
+    const [hasLoadError, setHasLoadError] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
     const widgetIdRef = useRef<string | null>(null);
     const onTokenChangeRef = useRef(onTokenChange);
@@ -103,12 +109,15 @@ export const TurnstileWidget = React.forwardRef<TurnstileWidgetHandle, Turnstile
         return;
       }
 
+      setHasLoadError(false);
       removeTurnstileInstance(widgetIdRef);
       onTokenChangeRef.current(null);
       widgetIdRef.current = window.turnstile.render(containerRef.current, {
         sitekey: siteKey,
-        theme,
+        theme: resolvedTheme,
         callback: (token: string) => {
+          setIsLoaded(true);
+          setHasLoadError(false);
           onTokenChangeRef.current(token);
         },
         'expired-callback': () => {
@@ -116,16 +125,19 @@ export const TurnstileWidget = React.forwardRef<TurnstileWidgetHandle, Turnstile
         },
         'error-callback': () => {
           onTokenChangeRef.current(null);
+          setHasLoadError(true);
           onLoadErrorRef.current?.(DEFAULT_TURNSTILE_ERROR);
         },
       });
-    }, [active, siteKey, theme]);
+      setIsLoaded(true);
+    }, [active, siteKey, resolvedTheme]);
 
     useImperativeHandle(
       ref,
       () => ({
         reset: () => {
           onTokenChangeRef.current(null);
+          setHasLoadError(false);
           if (typeof window !== 'undefined' && window.turnstile && widgetIdRef.current) {
             try {
               window.turnstile.reset(widgetIdRef.current);
@@ -158,14 +170,33 @@ export const TurnstileWidget = React.forwardRef<TurnstileWidgetHandle, Turnstile
           onReady={mountWidget}
           onError={() => {
             onTokenChangeRef.current(null);
+            setIsLoaded(false);
+            setHasLoadError(true);
             onLoadErrorRef.current?.(DEFAULT_TURNSTILE_ERROR);
           }}
         />
-        <div
-          ref={containerRef}
-          data-testid={testId}
-          className="min-h-[65px] flex items-center justify-center"
-        />
+        <div className="flex flex-col items-center gap-1.5">
+          {!isLoaded && !hasLoadError && (
+            <p role="status" className="text-[11px] font-mono text-muted-foreground">
+              Loading security check…
+            </p>
+          )}
+          <div
+            ref={containerRef}
+            data-testid={testId}
+            className="min-h-[65px] flex items-center justify-center"
+          />
+          {hasLoadError && (
+            <button
+              type="button"
+              onClick={mountWidget}
+              data-testid={`${testId}-retry`}
+              className="text-[11px] font-mono text-primary hover:underline cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+            >
+              Retry security check
+            </button>
+          )}
+        </div>
       </div>
     );
   }

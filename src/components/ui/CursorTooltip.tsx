@@ -3,12 +3,12 @@
 /**
  * @module src/components/ui/CursorTooltip
  * @scope Cursor-tracking portal tooltip (`CursorTooltip`), cross-component `BOOK_LINK_COPIED_EVENT` clipboard feedback (`copyBookLinkToClipboard`, `handleCopyBookLinkClick`, `CopyBookLinkIndicator`, `CopyBookLinkBlock`, `CopyBookLinkButton`), and global `[title]`/`[data-tooltip]` delegate (`GlobalTitleTooltip`).
- * @invariant Skip hover delegation on coarse non-hover devices (`(hover: none)`), honor `[data-cursor-tooltip-zone="true"]` opt-outs, restore stashed `[data-original-title]` attributes safely before unmount/clear, construct share links exclusively via `buildBookShareUrl`, update live pointer coordinates imperatively via `applyCursorTooltipPosition` (zero `setMousePos` re-renders during hidden hover delays or mouse movement), and clamp viewport flips against `window.innerWidth`/`window.innerHeight`.
+ * @invariant Skip hover delegation on coarse non-hover devices (`(hover: none)`), honor `[data-cursor-tooltip-zone="true"]` opt-outs, restore stashed `[data-original-title]` and `[data-original-describedby]` attributes safely before unmount/clear while wiring `aria-describedby` to the live portal tooltip ID, preserve `"Copied link to book!"` feedback when `Enter`/`Space` activates `[data-copy-book-id]`, construct share links exclusively via `buildBookShareUrl`, update live pointer coordinates imperatively via `applyCursorTooltipPosition` (zero `setMousePos` re-renders during hidden hover delays or mouse movement), and clamp viewport flips against `window.innerWidth`/`window.innerHeight`.
  * @rationale Upgrading native OS `title` hints and syncing copy indicators cleanly in one portal prevents parent overflow clipping and stale browser tooltips across interactive bookshelves and citation cards.
  * @adr ADR-079, ADR-080
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Copy, Check } from 'lucide-react';
 import {
@@ -104,7 +104,7 @@ export const CopyBookLinkIndicator: React.FC<{
       aria-hidden="true"
       className={`inline-flex items-center gap-0.5 ml-1.5 align-middle transition-all duration-150 shrink-0 ${
         isCopied
-          ? 'text-emerald-600 dark:text-emerald-400 opacity-100 font-mono text-[10px] font-semibold'
+          ? 'text-success opacity-100 font-mono text-[10px] font-semibold'
           : 'text-muted-foreground opacity-55 group-hover/copy:opacity-100 group-hover/copy:text-primary'
       } ${className}`.trim()}
     >
@@ -217,6 +217,7 @@ export interface CursorTooltipProps {
   offset?: { x: number; y: number };
   children: React.ReactNode;
   className?: string;
+  id?: string;
   testId?: string;
   multiline?: boolean;
   tooltipRef?: React.Ref<HTMLDivElement>;
@@ -233,6 +234,7 @@ export const CursorTooltip: React.FC<CursorTooltipProps> = ({
   offset = { x: 12, y: 14 },
   children,
   className = '',
+  id,
   testId = 'cursor-tooltip',
   multiline = false,
   tooltipRef,
@@ -255,6 +257,7 @@ export const CursorTooltip: React.FC<CursorTooltipProps> = ({
 
   return createPortal(
     <div
+      id={id}
       ref={tooltipRef}
       role="tooltip"
       data-testid={testId}
@@ -266,7 +269,7 @@ export const CursorTooltip: React.FC<CursorTooltipProps> = ({
       }}
     >
       <span
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-stone-900/95 dark:bg-stone-950/95 text-white text-[10px] sm:text-[11px] font-mono font-medium shadow-xl backdrop-blur-xs border border-white/15 ${
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-stone-900/95 dark:bg-stone-950/95 sepia:bg-[#1f140e]/95 text-white text-[10px] sm:text-[11px] font-mono font-medium shadow-xl backdrop-blur-xs border border-white/15 ${
           multiline
             ? 'max-w-[260px] sm:max-w-[320px] whitespace-normal text-pretty leading-snug'
             : 'whitespace-nowrap'
@@ -279,6 +282,19 @@ export const CursorTooltip: React.FC<CursorTooltipProps> = ({
   );
 };
 
+function attachDescribedBy(el: HTMLElement | null, tooltipId: string) {
+  if (!el || !tooltipId) return;
+  if (!el.hasAttribute('data-original-describedby')) {
+    el.setAttribute('data-original-describedby', el.getAttribute('aria-describedby') ?? '');
+  }
+  const existing = el.getAttribute('aria-describedby');
+  const tokens = existing ? existing.split(/\s+/).filter(Boolean) : [];
+  if (!tokens.includes(tooltipId)) {
+    tokens.push(tooltipId);
+    el.setAttribute('aria-describedby', tokens.join(' '));
+  }
+}
+
 function restoreElementTitle(el: HTMLElement | null) {
   if (!el) return;
   const original = el.getAttribute('data-original-title');
@@ -287,6 +303,15 @@ function restoreElementTitle(el: HTMLElement | null) {
       el.setAttribute('title', original);
     }
     el.removeAttribute('data-original-title');
+  }
+  if (el.hasAttribute('data-original-describedby')) {
+    const originalDescribedBy = el.getAttribute('data-original-describedby') ?? '';
+    if (originalDescribedBy) {
+      el.setAttribute('aria-describedby', originalDescribedBy);
+    } else {
+      el.removeAttribute('aria-describedby');
+    }
+    el.removeAttribute('data-original-describedby');
   }
 }
 
@@ -309,6 +334,7 @@ function findTooltipTarget(target: EventTarget | null): HTMLElement | null {
 export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
   delayMs = DEFAULT_TOOLTIP_DELAY_MS,
 }) => {
+  const tooltipId = useId();
   const [tooltipText, setTooltipText] = useState<string>('');
   const [copyBookId, setCopyBookId] = useState<string | null>(null);
   const [isCopiedFeedback, setIsCopiedFeedback] = useState(false);
@@ -412,6 +438,7 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
         if (latestMousePosRef.current) {
           setMousePos(latestMousePosRef.current);
         }
+        attachDescribedBy(activeElementRef.current, tooltipId);
         setIsVisible(true);
       }, delayMs);
     };
@@ -453,6 +480,12 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        (e.key === 'Enter' || e.key === ' ') &&
+        activeElementRef.current?.hasAttribute('data-copy-book-id')
+      ) {
+        return;
+      }
       if (e.key === 'Escape' || activeElementRef.current || timerRef.current) {
         clearActiveTooltip();
       }
@@ -510,6 +543,7 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
         if (latestMousePosRef.current) {
           setMousePos(latestMousePosRef.current);
         }
+        attachDescribedBy(activeElementRef.current, tooltipId);
         setIsVisible(true);
       }, delayMs);
     };
@@ -553,6 +587,7 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
         if (latestMousePosRef.current) {
           setMousePos(latestMousePosRef.current);
         }
+        attachDescribedBy(activeElementRef.current, tooltipId);
         setCopyBookId(copiedBookId);
         setIsCopiedFeedback(true);
         setIsVisible(true);
@@ -588,10 +623,11 @@ export const GlobalTitleTooltip: React.FC<{ delayMs?: number }> = ({
       window.removeEventListener('scroll', handleDismiss, true);
       window.removeEventListener(BOOK_LINK_COPIED_EVENT, handleBookLinkCopied);
     };
-  }, [delayMs]);
+  }, [delayMs, tooltipId]);
 
   return (
     <CursorTooltip
+      id={tooltipId}
       isVisible={isVisible && Boolean(tooltipText || isCopiedFeedback)}
       mousePos={mousePos}
       tooltipRef={tooltipElRef}

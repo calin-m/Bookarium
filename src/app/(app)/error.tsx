@@ -7,7 +7,7 @@
 
 import React, { useEffect } from 'react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonVariants } from '@/components/ui/Button';
 import { AmbientSanctuaryGlow } from '@/components/ui/AmbientSanctuaryGlow';
 import { AlertTriangle, RotateCcw, Home } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
@@ -45,7 +45,12 @@ export default function RouteError({ error, reset, onReloadPage }: RouteErrorPro
   }, [error, isChunkFault, onReloadPage]);
 
   return (
-    <div className="min-h-[70vh] flex items-center justify-center p-6" role="alert">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="min-h-[70vh] flex items-center justify-center p-6 focus:outline-hidden"
+      role="alert"
+    >
       <div className="relative overflow-hidden max-w-md w-full bg-card border border-border rounded-3xl p-8 text-center space-y-6 shadow-booksaw">
         <AmbientSanctuaryGlow tone="alert" scale="compact" />
 
@@ -74,15 +79,21 @@ export default function RouteError({ error, reset, onReloadPage }: RouteErrorPro
             <RotateCcw className="w-4 h-4" />
             Try Again
           </Button>
-          <Link href={ROUTES.HOME} prefetch={false} className="w-full sm:w-auto">
-            <Button variant="primary" className="w-full gap-2">
-              <Home className="w-4 h-4" />
-              Return to Catalog
-            </Button>
+          <Link
+            href={ROUTES.HOME}
+            prefetch={false}
+            className={buttonVariants({
+              variant: 'primary',
+              isLink: true,
+              className: 'w-full sm:w-auto gap-2',
+            })}
+          >
+            <Home className="w-4 h-4" aria-hidden="true" />
+            Return to Catalog
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

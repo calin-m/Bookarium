@@ -383,8 +383,9 @@ export const CompendiumTimelinePanel: React.FC<CompendiumTimelinePanelProps> = (
           />
         </div>
 
+        <div className="overflow-x-auto pb-1 no-scrollbar">
         <div
-          className="grid gap-2 items-end"
+          className="grid gap-2 items-end min-w-[440px]"
           style={{ gridTemplateColumns: `repeat(${Math.max(1, histogramBars.length)}, minmax(0, 1fr))` }}
           role="group"
           aria-label="Filter timeline using century distribution bars"
@@ -427,6 +428,7 @@ export const CompendiumTimelinePanel: React.FC<CompendiumTimelinePanelProps> = (
               </button>
             );
           })}
+        </div>
         </div>
       </section>
 

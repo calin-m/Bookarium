@@ -135,6 +135,7 @@ export const CompendiumBookDossier: React.FC<CompendiumBookDossierProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    closeButtonRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !isDownloadDrawerOpen && !isShareModalOpen) {
         onClose();
@@ -144,7 +145,7 @@ export const CompendiumBookDossier: React.FC<CompendiumBookDossierProps> = ({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, isDownloadDrawerOpen, isShareModalOpen, onClose]);
+  }, [isOpen, bookId, isDownloadDrawerOpen, isShareModalOpen, onClose]);
 
   if (!isOpen) return null;
 

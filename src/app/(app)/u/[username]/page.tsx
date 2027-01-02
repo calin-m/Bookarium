@@ -34,13 +34,17 @@ export default function PublicScholarProfilePage() {
         }}
       />
 
-      <main className="flex-1 w-full max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 w-full max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8 focus:outline-hidden"
+      >
         {isLoading ? (
           <div
             role="status"
             aria-label="Loading scholar sanctuary"
             data-testid="public-profile-skeleton"
-            className="max-w-7xl mx-auto py-6 sm:py-8 px-4 sm:px-6 lg:px-8 space-y-8"
+            className="max-w-7xl mx-auto py-6 sm:py-8 space-y-8"
           >
             <span className="sr-only">Illuminating public scholar sanctuary...</span>
             {/* Scholar Identity Header Skeleton */}

@@ -33,8 +33,11 @@ describe('NotebookFilterStrip', () => {
     expect(strip).not.toHaveClass('cursor-grab');
 
     expect(screen.getByTestId('notebook-source-all')).toHaveTextContent('All Highlights4');
+    expect(screen.getByTestId('notebook-source-all')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('notebook-source-mine')).toHaveTextContent('My Highlights3');
+    expect(screen.getByTestId('notebook-source-mine')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByTestId('notebook-source-fellows')).toHaveTextContent("Fellows' Highlights2");
+    expect(screen.getByTestId('notebook-source-fellows')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByTestId('notebook-filter-sky')).toHaveTextContent('Sky1');
     expect(screen.getByTestId('notebook-filter-lavender')).toHaveTextContent('Lavender1');
     expect(screen.getByTestId('notebook-filter-indigo')).toHaveTextContent('Indigo1');

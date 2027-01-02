@@ -48,4 +48,34 @@ describe('SeasonalChallengesCard', () => {
     expect(screen.getByTestId('seasonal-challenge-progress-text')).toHaveTextContent('3 / 3 volumes');
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
   });
+
+  it('supports ArrowLeft, ArrowRight, Home, and End roving focus across season tabs', () => {
+    render(<SeasonalChallengesCard />);
+
+    const tablist = screen.getByRole('tablist', { name: 'Anthology seasons' });
+    const tabs = Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    expect(tabs).toHaveLength(4);
+
+    tabs[0].focus();
+    fireEvent.click(tabs[0]);
+    fireEvent.keyDown(tablist, { key: 'ArrowRight' });
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(tabs[1]);
+
+    fireEvent.keyDown(tablist, { key: 'ArrowLeft' });
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(tabs[0]);
+
+    fireEvent.keyDown(tablist, { key: 'End' });
+    expect(tabs[3]).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(tabs[3]);
+
+    fireEvent.keyDown(tablist, { key: 'Home' });
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(tabs[0]);
+
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', tabs[0].id);
+    fireEvent.keyDown(tablist, { key: 'Tab' });
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+  });
 });

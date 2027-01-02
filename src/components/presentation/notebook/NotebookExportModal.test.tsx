@@ -127,4 +127,26 @@ describe('NotebookExportModal', () => {
     expect(screen.queryByTestId('notebook-export-include-fellows')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Current Filtered View' })).not.toBeInTheDocument();
   });
+
+  it('shows a helpful hint when filtered view contains only Fellow highlights and includeFellows is off', () => {
+    render(
+      <NotebookExportModal
+        isOpen={true}
+        onClose={vi.fn()}
+        annotations={personalAnnotations}
+        fellowAnnotations={fellowAnnotations}
+        filteredAnnotations={fellowAnnotations}
+        hasActiveFilters={true}
+        resolveBookDetails={resolveBookDetails}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Current Filtered View' }));
+    expect(screen.getByTestId('notebook-export-fellows-hint')).toBeInTheDocument();
+    expect(screen.getByTestId('notebook-export-download-btn')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('notebook-export-include-fellows'));
+    expect(screen.queryByTestId('notebook-export-fellows-hint')).not.toBeInTheDocument();
+    expect(screen.getByTestId('notebook-export-download-btn')).not.toBeDisabled();
+  });
 });

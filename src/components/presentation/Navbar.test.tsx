@@ -283,16 +283,19 @@ describe('Navbar component', () => {
     expect(document.documentElement.classList.contains('sepia')).toBe(true);
   });
 
-  it('applies -translate-y-full when isVisible is false', () => {
+  it('applies -translate-y-full, aria-hidden, and inert when isVisible is false', () => {
     const { container } = render(<Navbar activeView="catalog" isVisible={false} />);
     const header = container.querySelector('header');
     expect(header).toHaveClass('-translate-y-full');
     expect(header).toHaveClass('pointer-events-none');
+    expect(header).toHaveAttribute('aria-hidden', 'true');
+    expect(header).toHaveAttribute('inert');
   });
 
   it('applies translate-y-0, transition-transform kinematics, and z-40 stacking context when isVisible is true so popovers stack above z-30 toolbars', () => {
     const { container } = render(<Navbar activeView="catalog" isVisible={true} />);
     const header = container.querySelector('header');
+    expect(header).not.toHaveAttribute('inert');
     expect(header).toHaveClass('translate-y-0', 'z-40', 'shadow-md', 'transition-transform', 'duration-300', 'ease-in-out');
     expect(header).not.toHaveClass('sm:shadow-none');
   });
@@ -1149,6 +1152,54 @@ describe('Navbar component', () => {
         expect(signOutMock).toHaveBeenCalledTimes(1);
         expect(mockPush).toHaveBeenCalledWith('/');
       });
+    });
+
+    it('renders Skip-to-Main-Content link, cycles Account menu with Arrow/Home/End, and wires aria-describedby for offline/notifications', async () => {
+      const { useAuthStore } = await import('@/stores/useAuthStore');
+      const networkModule = await import('@/hooks/useNetworkStatus');
+      const networkSpy = vi.spyOn(networkModule, 'useNetworkStatus').mockReturnValue({
+        isOnline: false,
+        isOffline: true,
+      });
+
+      useAuthStore.setState({
+        user: {
+          id: 'u-kbd',
+          email: 'kbd@bookarium.test',
+          email_confirmed_at: '2026-10-01T00:00:00Z',
+        } as never,
+        profile: { display_name: 'Kbd Scholar' } as never,
+      });
+
+      render(<Navbar activeView="catalog" />);
+
+      const skipLink = screen.getByRole('link', { name: 'Skip to main content' });
+      expect(skipLink).toHaveAttribute('href', '#main-content');
+
+      const accountBtn = screen.getByLabelText('User Account');
+      const describedById = accountBtn.getAttribute('aria-describedby');
+      expect(describedById).toBeTruthy();
+      expect(document.getElementById(describedById!)).toHaveTextContent('Offline Mode');
+
+      // Open menu via ArrowDown, wait for rAF focus, then cycle menu items
+      fireEvent.keyDown(accountBtn, { key: 'ArrowDown' });
+      const menu = await screen.findByTestId('navbar-account-hover-menu');
+      const items = within(menu).getAllByRole('menuitem');
+      expect(items.length).toBeGreaterThanOrEqual(2);
+
+      items[0].focus();
+      fireEvent.keyDown(menu, { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(items[1]);
+      fireEvent.keyDown(menu, { key: 'End' });
+      expect(document.activeElement).toBe(items[items.length - 1]);
+      fireEvent.keyDown(menu, { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(items[0]);
+      fireEvent.keyDown(menu, { key: 'ArrowUp' });
+      expect(document.activeElement).toBe(items[items.length - 1]);
+      fireEvent.keyDown(menu, { key: 'Home' });
+      expect(document.activeElement).toBe(items[0]);
+
+      networkSpy.mockRestore();
     });
   });
 });

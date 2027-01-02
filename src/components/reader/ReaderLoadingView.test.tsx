@@ -9,7 +9,11 @@ describe('ReaderLoadingView Component', () => {
     const activeTheme = getReaderTheme('light');
     render(<ReaderLoadingView activeTheme={activeTheme} />);
 
-    expect(screen.getByTestId('reader-loading-view')).toBeInTheDocument();
+    const loadingMain = screen.getByTestId('reader-loading-view');
+    expect(loadingMain).toBeInTheDocument();
+    expect(loadingMain).toHaveAttribute('id', 'main-content');
+    expect(loadingMain).toHaveAttribute('aria-busy', 'true');
+    expect(loadingMain).toHaveClass('overflow-y-auto');
     expect(screen.queryByTestId('reader-loading-metadata')).not.toBeInTheDocument();
     expect(
       screen.getByText(/Fetching Masterwork from Bookarium Archive/i)

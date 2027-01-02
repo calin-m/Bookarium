@@ -55,10 +55,12 @@ export const CollectionFloatingSearch: React.FC<CollectionFloatingSearchProps> =
   // For submitOnEnter (Catalog), maintain local state until form submission
   const [localQuery, setLocalQuery] = useState(searchQuery);
   const [prevQuery, setPrevQuery] = useState(searchQuery);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   if (prevQuery !== searchQuery) {
     setPrevQuery(searchQuery);
     setLocalQuery(searchQuery);
+    setValidationError(null);
   }
 
   const activeValue = submitOnEnter ? localQuery : searchQuery;
@@ -100,6 +102,9 @@ export const CollectionFloatingSearch: React.FC<CollectionFloatingSearchProps> =
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
+    if (validationError && (val.trim().length === 0 || val.trim().length >= 2)) {
+      setValidationError(null);
+    }
     if (submitOnEnter) {
       setLocalQuery(val);
       // If user clears the input entirely, also clear upstream
@@ -113,6 +118,7 @@ export const CollectionFloatingSearch: React.FC<CollectionFloatingSearchProps> =
   };
 
   const handleClear = () => {
+    setValidationError(null);
     if (submitOnEnter) {
       setLocalQuery('');
       onSearchChange('');
@@ -131,8 +137,10 @@ export const CollectionFloatingSearch: React.FC<CollectionFloatingSearchProps> =
       const normalized = localQuery.trim().replace(/\s+/g, ' ');
       // 2-character guardrail matching catalog rules (allow 0 to clear, or >= 2 to search)
       if (normalized.length === 1) {
+        setValidationError('Please enter at least 2 characters to search.');
         return;
       }
+      setValidationError(null);
       onSearchChange(normalized);
       onSubmit?.(normalized);
     } else {
@@ -185,7 +193,7 @@ export const CollectionFloatingSearch: React.FC<CollectionFloatingSearchProps> =
           >
             <form
               onSubmit={handleFormSubmit}
-              className="flex items-center gap-2 px-3.5 py-2.5 bg-card/95 backdrop-blur-md border border-border/80 shadow-[0_12px_36px_-4px_rgba(0,0,0,0.28),0_4px_14px_-2px_rgba(0,0,0,0.16)] dark:shadow-[0_0_32px_rgba(217,119,6,0.18),0_12px_44px_rgba(0,0,0,0.7),0_0_0_1px_rgba(217,119,6,0.25)] rounded-2xl text-foreground ring-1 ring-black/5 dark:ring-white/10"
+              className="flex items-center gap-2 px-3.5 py-2.5 bg-card/95 backdrop-blur-md border border-border/80 shadow-[0_12px_36px_-4px_rgba(0,0,0,0.28),0_4px_14px_-2px_rgba(0,0,0,0.16)] dark:shadow-[0_0_32px_rgba(217,119,6,0.18),0_12px_44px_rgba(0,0,0,0.7),0_0_0_1px_rgba(217,119,6,0.25)] sepia:shadow-[0_0_32px_rgba(245,158,11,0.18),0_12px_44px_rgba(16,8,4,0.7),0_0_0_1px_rgba(245,158,11,0.25)] rounded-2xl text-foreground ring-1 ring-black/5 dark:ring-white/10 sepia:ring-white/10 focus-within:ring-2 focus-within:ring-primary focus-within:border-primary"
             >
               <Search className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
               <TypewriterInput
@@ -202,11 +210,13 @@ export const CollectionFloatingSearch: React.FC<CollectionFloatingSearchProps> =
                 placeholder={searchPlaceholder}
                 typewriter={searchTypewriter}
                 containerClassName="flex-1 min-w-0"
-                overlayClassName="inset-0 text-sm text-muted-foreground"
+                overlayClassName="inset-0 text-base sm:text-sm text-muted-foreground"
                 inactivePlaceholderClassName="placeholder:text-muted-foreground"
                 aria-label={searchAriaLabel}
+                aria-invalid={Boolean(validationError)}
+                aria-describedby={validationError ? 'collection-floating-search-error' : undefined}
                 data-testid="collection-floating-search-input"
-                className="w-full min-w-0 bg-transparent text-sm text-foreground focus:outline-hidden [&::-webkit-search-cancel-button]:hidden"
+                className="w-full min-w-0 bg-transparent text-base sm:text-sm text-foreground focus:outline-hidden [&::-webkit-search-cancel-button]:hidden"
                 autoFocus
               />
               {activeValue ? (
@@ -232,6 +242,15 @@ export const CollectionFloatingSearch: React.FC<CollectionFloatingSearchProps> =
                 </button>
               ) : null}
             </form>
+            {validationError && (
+              <p
+                id="collection-floating-search-error"
+                role="alert"
+                className="mt-2 px-3 py-1.5 rounded-lg bg-card/95 border border-destructive/40 text-xs font-mono text-destructive shadow-md"
+              >
+                {validationError}
+              </p>
+            )}
           </motion.div>
         </div>
       )}

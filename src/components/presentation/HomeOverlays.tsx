@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import type { CatalogBook } from '@/types/book.types';
 import type { CatalogView } from '@/hooks/useCatalogFilters';
@@ -30,6 +30,54 @@ const loadBookPreviewModal = () =>
 const AdvancedFilterDrawer = dynamic(loadAdvancedFilterDrawer, { ssr: false });
 const DownloadDrawer = dynamic(loadDownloadDrawer, { ssr: false });
 const BookPreviewModal = dynamic(loadBookPreviewModal, { ssr: false });
+
+const DESKTOP_PREVIEW_MEDIA_QUERY = '(min-width: 1024px)';
+
+function getServerDesktopPreviewSnapshot(): boolean {
+  return false;
+}
+
+function getClientDesktopPreviewSnapshot(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia === 'function') {
+    return Boolean(window.matchMedia(DESKTOP_PREVIEW_MEDIA_QUERY)?.matches);
+  }
+  return window.innerWidth >= 1024;
+}
+
+function subscribeDesktopPreviewViewport(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  let mql: MediaQueryList | null = null;
+  if (typeof window.matchMedia === 'function') {
+    mql = window.matchMedia(DESKTOP_PREVIEW_MEDIA_QUERY);
+    if (mql) {
+      if (typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', onStoreChange);
+      } else if (typeof mql.addListener === 'function') {
+        mql.addListener(onStoreChange);
+      }
+    }
+  }
+  window.addEventListener('resize', onStoreChange);
+  return () => {
+    if (mql) {
+      if (typeof mql.removeEventListener === 'function') {
+        mql.removeEventListener('change', onStoreChange);
+      } else if (typeof mql.removeListener === 'function') {
+        mql.removeListener(onStoreChange);
+      }
+    }
+    window.removeEventListener('resize', onStoreChange);
+  };
+}
+
+function useIsDesktopPreviewViewport(): boolean {
+  return useSyncExternalStore(
+    subscribeDesktopPreviewViewport,
+    getClientDesktopPreviewSnapshot,
+    getServerDesktopPreviewSnapshot
+  );
+}
 
 export function preloadHomeOverlays(): Promise<unknown[]> {
   return Promise.all([
@@ -196,25 +244,25 @@ export const HomeOverlays: React.FC<HomeOverlaysProps> = ({
     setHasOpenedCollectionFilter(true);
   }
 
+  const isDesktopPreview = useIsDesktopPreviewViewport();
+
   return (
     <>
-      {/* Desktop 3D Open Book Preview Spread Modal (>= 1024px) & Mobile Sheet (< 1024px) */}
-      {hasOpenedPreview && (
-        <div className="hidden lg:contents">
-          <BookPreviewModal
-            book={selectedPreviewBook}
-            originRect={previewOriginRect}
-            isOpen={isPreviewOpen}
-            activeView={activeView}
-            isOffline={isPreviewOffline}
-            onWillClose={onWillClosePreview}
-            onClose={onClosePreview}
-            onReadBook={onReadPreviewBook}
-          />
-        </div>
+      {/* Desktop 3D Open Book Preview Spread Modal (>= 1024px) OR Mobile Sheet (< 1024px) */}
+      {hasOpenedPreview && isDesktopPreview && (
+        <BookPreviewModal
+          book={selectedPreviewBook}
+          originRect={previewOriginRect}
+          isOpen={isPreviewOpen}
+          activeView={activeView}
+          isOffline={isPreviewOffline}
+          onWillClose={onWillClosePreview}
+          onClose={onClosePreview}
+          onReadBook={onReadPreviewBook}
+        />
       )}
 
-      {hasOpenedPreview && (
+      {hasOpenedPreview && !isDesktopPreview && (
         <BookshelfMobileModal
           className="lg:hidden"
           selectedMobileBook={selectedPreviewBook}

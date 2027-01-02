@@ -50,6 +50,7 @@ export const AccountNarrationSubPanel: React.FC<AccountNarrationSubPanelProps> =
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const [speechUnsupportedMessage, setSpeechUnsupportedMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -75,7 +76,13 @@ export const AccountNarrationSubPanel: React.FC<AccountNarrationSubPanelProps> =
   const standardVoices = useMemo(() => sortedVoices.filter((v) => !isNaturalVoice(v)), [sortedVoices]);
 
   const handleTogglePreview = () => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setSpeechUnsupportedMessage(
+        'Voice preview is not supported in this browser. Your preferred speed and settings are still saved.'
+      );
+      return;
+    }
+    setSpeechUnsupportedMessage(null);
 
     if (isPreviewPlaying) {
       window.speechSynthesis.cancel();
@@ -137,19 +144,20 @@ export const AccountNarrationSubPanel: React.FC<AccountNarrationSubPanelProps> =
       {/* Speed Cadence Selector */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <label className="text-[11px] font-mono font-bold text-foreground">
+          <span className="text-[11px] font-mono font-bold text-foreground">
             Default Narration Speed
-          </label>
+          </span>
           <span className="text-[11px] font-mono text-primary font-bold">
             {speechRate}x {speechRate === 1.0 && '(Baseline)'}
           </span>
         </div>
 
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2" role="group" aria-label="Default narration speed">
           {SPEED_PRESETS.map((preset) => (
             <button
               key={preset}
               type="button"
+              aria-pressed={speechRate === preset}
               onClick={() => onSpeechRateChange(preset)}
               className={`py-2 px-3 rounded-xl border text-xs font-mono font-bold whitespace-nowrap transition-colors cursor-pointer text-center ${
                 speechRate === preset
@@ -205,9 +213,10 @@ export const AccountNarrationSubPanel: React.FC<AccountNarrationSubPanelProps> =
       </div>
 
       {/* Reading Assistance Toggles */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1" role="group" aria-label="Reading assistance toggles">
         <button
           type="button"
+          aria-pressed={speechAutoPageAdvance}
           onClick={() => onSpeechAutoPageAdvanceChange(!speechAutoPageAdvance)}
           className={`flex flex-col items-start gap-1.5 p-4 rounded-xl border text-left transition-all cursor-pointer ${
             speechAutoPageAdvance
@@ -231,6 +240,7 @@ export const AccountNarrationSubPanel: React.FC<AccountNarrationSubPanelProps> =
 
         <button
           type="button"
+          aria-pressed={speechHighlightEnabled}
           onClick={() => onSpeechHighlightEnabledChange(!speechHighlightEnabled)}
           className={`flex flex-col items-start gap-1.5 p-4 rounded-xl border text-left transition-all cursor-pointer ${
             speechHighlightEnabled
@@ -282,6 +292,17 @@ export const AccountNarrationSubPanel: React.FC<AccountNarrationSubPanelProps> =
           Zero API Keys • Offline-First Web Speech
         </span>
       </div>
+
+      {speechUnsupportedMessage && (
+        <p
+          role="status"
+          aria-live="polite"
+          data-testid="speech-unsupported-notice"
+          className="text-xs font-sans text-amber-800 dark:text-amber-300 sepia:text-amber-300"
+        >
+          {speechUnsupportedMessage}
+        </p>
+      )}
 
       <ConfirmActionModal
         isOpen={isResetConfirmOpen}

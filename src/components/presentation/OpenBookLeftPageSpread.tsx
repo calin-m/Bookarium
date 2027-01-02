@@ -167,11 +167,12 @@ export const OpenBookLeftPageSpread: React.FC<
 
           {enableCopyMeta ? (
             <div className="rounded-md px-1 py-0.5 mb-1.5">
-              <h3 className={titleClassName}>
+              <h3 className={titleClassName} title={title}>
                 {!isOffline ? (
                   <Link
                     href={ROUTES.COMPENDIUM_BOOK(bookId)}
                     prefetch={false}
+                    title={title}
                     onClick={(e) => {
                       e.stopPropagation();
                       onNavigate?.();
@@ -185,7 +186,7 @@ export const OpenBookLeftPageSpread: React.FC<
                 )}
               </h3>
               <div className="text-xs font-mono italic text-muted-foreground flex items-center min-w-0 gap-0.5">
-                <p className="truncate min-w-0">
+                <p className="truncate min-w-0" title={copyTooltipAuthor || authorDisplay}>
                   {authors || copyTooltipAuthor ? (
                     <CompendiumAuthorLinks
                       authors={authors ?? (copyTooltipAuthor ? [copyTooltipAuthor] : [])}
@@ -208,11 +209,12 @@ export const OpenBookLeftPageSpread: React.FC<
             </div>
           ) : (
             <div>
-              <h3 className={titleClassName}>
+              <h3 className={titleClassName} title={title}>
                 {!isOffline ? (
                   <Link
                     href={ROUTES.COMPENDIUM_BOOK(bookId)}
                     prefetch={false}
+                    title={title}
                     onClick={(e) => {
                       e.stopPropagation();
                       onNavigate?.();
@@ -225,7 +227,7 @@ export const OpenBookLeftPageSpread: React.FC<
                   <span>{title}</span>
                 )}
               </h3>
-              <p className="text-xs font-mono italic text-muted-foreground">
+              <p className="text-xs font-mono italic text-muted-foreground" title={authorDisplay}>
                 {authors ? (
                   <CompendiumAuthorLinks
                     authors={authors}

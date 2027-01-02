@@ -425,7 +425,7 @@ export const AccountSecuritySection: React.FC<AccountSecuritySectionProps> = ({
           )}
 
           {/* Section 3: Danger Zone (Framed Inset Callout) */}
-          <div id="security-danger-card" className="rounded-xl border border-destructive/40 dark:border-destructive/50 bg-destructive/5 p-5 space-y-3">
+          <div id="security-danger-card" className="rounded-xl border border-destructive/40 dark:border-destructive/50 sepia:border-destructive/50 bg-destructive/5 p-5 space-y-3">
             <div className="flex items-center gap-2 text-destructive font-mono text-xs font-bold uppercase tracking-wider">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>Danger Zone: Delete Account</span>
@@ -444,7 +444,7 @@ export const AccountSecuritySection: React.FC<AccountSecuritySectionProps> = ({
                 size="chip"
                 onClick={onOpenDeleteModal}
                 disabled={isOffline}
-                className="w-full justify-center border-destructive/50 dark:border-destructive/60 text-destructive hover:bg-destructive/10 font-mono text-xs cursor-pointer"
+                className="w-full justify-center border-destructive/50 dark:border-destructive/60 sepia:border-destructive/60 text-destructive hover:bg-destructive/10 font-mono text-xs cursor-pointer"
                 aria-label="Delete Account"
               >
                 <Trash2 className="w-3.5 h-3.5" />

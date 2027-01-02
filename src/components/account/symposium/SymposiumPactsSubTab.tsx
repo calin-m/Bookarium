@@ -115,7 +115,7 @@ export const SymposiumPactsSubTab: React.FC<SymposiumPactsSubTabProps> = ({
                         <OfflineUnavailableNotice
                           variant="badge"
                           testId={`symposium-offline-badge-${session.book_id}`}
-                          className="bg-amber-500/15 text-amber-600 font-bold"
+                          className="bg-amber-500/15 text-amber-800 dark:text-amber-300 sepia:text-amber-300 font-bold"
                         />
                       )}
                     </div>
@@ -175,7 +175,14 @@ export const SymposiumPactsSubTab: React.FC<SymposiumPactsSubTabProps> = ({
                     <span>Your Progress (Sec. {myChapter + 1})</span>
                     <span className="font-bold">{myProgress}%</span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
+                  <div
+                    role="progressbar"
+                    aria-valuenow={myProgress}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Your reading progress"
+                    className="w-full h-1.5 rounded-full bg-muted overflow-hidden"
+                  >
                     <div
                       className="h-full bg-primary rounded-full"
                       style={{ width: `${myProgress}%` }}
@@ -189,9 +196,16 @@ export const SymposiumPactsSubTab: React.FC<SymposiumPactsSubTabProps> = ({
                     </span>
                     <span className="font-bold">{fellowProgress}%</span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
+                  <div
+                    role="progressbar"
+                    aria-valuenow={fellowProgress}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={`${fellowName || `@${fellowHandle}`} reading progress`}
+                    className="w-full h-1.5 rounded-full bg-muted overflow-hidden"
+                  >
                     <div
-                      className="h-full bg-amber-500 rounded-full"
+                      className="h-full bg-sky-500 dark:bg-sky-400 sepia:bg-sky-400 rounded-full"
                       style={{ width: `${fellowProgress}%` }}
                     />
                   </div>

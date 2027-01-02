@@ -265,7 +265,7 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
                             e.stopPropagation();
                             onToggleOffline?.(selectedMobileBook);
                           }}
-                          className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-0.5 border border-emerald-500/30 hover:border-destructive/60 hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer group/offline"
+                          className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-success font-semibold flex items-center gap-0.5 border border-emerald-500/30 hover:border-destructive/60 hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer group/offline"
                           title="Downloaded for offline reading — Click to remove"
                           aria-label={`Downloaded for offline reading. Click to remove ${selectedMobileBook.title} from offline storage.`}
                         >
@@ -282,11 +282,12 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
                       )}
                     </div>
                     <div className="rounded-md -mx-1 px-1 py-0.5">
-                      <h3 className="font-serif font-bold text-base text-foreground line-clamp-4 leading-snug">
+                      <h3 className="font-serif font-bold text-base text-foreground line-clamp-4 leading-snug" title={selectedMobileBook.title}>
                         {!isNetworkOffline ? (
                           <Link
                             href={ROUTES.COMPENDIUM_BOOK(selectedMobileBook.id)}
                             prefetch={false}
+                            title={selectedMobileBook.title}
                             onClick={(e) => {
                               e.stopPropagation();
                               onClose();
@@ -300,7 +301,7 @@ export const BookshelfMobileModal: React.FC<BookshelfMobileModalProps> = ({
                         )}
                       </h3>
                       <div className="text-xs text-muted-foreground font-sans flex items-center flex-wrap leading-snug mt-0.5 gap-0.5">
-                        <span className="line-clamp-2 min-w-0">
+                        <span className="line-clamp-2 min-w-0" title={formatAuthorNames(selectedMobileBook.authors) || 'Anonymous'}>
                           <CompendiumAuthorLinks
                             authors={selectedMobileBook.authors}
                             isOffline={isNetworkOffline}

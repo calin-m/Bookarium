@@ -233,6 +233,7 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
         theme={theme}
         ariaLabel="Highlights and notes drawer"
         panelTestId="annotations-drawer-panel"
+        role="dialog"
       >
         <div className="flex flex-col flex-1 min-h-0 gap-3">
           {/* Search Bar (Pinned & Non-Compressible) */}
@@ -241,6 +242,7 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
             <input
               type="text"
               data-testid="annotations-search-input"
+              aria-label="Search highlights and notes"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search highlights or notes..."
@@ -305,7 +307,7 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                     className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${activeTheme.pill} ${activeTheme.drawerHover}`}
                   >
                     <RefreshCw
-                      className={`w-3 h-3 shrink-0 ${isRefreshingFellowAnnotations ? 'animate-spin' : ''}`}
+                      className={`w-3 h-3 shrink-0 ${isRefreshingFellowAnnotations ? 'animate-spin motion-reduce:animate-none' : ''}`}
                     />
                   </button>
                 )}
@@ -322,8 +324,8 @@ export const ReaderAnnotationsDrawer: React.FC<ReaderAnnotationsDrawerProps> = (
                   }
                   className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-colors shrink-0 cursor-pointer ${
                     effectiveSpoilerShield
-                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                      : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 sepia:text-emerald-300 border-emerald-500/30'
+                      : 'bg-amber-500/10 text-amber-800 dark:text-amber-300 sepia:text-amber-300 border-amber-500/30'
                   }`}
                 >
                   {effectiveSpoilerShield ? (

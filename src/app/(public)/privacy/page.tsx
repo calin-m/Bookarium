@@ -31,9 +31,13 @@ export const revalidate = false;
 export default function PrivacyPage() {
   return (
     <div className="min-h-dvh flex flex-col justify-between bg-background text-foreground transition-colors duration-theme">
-      <Navbar signInHref={`${ROUTES.HOME}?auth=sign_in`} />
+      <Navbar activeView={null} signInHref={`${ROUTES.HOME}?auth=sign_in`} />
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10 focus:outline-hidden"
+      >
         {/* Back Link & Header */}
         <div className="space-y-4">
           <Link
@@ -69,7 +73,7 @@ export default function PrivacyPage() {
                 <a
                   key={item.id}
                   href={`#${item.id}`}
-                  className="px-2.5 py-1 rounded-full text-[11px] font-mono bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+                  className="px-2.5 py-1 rounded-full text-xs font-mono bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground border border-border transition-colors active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   {item.label}
                 </a>
@@ -145,7 +149,7 @@ export default function PrivacyPage() {
           {/* 2. The Cookie Exemption */}
           <section id="sec-2" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-border text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-border text-emerald-600 dark:text-emerald-400 sepia:text-emerald-300 flex items-center justify-center shrink-0">
                 <Cookie className="w-5 h-5" />
               </div>
               <div>
@@ -187,7 +191,7 @@ export default function PrivacyPage() {
           {/* 3. Local-First Storage */}
           <section id="sec-3" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 sepia:text-amber-300 flex items-center justify-center shrink-0">
                 <HardDrive className="w-5 h-5" />
               </div>
               <div>
@@ -219,7 +223,7 @@ export default function PrivacyPage() {
           {/* 4. Account Data & Cloud Sync */}
           <section id="sec-4" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-4 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-border text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-border text-blue-600 dark:text-blue-400 sepia:text-blue-300 flex items-center justify-center shrink-0">
                 <Cloud className="w-5 h-5" />
               </div>
               <div>
@@ -255,10 +259,10 @@ export default function PrivacyPage() {
 
             {/* Data Retention Schedule & Criteria */}
             <div className="bg-muted/50 border border-border rounded-xl p-4 sm:p-5 space-y-2 text-xs font-sans text-muted-foreground">
-              <h3 className="font-mono font-bold uppercase tracking-wider text-foreground text-[11px]">
+              <h3 className="font-mono font-bold uppercase tracking-wider text-foreground text-xs">
                 Data Retention Schedule &amp; Criteria (GDPR Art. 13(2)(a))
               </h3>
-              <ul className="list-disc pl-4 space-y-1.5 text-[11px] leading-relaxed">
+              <ul className="list-disc pl-4 space-y-1.5 text-xs leading-relaxed">
                 <li>
                   <strong className="text-foreground font-medium">Synced Account &amp; Library Records (all 12 user tables above):</strong> Retained strictly while your optional account remains active (with invite rate-limit telemetry opportunistically pruned after 7 days to enforce 24-hour decline cooldowns across Reader Circle and Symposium invites) and immediately, irreversibly deleted upon self-service erasure or an operator deletion request (zero soft-delete holding periods or archives).
                 </li>
@@ -271,7 +275,7 @@ export default function PrivacyPage() {
             {/* Private vs Public Accounts Differentiation */}
             <div className="bg-muted/50 border border-border rounded-xl p-4 sm:p-5 space-y-3 text-xs font-sans text-muted-foreground">
               <div className="space-y-1">
-                <h3 className="font-mono font-bold uppercase tracking-wider text-foreground text-[11px]">
+                <h3 className="font-mono font-bold uppercase tracking-wider text-foreground text-xs">
                   Private vs. Public Account Modes (Private by Default on Sign-Up)
                 </h3>
                 <p className="leading-relaxed">
@@ -281,19 +285,19 @@ export default function PrivacyPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-0.5">
                 <div className="p-3 rounded-lg bg-card border border-border space-y-1.5">
-                  <span className="font-mono font-bold text-foreground block text-[11px]">
+                  <span className="font-mono font-bold text-foreground block text-xs">
                     Private Sanctuary (Default on Sign-Up)
                   </span>
-                  <p className="text-[11px] leading-relaxed">
+                  <p className="text-xs leading-relaxed">
                     New accounts initialize with <code className="font-mono">is_public = false</code>. Your profile URL renders a <code className="font-mono">noindex</code> Private Sanctuary notice, and your shelves, favorites, ratings, progress, unshared highlights, habits, accolades, and email remain isolated to you under Row Level Security. If you choose to accept or send a fellowship invitation via <code className="font-mono">@username</code>, connected companions can still see your handle/display name plus checkpoints and annotations inside shared Symposium books.
                   </p>
                 </div>
 
                 <div className="p-3 rounded-lg bg-card border border-border space-y-1.5">
-                  <span className="font-mono font-bold text-foreground block text-[11px]">
+                  <span className="font-mono font-bold text-foreground block text-xs">
                     Public Scholar Profile (Opt-In — Where to Change)
                   </span>
-                  <p className="text-[11px] leading-relaxed">
+                  <p className="text-xs leading-relaxed">
                     Switch between Private and Public anytime on{' '}
                     <Link href={ROUTES.ACCOUNT} prefetch={false} className="text-primary hover:underline underline-offset-4 font-medium">
                       /account
@@ -312,7 +316,7 @@ export default function PrivacyPage() {
           {/* 5. User Rights & Self-Service Erasure */}
           <section id="sec-5" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-4 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-border text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-border text-purple-600 dark:text-purple-400 sepia:text-purple-300 flex items-center justify-center shrink-0">
                 <UserCheck className="w-5 h-5" />
               </div>
               <div>
@@ -337,7 +341,7 @@ export default function PrivacyPage() {
             {/* Email-Verified 3-Tier Zero-Retention Protocol Callout */}
             <div className="bg-muted/50 border border-border rounded-xl p-4 sm:p-5 space-y-3 text-xs font-sans text-muted-foreground">
               <div className="space-y-1">
-                <h3 className="font-mono font-bold uppercase tracking-wider text-foreground text-[11px]">
+                <h3 className="font-mono font-bold uppercase tracking-wider text-foreground text-xs">
                   Email-Verified 3-Tier Zero-Retention Erasure Protocol
                 </h3>
                 <p className="leading-relaxed">
@@ -347,26 +351,26 @@ export default function PrivacyPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                 <div className="p-3 rounded-lg bg-card border border-border space-y-1">
-                  <span className="font-mono font-bold text-foreground block text-[11px]">1. Database Purge</span>
-                  <p className="text-[11px] leading-relaxed">
+                  <span className="font-mono font-bold text-foreground block text-xs">1. Database Purge</span>
+                  <p className="text-xs leading-relaxed">
                     Atomic cascading deletion via <code className="font-mono text-primary font-semibold">public.delete_current_user()</code> permanently purges all 12 user tables (bookshelves, shelf items, favorites, ratings &amp; statuses, reading progress &amp; bookmarks, highlights &amp; margin notes, reading habits &amp; streaks, accolades, public profile/handle, mutual Reader Circle &amp; Symposium links without altering fellow scholars&apos; own libraries, and deletion challenge &amp; invite throttle telemetry), plus authentication credentials.
                   </p>
                 </div>
                 <div className="p-3 rounded-lg bg-card border border-border space-y-1">
-                  <span className="font-mono font-bold text-foreground block text-[11px]">2. Hardware Teardown</span>
-                  <p className="text-[11px] leading-relaxed">
+                  <span className="font-mono font-bold text-foreground block text-xs">2. Hardware Teardown</span>
+                  <p className="text-xs leading-relaxed">
                     Immediately after verified erasure succeeds, client teardown wipes unabridged offline books and cached covers from IndexedDB (clearing in-memory offline snapshot caches cleanly), clears Service Worker app-shell caches (<code className="font-mono">bookarium-app-shell-*</code>), resets all persistent Zustand stores, clears cached quote pools and session flags, and resets functional navigation/theme cookies to non-identifying guest defaults on the active device.
                   </p>
                 </div>
                 <div className="p-3 rounded-lg bg-card border border-border space-y-1">
-                  <span className="font-mono font-bold text-foreground block text-[11px]">3. Zero Soft Deletes</span>
-                  <p className="text-[11px] leading-relaxed">
+                  <span className="font-mono font-bold text-foreground block text-xs">3. Zero Soft Deletes</span>
+                  <p className="text-xs leading-relaxed">
                     Bookarium enforces immediate zero retention. We maintain zero 30-day holding periods, zero recycling bins, and zero shadow archives. Deletion is instantaneous, synchronous, and irreversible.
                   </p>
                 </div>
               </div>
 
-              <p className="text-[11px] text-muted-foreground pt-1 border-t border-border">
+              <p className="text-xs text-muted-foreground pt-1 border-t border-border">
                 <strong className="text-foreground font-medium">Guest Reader Dominion:</strong> Readers browsing without an account generate zero server-side user records. Local shelves, favorites, bookmarks, highlights, habits, accolades, preferences, and downloaded offline books live strictly on your device and can be deleted item-by-item (on Bookshelf including Favorites and <em>Clear Offline Downloads</em>, Bookmarks, and Notebook), wiped all at once via <strong>Clear All Local Data</strong> on{' '}
                 <Link href={ROUTES.ACCOUNT} prefetch={false} className="text-primary hover:underline underline-offset-4">
                   /account
@@ -410,7 +414,7 @@ export default function PrivacyPage() {
           {/* 6. US & Global Privacy Compliance */}
           <section id="sec-6" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-4 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-border text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-border text-indigo-600 dark:text-indigo-400 sepia:text-indigo-300 flex items-center justify-center shrink-0">
                 <Globe className="w-5 h-5" />
               </div>
               <div>
@@ -463,7 +467,7 @@ export default function PrivacyPage() {
           {/* 7. Infrastructure Providers & Open Archives */}
           <section id="sec-7" className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs scroll-mt-24">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-zinc-500/10 border border-border text-zinc-600 dark:text-zinc-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-zinc-500/10 border border-border text-zinc-600 dark:text-zinc-400 sepia:text-stone-300 flex items-center justify-center shrink-0">
                 <Server className="w-5 h-5" />
               </div>
               <div>
@@ -476,30 +480,30 @@ export default function PrivacyPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
               <div className="p-3.5 rounded-xl bg-muted/40 border border-border space-y-1">
                 <span className="text-xs font-mono font-bold text-foreground block">Vercel Edge Platform</span>
-                <p className="text-[11px] text-muted-foreground font-sans">
+                <p className="text-xs text-muted-foreground font-sans">
                   Edge hosting, global CDN, WAF/firewall IP protection, and cookie-free aggregate telemetry (Web Analytics &amp; Speed Insights via 24h ephemeral request hashes).
                 </p>
               </div>
               <div className="p-3.5 rounded-xl bg-muted/40 border border-border space-y-1">
                 <span className="text-xs font-mono font-bold text-foreground block">Supabase</span>
-                <p className="text-[11px] text-muted-foreground font-sans">
+                <p className="text-xs text-muted-foreground font-sans">
                   Encrypted PostgreSQL database and Email / Magic Link / OAuth authentication with Row Level Security (RLS) across all 15 public tables (16 total including internal migrations).
                 </p>
               </div>
               <div className="p-3.5 rounded-xl bg-muted/40 border border-border space-y-1">
                 <span className="text-xs font-mono font-bold text-foreground block">Project Gutenberg</span>
-                <p className="text-[11px] text-muted-foreground font-sans">
+                <p className="text-xs text-muted-foreground font-sans">
                   Open-source archive providing unabridged public domain texts and metadata.
                 </p>
               </div>
               <div className="p-3.5 rounded-xl bg-muted/40 border border-border space-y-1">
                 <span className="text-xs font-mono font-bold text-foreground block">Cloudflare R2 &amp; Turnstile</span>
-                <p className="text-[11px] text-muted-foreground font-sans">
+                <p className="text-xs text-muted-foreground font-sans">
                   Self-hosted Cloudflare R2 object storage serving public domain texts/covers via same-origin routes, plus optional Turnstile auth bot protection loaded on sign-in, sign-up, magic-link, password reset/update, email verification resend, and account deletion request/confirmation resend forms with zero advertising or cross-site tracking cookies.
                 </p>
               </div>
             </div>
-            <div className="space-y-1.5 text-[11px] text-muted-foreground font-sans pt-1">
+            <div className="space-y-1.5 text-xs text-muted-foreground font-sans pt-1">
               <p>
                 <strong className="text-foreground">Project Gutenberg Archive Source:</strong> Unabridged public domain metadata and works (plain text, and original <code className="font-mono">.epub</code> or <code className="font-mono">.html.zip</code> archives when plain text is unavailable) originate from Project Gutenberg and are synced offline into Bookarium&apos;s Supabase catalog and private Cloudflare R2 storage so live reader sessions never transmit requests to Gutenberg servers.
               </p>
@@ -519,7 +523,7 @@ export default function PrivacyPage() {
             <BookOpen className="w-4 h-4 text-primary" />
             <span>{SITE_CONFIG.NAME} • Public Domain Digital Library</span>
           </div>
-          <p className="text-[11px] text-muted-foreground/80">
+          <p className="text-xs text-muted-foreground/80">
             Last Updated: December 2026 • 100% Public Domain Preservation
           </p>
         </div>

@@ -121,6 +121,8 @@ export interface ReaderOverlaysHostProps {
   onResetToFactoryDefaults: () => void;
   exitBookmarkReminderEnabled: boolean;
   onExitBookmarkReminderChange: (value: boolean) => void;
+  singleKeyShortcutsEnabled?: boolean;
+  onSingleKeyShortcutsChange?: (value: boolean) => void;
 
   // Navigation, search & editions
   chaptersWithPagination: ChapterSection[];
@@ -243,6 +245,8 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
   onResetToFactoryDefaults,
   exitBookmarkReminderEnabled,
   onExitBookmarkReminderChange,
+  singleKeyShortcutsEnabled = true,
+  onSingleKeyShortcutsChange,
   chaptersWithPagination,
   activeChapterIndex,
   bookTitle,
@@ -385,6 +389,8 @@ export const ReaderOverlaysHost: React.FC<ReaderOverlaysHostProps> = ({
           onResetToFactoryDefaults={onResetToFactoryDefaults}
           exitBookmarkReminderEnabled={exitBookmarkReminderEnabled}
           onExitBookmarkReminderChange={onExitBookmarkReminderChange}
+          singleKeyShortcutsEnabled={singleKeyShortcutsEnabled}
+          onSingleKeyShortcutsChange={onSingleKeyShortcutsChange}
         />
       )}
 

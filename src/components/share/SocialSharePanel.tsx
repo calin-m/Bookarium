@@ -210,7 +210,7 @@ export const SocialSharePanel: React.FC<SocialSharePanelProps> = ({
           data-testid="share-copy-image-btn"
           className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
             isImageCopied
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+              ? 'border-emerald-500/40 bg-emerald-500/10 text-success'
               : themeClasses.buttonClass
           }`}
         >
@@ -245,7 +245,7 @@ export const SocialSharePanel: React.FC<SocialSharePanelProps> = ({
             canNativeShare ? '' : 'col-span-2'
           } ${
             isLinkCopied
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+              ? 'border-emerald-500/40 bg-emerald-500/10 text-success'
               : themeClasses.buttonClass
           }`}
         >
@@ -286,8 +286,12 @@ export const SocialSharePanel: React.FC<SocialSharePanelProps> = ({
           type="button"
           onClick={async () => {
             if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-              await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
-              setStatusMessage('Caption and link copied');
+              try {
+                await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
+                setStatusMessage('Caption and link copied');
+              } catch {
+                setStatusMessage('Unable to copy caption. Please select and copy manually.');
+              }
             }
           }}
           data-testid="share-copy-caption-btn"
@@ -311,7 +315,7 @@ export const SocialSharePanel: React.FC<SocialSharePanelProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
           {socialTargets.map((target) => (
             <a
               key={target.id}

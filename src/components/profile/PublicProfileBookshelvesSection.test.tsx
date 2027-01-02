@@ -52,7 +52,7 @@ describe('PublicProfileBookshelvesSection', () => {
     );
 
     expect(screen.getByText('2 Shelves')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Read Work/i })).toHaveAttribute('href', '/read/1342');
+    expect(screen.getByRole('link', { name: 'Read Pride and Prejudice' })).toHaveAttribute('href', '/read/1342');
     expect(screen.getByTestId('public-shelf-offline-badge-84')).toBeInTheDocument();
     expect(screen.getByTestId('public-shelf-read-disabled-84')).toBeDisabled();
     expect(screen.getByText('Anonymous')).toBeInTheDocument();

@@ -638,7 +638,7 @@
 
 - **Intended Scope (`@scope`)**: Static/ISR-compatible Next.js App Router root layout serving Bookarium's 13 zero-auth, cookie-free SEO discovery hubs (`/genres*`, `/collections*`, `/authors*`, `/eras*`, `/popular*`, `/languages/*`) and 5 build-time static info/legal documents (`/about`, `/contact`, `/privacy`, `/terms`, `/copyright`).
 - **Behavioral Invariants (`@invariant`)**:
-  - Never export `dynamic = 'force-dynamic'`, never call `cookies()` or `headers()`, and never mount `<Providers>`, `<AuthModal>`, or Service Worker sync hooks so child discovery hubs compile cleanly to 7d Edge-cached ISR HTML (`revalidate = 604800`) and legal documents compile to static HTML (`revalidate = false`); emit the same fonts, metadata defaults, and `Organization` + `WebSite` + `WebApplication` JSON-LD `@graph` via `serializeJsonLd` alongside `<PublicShellClient />`.
+  - Never export `dynamic = 'force-dynamic'`, never call `cookies()` or `headers()`, and never mount `<Providers>`, `<AuthModal>`, or Service Worker sync hooks so child discovery hubs compile cleanly to 7d Edge-cached ISR HTML (`revalidate = 604800`) and legal documents compile to static HTML (`revalidate = false`); emit the same fonts, metadata defaults (including `appleWebApp`), deterministic SHA-256-hashed `PUBLIC_PREPAINT_THEME_SCRIPT` (zero FOUC), and `Organization` + `WebSite` + `WebApplication` JSON-LD `@graph` via `serializeJsonLd` alongside `<PublicShellClient />`.
 - **Design Rationale (`@rationale`)**:
   - Isolating cookie-free read-only SEO discovery hubs and statutory legal pages from the `(app)` nonce-CSP dynamic root layout unlocks Vercel Edge CDN HTML caching across public traffic without weakening per-request CSP nonces on authenticated or interactive routes.
 - **Governing Decisions (`@adr`)**: [ADR-016](../decisions/adr-001-035.md), [ADR-080](../decisions/adr-080-084.md), [ADR-090](../decisions/adr-085-092.md), [ADR-091](../decisions/adr-085-092.md), [ADR-092](../decisions/adr-085-092.md)
@@ -726,7 +726,7 @@
 
 - **Intended Scope (`@scope`)**: Next.js 16 top-level document 404 boundary (`experimental.globalNotFound`) rendered for totally unmatched URLs when Bookarium uses dual `(app)` and `(public)` root layouts.
 - **Behavioral Invariants (`@invariant`)**:
-  - Render its own complete `<html>` / `<body>` document importing `./globals.css` and loading the same font variables (`Playfair_Display`, `Inter`, `JetBrains_Mono`), exposing accessible `404` status copy and safe catalog recovery links without requiring request cookies, headers, or `Providers`.
+  - Render its own complete `<html>` / `<body>` document importing `./globals.css`, executing the deterministic SHA-256-hashed `PUBLIC_PREPAINT_THEME_SCRIPT` pre-paint (zero FOUC), and loading the same font variables (`Playfair_Display`, `Inter`, `JetBrains_Mono`), exposing accessible `404` status copy and safe catalog recovery links without requiring request cookies, headers, or `Providers`.
 - **Design Rationale (`@rationale`)**:
   - Splitting the former top-level root layout into `(app)` dynamic nonce-CSP and `(public)` ISR root layouts removes the single root layout, so `global-not-found.tsx` guarantees unmatched paths still receive Bookarium's styled 404 document.
 - **Governing Decisions (`@adr`)**: [ADR-016](../decisions/adr-001-035.md), [ADR-092](../decisions/adr-085-092.md)

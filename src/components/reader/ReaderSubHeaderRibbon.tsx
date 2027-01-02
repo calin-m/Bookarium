@@ -108,7 +108,7 @@ export const ReaderSubHeaderRibbon: React.FC<ReaderSubHeaderRibbonProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsRestartConfirmOpen(true)}
-                  className="text-primary-600 dark:text-primary-400 sepia:text-amber-400 hover:underline font-mono text-[11px] uppercase tracking-wider font-bold cursor-pointer"
+                  className="min-h-6 inline-flex items-center text-primary-600 dark:text-primary-400 sepia:text-amber-400 hover:underline font-mono text-[11px] uppercase tracking-wider font-bold cursor-pointer"
                 >
                   Restart
                 </button>
@@ -118,7 +118,7 @@ export const ReaderSubHeaderRibbon: React.FC<ReaderSubHeaderRibbonProps> = ({
                   type="button"
                   onClick={onDismissResume}
                   aria-label="Dismiss resume notice"
-                  className="text-muted-foreground hover:text-foreground font-bold p-1 cursor-pointer"
+                  className="min-w-6 min-h-6 inline-flex items-center justify-center text-muted-foreground hover:text-foreground font-bold p-1 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -152,7 +152,7 @@ export const ReaderSubHeaderRibbon: React.FC<ReaderSubHeaderRibbonProps> = ({
                 onClick={onDismissSymposiumMilestone}
                 aria-label="Dismiss symposium milestone notice"
                 data-testid="dismiss-symposium-milestone-btn"
-                className="text-muted-foreground hover:text-foreground font-bold p-1 cursor-pointer shrink-0"
+                className="min-w-6 min-h-6 inline-flex items-center justify-center text-muted-foreground hover:text-foreground font-bold p-1 cursor-pointer shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -172,7 +172,7 @@ export const ReaderSubHeaderRibbon: React.FC<ReaderSubHeaderRibbonProps> = ({
                 <button
                   type="button"
                   onClick={onOpenInfoModal}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold shadow-xs transition-all cursor-pointer select-none active:scale-95 shrink-0 ${
+                  className={`min-h-6 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold shadow-xs transition-all cursor-pointer select-none active:scale-95 shrink-0 ${
                     theme === 'sepia'
                       ? 'border border-amber-500/30 text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 hover:border-amber-500/50'
                       : 'border border-primary-500/30 dark:border-primary-500/40 text-primary-600 dark:text-primary-400 bg-primary-500/10 hover:bg-primary-500/20 hover:border-primary-500/60'

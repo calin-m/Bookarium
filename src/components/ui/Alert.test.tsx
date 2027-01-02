@@ -12,7 +12,7 @@ describe('Alert component', () => {
     );
 
     const statusBox = screen.getByRole('status');
-    expect(statusBox).toHaveClass('bg-primary/10', 'text-primary');
+    expect(statusBox).toHaveClass('bg-primary/10', 'text-primary-700', 'dark:text-primary', 'sepia:text-primary');
     expect(statusBox).toHaveTextContent('Recovery link verified');
     expect(screen.getByTestId('alert-icon')).toBeInTheDocument();
 

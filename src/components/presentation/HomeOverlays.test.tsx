@@ -129,23 +129,67 @@ const baseProps: HomeOverlaysProps = {
 };
 
 describe('HomeOverlays', () => {
-  it('renders desktop preview wrapper (hidden lg:contents), mobile sheet (lg:hidden), and catalog search', async () => {
-    render(
-      <HomeOverlays
-        {...baseProps}
-        selectedPreviewBook={sampleBook}
-        selectedDownloadBook={sampleBook}
-        isFilterDrawerOpen={true}
-        isCatalogSearchOpen={true}
-      />
-    );
+  it('mounts only BookPreviewModal on desktop (>= 1024px) and only BookshelfMobileModal on mobile (< 1024px)', async () => {
+    const originalWidth = window.innerWidth;
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: (query: string) => ({
+        matches: window.innerWidth >= 1024,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }),
+    });
+    try {
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1280 });
+      const { rerender } = render(
+        <HomeOverlays
+          {...baseProps}
+          selectedPreviewBook={sampleBook}
+          selectedDownloadBook={sampleBook}
+          isFilterDrawerOpen={true}
+          isCatalogSearchOpen={true}
+        />
+      );
 
-    const preview = await screen.findByTestId('preview-modal-mock');
-    expect(preview.parentElement).toHaveClass('hidden', 'lg:contents');
-    expect(screen.getByTestId('mobile-sheet-mock')).toHaveClass('lg:hidden');
-    expect(await screen.findByTestId('download-drawer-mock')).toBeInTheDocument();
-    expect(await screen.findByTestId('filter-drawer-mock')).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: 'Search catalog' })).toBeInTheDocument();
+      expect(await screen.findByTestId('preview-modal-mock')).toBeInTheDocument();
+      expect(screen.queryByTestId('mobile-sheet-mock')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('download-drawer-mock')).toBeInTheDocument();
+      expect(await screen.findByTestId('filter-drawer-mock')).toBeInTheDocument();
+      expect(screen.getByRole('searchbox', { name: 'Search catalog' })).toBeInTheDocument();
+
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 390 });
+      fireEvent(window, new Event('resize'));
+      rerender(
+        <HomeOverlays
+          {...baseProps}
+          selectedPreviewBook={sampleBook}
+          selectedDownloadBook={sampleBook}
+          isFilterDrawerOpen={true}
+          isCatalogSearchOpen={true}
+        />
+      );
+
+      expect(screen.getByTestId('mobile-sheet-mock')).toHaveClass('lg:hidden');
+      expect(screen.queryByTestId('preview-modal-mock')).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', {
+        writable: true,
+        configurable: true,
+        value: originalWidth,
+      });
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
   });
 
   it('renders collection overlays, bottom dock (with layoutMode), clear modal, and remove offline modal when active', () => {
@@ -187,5 +231,51 @@ describe('HomeOverlays', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Download' }));
     expect(onConfirmRemoveOfflineBook).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports legacy matchMedia addListener/removeListener and reacts to media query changes', async () => {
+    const originalMatchMedia = window.matchMedia;
+    let listener: (() => void) | null = null;
+    const addListener = vi.fn((cb: () => void) => {
+      listener = cb;
+    });
+    const removeListener = vi.fn();
+
+    let matches = true;
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation(() => ({
+        get matches() {
+          return matches;
+        },
+        media: '(min-width: 1024px)',
+        addListener,
+        removeListener,
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    try {
+      const { unmount } = render(
+        <HomeOverlays {...baseProps} selectedPreviewBook={sampleBook} />
+      );
+      expect(await screen.findByTestId('preview-modal-mock')).toBeInTheDocument();
+      expect(addListener).toHaveBeenCalled();
+
+      matches = false;
+      fireEvent(window, new Event('resize'));
+      if (listener) (listener as () => void)();
+      expect(screen.getByTestId('mobile-sheet-mock')).toBeInTheDocument();
+
+      unmount();
+      expect(removeListener).toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
   });
 });

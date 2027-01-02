@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { AccoladeCelebrationModal } from './AccoladeCelebrationModal';
 import { ACCOLADES_CATALOG } from '@/config/accolades-config';
 import { useAccoladesStore } from '@/stores/useAccoladesStore';
@@ -84,15 +84,28 @@ describe('AccoladeCelebrationModal', () => {
     expect(useAccoladesStore.getState().activeCelebration).toBeNull();
   });
 
-  it('traps Tab and Shift+Tab within the celebration card while keeping autoFocus disabled', () => {
+  it('portals into document.body at z-[10010], focuses the celebration card container, and traps Tab and Shift+Tab', () => {
+    vi.useFakeTimers();
     const trigger = document.createElement('button');
     trigger.textContent = 'Trigger Celebration';
     document.body.appendChild(trigger);
     trigger.focus();
 
-    render(<AccoladeCelebrationModal accolade={sampleAccolade} onDismiss={vi.fn()} />);
+    const { container } = render(
+      <AccoladeCelebrationModal accolade={sampleAccolade} onDismiss={vi.fn()} />
+    );
 
-    expect(document.activeElement).toBe(trigger);
+    const dialog = screen.getByTestId('accolade-celebration-modal');
+    expect(dialog).toHaveClass('z-[10010]');
+    expect(container.firstChild).toBeNull();
+    expect(document.body.contains(dialog)).toBe(true);
+
+    act(() => {
+      vi.runAllTimers();
+    });
+
+    const card = dialog.firstElementChild;
+    expect(document.activeElement).toBe(card);
 
     const closeBtn = screen.getByRole('button', { name: /dismiss celebration/i });
     const acceptBtn = screen.getByRole('button', { name: /place in ex-libris collection/i });
@@ -105,6 +118,7 @@ describe('AccoladeCelebrationModal', () => {
     expect(document.activeElement).toBe(closeBtn);
 
     document.body.removeChild(trigger);
+    vi.useRealTimers();
   });
 });
 

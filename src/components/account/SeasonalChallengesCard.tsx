@@ -90,7 +90,7 @@ export const SeasonalChallengesCard: React.FC<SeasonalChallengesCardProps> = ({
             {summary.completedChallengesCount > 0 && (
               <span
                 data-testid="seasonal-anthologist-badge"
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-border whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 sepia:text-amber-300 border border-border whitespace-nowrap"
               >
                 <Award className="w-3 h-3" aria-hidden="true" />
                 <span>Seasonal Anthologist</span>
@@ -107,6 +107,29 @@ export const SeasonalChallengesCard: React.FC<SeasonalChallengesCardProps> = ({
         <div
           role="tablist"
           aria-label="Anthology seasons"
+          onKeyDown={(event) => {
+            const currentIndex = SEASON_ORDER.indexOf(selectedSeason);
+            let nextIndex = currentIndex === -1 ? 0 : currentIndex;
+            if (event.key === 'ArrowRight') {
+              event.preventDefault();
+              nextIndex = (nextIndex + 1) % SEASON_ORDER.length;
+            } else if (event.key === 'ArrowLeft') {
+              event.preventDefault();
+              nextIndex = (nextIndex - 1 + SEASON_ORDER.length) % SEASON_ORDER.length;
+            } else if (event.key === 'Home') {
+              event.preventDefault();
+              nextIndex = 0;
+            } else if (event.key === 'End') {
+              event.preventDefault();
+              nextIndex = SEASON_ORDER.length - 1;
+            } else {
+              return;
+            }
+            const nextSeason = SEASON_ORDER[nextIndex];
+            setSelectedSeason(nextSeason);
+            const tabs = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+            tabs[nextIndex]?.focus();
+          }}
           className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/40 border border-border self-start sm:self-center shrink-0"
         >
           {SEASON_ORDER.map((season) => {
@@ -115,9 +138,12 @@ export const SeasonalChallengesCard: React.FC<SeasonalChallengesCardProps> = ({
             return (
               <button
                 key={season}
+                id={`seasonal-tab-${season}`}
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
+                aria-controls="seasonal-anthology-panel"
+                tabIndex={isSelected ? 0 : -1}
                 onClick={() => setSelectedSeason(season)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1 ${
                   isSelected
@@ -136,7 +162,12 @@ export const SeasonalChallengesCard: React.FC<SeasonalChallengesCardProps> = ({
       </div>
 
       {/* Selected Anthology Banner */}
-      <div className="p-4 sm:p-5 rounded-2xl border border-border bg-muted/20 space-y-4">
+      <div
+        id="seasonal-anthology-panel"
+        role="tabpanel"
+        aria-labelledby={`seasonal-tab-${selectedSeason}`}
+        className="p-4 sm:p-5 rounded-2xl border border-border bg-muted/20 space-y-4"
+      >
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
@@ -225,6 +256,7 @@ export const SeasonalChallengesCard: React.FC<SeasonalChallengesCardProps> = ({
                     <Link
                       href={ROUTES.READ(pick.id)}
                       prefetch={false}
+                      aria-label={`${isDone ? 'Re-read' : isReading ? 'Continue' : 'Read'} ${pick.title}`}
                       className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-primary hover:underline underline-offset-2"
                     >
                       <BookOpen className="w-3 h-3" aria-hidden="true" />
@@ -233,6 +265,7 @@ export const SeasonalChallengesCard: React.FC<SeasonalChallengesCardProps> = ({
                     <Link
                       href={ROUTES.COMPENDIUM_BOOK(pick.id)}
                       prefetch={false}
+                      aria-label={`View dossier for ${pick.title}`}
                       className="text-[11px] font-mono text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
                     >
                       Dossier

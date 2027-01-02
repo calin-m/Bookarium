@@ -217,6 +217,8 @@ function BookReaderContent({
     customDefaults,
     exitBookmarkReminderEnabled,
     setExitBookmarkReminderEnabled,
+    singleKeyShortcutsEnabled,
+    setSingleKeyShortcutsEnabled,
   } = usePreferencesStore(
     useShallow((s) => ({
       speechRate: s.speechRate,
@@ -228,6 +230,8 @@ function BookReaderContent({
       customDefaults: s.customDefaults,
       exitBookmarkReminderEnabled: s.exitBookmarkReminderEnabled,
       setExitBookmarkReminderEnabled: s.setExitBookmarkReminderEnabled,
+      singleKeyShortcutsEnabled: s.singleKeyShortcutsEnabled,
+      setSingleKeyShortcutsEnabled: s.setSingleKeyShortcutsEnabled,
     }))
   );
 
@@ -1180,7 +1184,20 @@ function BookReaderContent({
   const handleCloseAllDrawers = useCallback(() => {
     closeDrawer();
     dismissSelectionPopover();
-  }, [closeDrawer, dismissSelectionPopover]);
+    if (adjustingAnnotation) {
+      cancelAdjustingSelection();
+    }
+    if (isSpeechOpen) {
+      handleCloseSpeech();
+    }
+  }, [
+    closeDrawer,
+    dismissSelectionPopover,
+    adjustingAnnotation,
+    cancelAdjustingSelection,
+    isSpeechOpen,
+    handleCloseSpeech,
+  ]);
 
   const {
     isExitModalOpen,
@@ -1202,8 +1219,12 @@ function BookReaderContent({
     readingStatus,
     exitBookmarkReminderEnabled,
     userId: user?.id,
-    isAnyDrawerOpen: Boolean(activeDrawer || selectionPopover.isOpen),
+    isAnyDrawerOpen: Boolean(
+      activeDrawer || selectionPopover.isOpen || adjustingAnnotation || isSpeechOpen
+    ),
     closeAllDrawers: handleCloseAllDrawers,
+    areBarsHidden,
+    onRestoreBars: () => setIsImmersiveBarsHidden(false),
     setReadingStatus,
     setBookmarkRow,
     bookMetadata: positionBookMetadata,
@@ -1215,6 +1236,7 @@ function BookReaderContent({
     onPrevPage: handlePrevPageWithTargetDismiss,
     isPaginationEnabled: readingMode === 'paginated',
     isSearchOpen,
+    isSlashShortcutEnabled: singleKeyShortcutsEnabled,
     isOverlayActive: Boolean(
       activeDrawer ||
         selectionPopover.isOpen ||
@@ -1456,6 +1478,8 @@ function BookReaderContent({
         }}
         exitBookmarkReminderEnabled={exitBookmarkReminderEnabled}
         onExitBookmarkReminderChange={handleExitBookmarkReminderChange}
+        singleKeyShortcutsEnabled={singleKeyShortcutsEnabled}
+        onSingleKeyShortcutsChange={setSingleKeyShortcutsEnabled}
         chaptersWithPagination={chaptersWithPagination}
         activeChapterIndex={activeChapterIndex}
         bookTitle={bookTitle}
@@ -1545,6 +1569,18 @@ function BookReaderContent({
         isUnderThreshold={isUnderThreshold}
       />
 
+      {areBarsHidden && (
+        <button
+          type="button"
+          data-testid="restore-reader-bars-btn"
+          aria-label="Show reader controls"
+          onClick={() => setIsImmersiveBarsHidden(false)}
+          className="fixed top-[calc(0.75rem+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-[10000] px-3 py-1.5 rounded-full bg-card/80 hover:bg-card focus-visible:bg-card text-foreground border border-border shadow-md backdrop-blur-sm text-[11px] font-mono font-semibold opacity-60 hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          Show Reader Bars
+        </button>
+      )}
+
       <span
         className="sr-only"
         role="status"
@@ -1552,10 +1588,12 @@ function BookReaderContent({
         aria-atomic="true"
         data-testid="reader-page-live-status"
       >
-        {readingMode === 'paginated' && activeChapter
-          ? isSpreadActive && spreadRightPage !== null
-            ? `${activeChapter.title || `Section ${activeChapterIndex + 1}`}, Pages ${spreadLeftPage}–${spreadRightPage} of ${activeChapterPageCount}`
-            : `${activeChapter.title || `Section ${activeChapterIndex + 1}`}, Page ${spreadLeftPage} of ${activeChapterPageCount}`
+        {activeChapter
+          ? readingMode === 'paginated'
+            ? isSpreadActive && spreadRightPage !== null
+              ? `${activeChapter.title || `Section ${activeChapterIndex + 1}`}, Pages ${spreadLeftPage}–${spreadRightPage} of ${activeChapterPageCount}`
+              : `${activeChapter.title || `Section ${activeChapterIndex + 1}`}, Page ${spreadLeftPage} of ${activeChapterPageCount}`
+            : `${activeChapter.title || `Section ${activeChapterIndex + 1}`}, Section ${activeChapterIndex + 1} of ${chaptersWithPagination.length}`
           : ''}
       </span>
 

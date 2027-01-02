@@ -605,5 +605,29 @@ describe('useReaderExitBookmark', () => {
         saveSpy.mockRestore();
       }
     });
+
+    it('ignores Escape when a modal dialog with aria-modal="true" is open', () => {
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      dialog.setAttribute('aria-modal', 'true');
+      document.body.appendChild(dialog);
+      try {
+        renderHook(() =>
+          useReaderExitBookmark({
+            ...defaultOptions,
+            isAnyDrawerOpen: false,
+          })
+        );
+
+        act(() => {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+        });
+
+        expect(mockPush).not.toHaveBeenCalled();
+        expect(mockBack).not.toHaveBeenCalled();
+      } finally {
+        document.body.removeChild(dialog);
+      }
+    });
   });
 });

@@ -357,10 +357,7 @@ describe('StickyCatalogToolbar component', () => {
     const badge = screen.getByTestId('archive-fetching-badge');
     expect(badge).toBeInTheDocument();
     expect(screen.getByTestId('api-latency-loading')).toHaveTextContent('•••');
-    expect(screen.getByRole('status')).toHaveAttribute(
-      'aria-label',
-      'Fetching page 8 from archive. Hover or click for details.'
-    );
+    expect(screen.getByRole('button', { name: 'Fetching page 8 from archive. Hover or click for details.' })).toBeInTheDocument();
     expect(screen.getByTestId('catalog-telemetry-popover')).toBeInTheDocument();
     expect(screen.getByText('Loading Page')).toBeInTheDocument();
     expect(screen.getByText('Page 8')).toBeInTheDocument();
@@ -467,7 +464,7 @@ describe('StickyCatalogToolbar component', () => {
     const popover = screen.getByTestId('catalog-telemetry-popover');
 
     // 1. Scrolled to top: badge docked near bottom fold (top: 720, bottom: 760 -> spaceBelow = 40 < 232, spaceAbove = 720)
-    vi.spyOn(badge, 'getBoundingClientRect').mockReturnValue({
+    vi.spyOn(badge.parentElement!, 'getBoundingClientRect').mockReturnValue({
       top: 720,
       bottom: 760,
       left: 600,
@@ -484,7 +481,7 @@ describe('StickyCatalogToolbar component', () => {
     expect(popover).not.toHaveClass('top-full', 'mt-2', 'origin-top-right');
 
     // 2. Scrolled down: toolbar stuck at top of viewport (top: 10, bottom: 50 -> spaceBelow = 750 >= 232, spaceAbove = 10)
-    vi.spyOn(badge, 'getBoundingClientRect').mockReturnValue({
+    vi.spyOn(badge.parentElement!, 'getBoundingClientRect').mockReturnValue({
       top: 10,
       bottom: 50,
       left: 600,
@@ -535,8 +532,8 @@ describe('StickyCatalogToolbar component', () => {
     expect(popover).toHaveClass('pointer-events-none');
     expect(badge).toHaveAttribute('data-expanded', 'false');
 
-    // Keyboard Enter to open
-    fireEvent.keyDown(badge, { key: 'Enter' });
+    // Re-open via native button activation and dismiss via Escape
+    fireEvent.click(badge);
     expect(popover).toHaveClass('opacity-100', 'pointer-events-auto');
     expect(badge).toHaveAttribute('data-expanded', 'true');
 
@@ -909,7 +906,7 @@ describe('StickyCatalogToolbar component', () => {
 
       const filtersBtn = screen.getByTestId('mobile-dock-filters-btn');
       expect(filtersBtn).toBeInTheDocument();
-      expect(filtersBtn).toHaveClass('w-8', 'h-8', 'rounded-full');
+      expect(filtersBtn).toHaveClass('w-10', 'h-10', 'rounded-full');
 
       const badge = screen.getByTestId('mobile-dock-filters-badge');
       expect(badge).toBeInTheDocument();
@@ -940,7 +937,7 @@ describe('StickyCatalogToolbar component', () => {
 
       const searchBtn = screen.getByTestId('mobile-dock-search-btn');
       expect(searchBtn).toBeInTheDocument();
-      expect(searchBtn).toHaveClass('w-8', 'h-8', 'rounded-full');
+      expect(searchBtn).toHaveClass('w-10', 'h-10', 'rounded-full');
       expect(searchBtn).toHaveAttribute('aria-label', 'Search catalog');
 
       fireEvent.click(searchBtn);

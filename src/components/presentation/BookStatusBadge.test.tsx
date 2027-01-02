@@ -45,7 +45,8 @@ describe('BookStatusBadge', () => {
 
     const topline = screen.getByTestId('badge');
     expect(topline).toHaveTextContent('Protected (DE)');
-    expect(topline.className).toContain('sepia:text-amber-400');
+    expect(topline.className).toContain('text-amber-700');
+    expect(topline.className).toContain('sepia:text-amber-300');
     expect(topline.querySelector('svg')).not.toBeNull();
 
     rerender(

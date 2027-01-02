@@ -27,6 +27,11 @@ describe('DiscoveryDirectoryShell', () => {
     expect(ldScripts).toHaveLength(2);
     expect(container.querySelector('#authors-breadcrumb-jsonld')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Classic Authors' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Skip to main content' })).toHaveAttribute(
+      'href',
+      '#main-content'
+    );
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
     expect(screen.getByText('Author Index')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Back to Catalog/i })).toHaveAttribute('href', '/');
     expect(

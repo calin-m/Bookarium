@@ -22,7 +22,7 @@ describe('Badge component', () => {
     render(<Badge variant="success">Completed</Badge>);
     const badge = screen.getByText('Completed');
     expect(badge).toBeInTheDocument();
-    expect(badge).toHaveClass('bg-emerald-500/10', 'sepia:text-emerald-300');
+    expect(badge).toHaveClass('bg-emerald-500/10', 'text-success');
     expect(badge).toHaveClass('border-emerald-500/30');
   });
 

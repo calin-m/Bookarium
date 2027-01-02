@@ -203,4 +203,66 @@ describe('ReaderHighlightAdjustOverlay', () => {
     expect(onStartDrag).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('highlight-adjust-toolbar')).toHaveClass('bg-[#332219]/95');
   });
+
+  it('cancels adjust mode and prevents default when Escape is pressed from a toolbar button or window', () => {
+    const onCancel = vi.fn();
+    render(
+      <ReaderHighlightAdjustOverlay
+        {...baseProps}
+        theme="light"
+        startBox={null}
+        endBox={null}
+        onStartDrag={vi.fn()}
+        onCancel={onCancel}
+      />
+    );
+
+    const cancelBtn = screen.getByTestId('adjust-cancel-btn');
+    cancelBtn.focus();
+    const escEvent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+    window.dispatchEvent(escEvent);
+    expect(escEvent.defaultPrevented).toBe(true);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores Escape when a modal dialog is open and supports ResizeObserver measurement callback', () => {
+    const onCancel = vi.fn();
+    let resizeCb: (() => void) | null = null;
+    const origResizeObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(cb: () => void) {
+        resizeCb = cb;
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+
+    const modal = document.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(modal);
+
+    try {
+      render(
+        <ReaderHighlightAdjustOverlay
+          {...baseProps}
+          theme="light"
+          startBox={null}
+          endBox={null}
+          onStartDrag={vi.fn()}
+          onCancel={onCancel}
+        />
+      );
+      if (resizeCb) (resizeCb as () => void)();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+      expect(onCancel).not.toHaveBeenCalled();
+
+      document.body.removeChild(modal);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true }));
+      expect(onCancel).not.toHaveBeenCalled();
+    } finally {
+      if (modal.parentNode) document.body.removeChild(modal);
+      globalThis.ResizeObserver = origResizeObserver;
+    }
+  });
 });

@@ -57,11 +57,12 @@ export const HeroFeaturedBook2DCard: React.FC<
       </div>
 
       <div className="space-y-1.5 rounded-md -mx-1 px-1 py-0.5">
-        <h3 className="text-xl sm:text-2xl font-serif font-bold text-foreground tracking-tight line-clamp-2">
+        <h2 className="text-xl sm:text-2xl font-serif font-bold text-foreground tracking-tight line-clamp-2" title={featuredBook.title}>
           {!isOffline ? (
             <Link
               href={ROUTES.COMPENDIUM_BOOK(featuredBook.id)}
               prefetch={false}
+              title={featuredBook.title}
               className="hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
             >
               {featuredBook.title}
@@ -69,9 +70,9 @@ export const HeroFeaturedBook2DCard: React.FC<
           ) : (
             <span>{featuredBook.title}</span>
           )}
-        </h3>
+        </h2>
         <div className="text-xs sm:text-sm font-sans text-muted-foreground flex items-center min-w-0 gap-0.5">
-          <p className="truncate min-w-0">
+          <p className="truncate min-w-0" title={featuredBook.author}>
             <CompendiumAuthorLinks
               authors={featuredBook.rawBook?.authors ?? [featuredBook.author]}
               isOffline={isOffline}
@@ -120,6 +121,7 @@ export const HeroFeaturedBook2DCard: React.FC<
           disabled={isTurningLeaf || !canShuffle}
           onClick={onShuffle}
           title="Next Passage"
+          aria-label="Next passage"
           className="h-10 px-3 shrink-0"
         >
           <RotateCw

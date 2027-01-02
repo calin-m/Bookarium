@@ -24,12 +24,16 @@ describe('HeroFeaturedBook2DCard', () => {
     );
 
     expect(screen.getByTestId('hero-featured-book-2d')).toBeInTheDocument();
-    expect(screen.getByText(sampleHero.title)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: sampleHero.title })).toBeInTheDocument();
     expect(screen.getByText(new RegExp(sampleHero.author))).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('hero-book-read-btn'));
     expect(onReadFeaturedBook).toHaveBeenCalledTimes(1);
 
+    expect(screen.getByTestId('hero-book-shuffle-btn')).toHaveAttribute(
+      'aria-label',
+      'Next passage'
+    );
     fireEvent.click(screen.getByTestId('hero-book-shuffle-btn'));
     expect(onShuffle).toHaveBeenCalledTimes(1);
   });

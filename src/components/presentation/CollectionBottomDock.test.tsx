@@ -79,8 +79,8 @@ describe('CollectionBottomDock', () => {
     );
 
     const filtersBtn = screen.getByTestId('collection-dock-filters-btn');
-    expect(filtersBtn).toHaveClass('w-8');
-    expect(filtersBtn).toHaveClass('h-8');
+    expect(filtersBtn).toHaveClass('w-10');
+    expect(filtersBtn).toHaveClass('h-10');
 
     const badge = screen.getByTestId('collection-dock-filters-badge');
     expect(badge).toBeInTheDocument();

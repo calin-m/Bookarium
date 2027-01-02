@@ -44,8 +44,8 @@ export const ANNOTATION_COLOR_CONFIG: Record<HighlightColor, AnnotationColorThem
     cardTintHex: '#fbbf24',
     drawerCardClass: 'border-l-amber-400 bg-amber-500/5',
     surfaceHighlightClass:
-      'bg-amber-300/40 dark:bg-amber-400/25 border-b-2 border-amber-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-amber-300/60 dark:hover:bg-amber-400/40 selection:bg-amber-300/70 dark:selection:bg-amber-400/50 selection:text-inherit',
-    overlapRingClass: 'ring-amber-400/65 dark:ring-amber-400/50',
+      'bg-amber-300/40 dark:bg-amber-400/25 sepia:bg-amber-400/25 border-b-2 border-amber-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-amber-300/60 dark:hover:bg-amber-400/40 sepia:hover:bg-amber-400/40 selection:bg-amber-300/70 dark:selection:bg-amber-400/50 sepia:selection:bg-amber-400/50 selection:text-inherit',
+    overlapRingClass: 'ring-amber-400/65 dark:ring-amber-400/50 sepia:ring-amber-400/50',
   },
   amber: {
     id: 'amber',
@@ -63,8 +63,8 @@ export const ANNOTATION_COLOR_CONFIG: Record<HighlightColor, AnnotationColorThem
     cardTintHex: '#f97316',
     drawerCardClass: 'border-l-orange-400 bg-orange-500/5',
     surfaceHighlightClass:
-      'bg-orange-300/40 dark:bg-orange-400/25 border-b-2 border-orange-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-orange-300/60 dark:hover:bg-orange-400/40 selection:bg-orange-300/70 dark:selection:bg-orange-400/50 selection:text-inherit',
-    overlapRingClass: 'ring-orange-400/65 dark:ring-orange-400/50',
+      'bg-orange-300/40 dark:bg-orange-400/25 sepia:bg-orange-400/25 border-b-2 border-orange-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-orange-300/60 dark:hover:bg-orange-400/40 sepia:hover:bg-orange-400/40 selection:bg-orange-300/70 dark:selection:bg-orange-400/50 sepia:selection:bg-orange-400/50 selection:text-inherit',
+    overlapRingClass: 'ring-orange-400/65 dark:ring-orange-400/50 sepia:ring-orange-400/50',
   },
   mint: {
     id: 'mint',
@@ -82,8 +82,8 @@ export const ANNOTATION_COLOR_CONFIG: Record<HighlightColor, AnnotationColorThem
     cardTintHex: '#10b981',
     drawerCardClass: 'border-l-emerald-400 bg-emerald-500/5',
     surfaceHighlightClass:
-      'bg-emerald-300/40 dark:bg-emerald-400/25 border-b-2 border-emerald-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-emerald-300/60 dark:hover:bg-emerald-400/40 selection:bg-emerald-300/70 dark:selection:bg-emerald-400/50 selection:text-inherit',
-    overlapRingClass: 'ring-emerald-400/65 dark:ring-emerald-400/50',
+      'bg-emerald-300/40 dark:bg-emerald-400/25 sepia:bg-emerald-400/25 border-b-2 border-emerald-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-emerald-300/60 dark:hover:bg-emerald-400/40 sepia:hover:bg-emerald-400/40 selection:bg-emerald-300/70 dark:selection:bg-emerald-400/50 sepia:selection:bg-emerald-400/50 selection:text-inherit',
+    overlapRingClass: 'ring-emerald-400/65 dark:ring-emerald-400/50 sepia:ring-emerald-400/50',
   },
   rose: {
     id: 'rose',
@@ -101,8 +101,8 @@ export const ANNOTATION_COLOR_CONFIG: Record<HighlightColor, AnnotationColorThem
     cardTintHex: '#f43f5e',
     drawerCardClass: 'border-l-rose-400 bg-rose-500/5',
     surfaceHighlightClass:
-      'bg-rose-300/40 dark:bg-rose-400/25 border-b-2 border-rose-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-rose-300/60 dark:hover:bg-rose-400/40 selection:bg-rose-300/70 dark:selection:bg-rose-400/50 selection:text-inherit',
-    overlapRingClass: 'ring-rose-400/65 dark:ring-rose-400/50',
+      'bg-rose-300/40 dark:bg-rose-400/25 sepia:bg-rose-400/25 border-b-2 border-rose-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-rose-300/60 dark:hover:bg-rose-400/40 sepia:hover:bg-rose-400/40 selection:bg-rose-300/70 dark:selection:bg-rose-400/50 sepia:selection:bg-rose-400/50 selection:text-inherit',
+    overlapRingClass: 'ring-rose-400/65 dark:ring-rose-400/50 sepia:ring-rose-400/50',
   },
   sky: {
     id: 'sky',
@@ -120,8 +120,8 @@ export const ANNOTATION_COLOR_CONFIG: Record<HighlightColor, AnnotationColorThem
     cardTintHex: '#0ea5e9',
     drawerCardClass: 'border-l-sky-400 bg-sky-500/5',
     surfaceHighlightClass:
-      'bg-sky-300/40 dark:bg-sky-400/25 border-b-2 border-sky-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-sky-300/60 dark:hover:bg-sky-400/40 selection:bg-sky-300/70 dark:selection:bg-sky-400/50 selection:text-inherit',
-    overlapRingClass: 'ring-sky-400/65 dark:ring-sky-400/50',
+      'bg-sky-300/40 dark:bg-sky-400/25 sepia:bg-sky-400/25 border-b-2 border-sky-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-sky-300/60 dark:hover:bg-sky-400/40 sepia:hover:bg-sky-400/40 selection:bg-sky-300/70 dark:selection:bg-sky-400/50 sepia:selection:bg-sky-400/50 selection:text-inherit',
+    overlapRingClass: 'ring-sky-400/65 dark:ring-sky-400/50 sepia:ring-sky-400/50',
   },
   lavender: {
     id: 'lavender',
@@ -139,8 +139,8 @@ export const ANNOTATION_COLOR_CONFIG: Record<HighlightColor, AnnotationColorThem
     cardTintHex: '#8b5cf6',
     drawerCardClass: 'border-l-violet-400 bg-violet-500/5',
     surfaceHighlightClass:
-      'bg-violet-300/40 dark:bg-violet-400/25 border-b-2 border-violet-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-violet-300/60 dark:hover:bg-violet-400/40 selection:bg-violet-300/70 dark:selection:bg-violet-400/50 selection:text-inherit',
-    overlapRingClass: 'ring-violet-400/65 dark:ring-violet-400/50',
+      'bg-violet-300/40 dark:bg-violet-400/25 sepia:bg-violet-400/25 border-b-2 border-violet-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-violet-300/60 dark:hover:bg-violet-400/40 sepia:hover:bg-violet-400/40 selection:bg-violet-300/70 dark:selection:bg-violet-400/50 sepia:selection:bg-violet-400/50 selection:text-inherit',
+    overlapRingClass: 'ring-violet-400/65 dark:ring-violet-400/50 sepia:ring-violet-400/50',
   },
   indigo: {
     id: 'indigo',
@@ -158,8 +158,8 @@ export const ANNOTATION_COLOR_CONFIG: Record<HighlightColor, AnnotationColorThem
     cardTintHex: '#6366f1',
     drawerCardClass: 'border-l-indigo-400 bg-indigo-500/5',
     surfaceHighlightClass:
-      'bg-indigo-300/40 dark:bg-indigo-400/25 border-b-2 border-indigo-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-indigo-300/60 dark:hover:bg-indigo-400/40 selection:bg-indigo-300/70 dark:selection:bg-indigo-400/50 selection:text-inherit',
-    overlapRingClass: 'ring-indigo-400/65 dark:ring-indigo-400/50',
+      'bg-indigo-300/40 dark:bg-indigo-400/25 sepia:bg-indigo-400/25 border-b-2 border-indigo-400/80 text-inherit cursor-pointer rounded-xs px-0.5 transition-colors hover:bg-indigo-300/60 dark:hover:bg-indigo-400/40 sepia:hover:bg-indigo-400/40 selection:bg-indigo-300/70 dark:selection:bg-indigo-400/50 sepia:selection:bg-indigo-400/50 selection:text-inherit',
+    overlapRingClass: 'ring-indigo-400/65 dark:ring-indigo-400/50 sepia:ring-indigo-400/50',
   },
 };
 
@@ -185,11 +185,11 @@ export const BOOKMARK_DRAWER_TOKEN: BookmarkDrawerTheme = {
   label: 'Bookmark',
   dotClass: 'bg-primary',
   pillActiveClass:
-    'border-primary-700 bg-primary-100/80 text-primary-900 dark:border-primary-400 dark:bg-primary-900/40 dark:text-primary-200',
+    'border-primary-700 bg-primary-100/80 text-primary-900 dark:border-primary-400 dark:bg-primary-900/40 dark:text-primary-200 sepia:border-amber-400 sepia:bg-amber-900/40 sepia:text-amber-200',
   badgeClass:
-    'bg-primary-100 text-primary-900 border border-primary-300 dark:bg-primary-900/40 dark:text-primary-200 dark:border-primary-700/60',
+    'bg-primary-100 text-primary-900 border border-primary-300 dark:bg-primary-900/40 dark:text-primary-200 dark:border-primary-700/60 sepia:bg-amber-900/40 sepia:text-amber-200 sepia:border-amber-700/60',
   drawerCardClass:
-    'border-l-primary-700 dark:border-l-primary-400 bg-primary/[0.07] dark:bg-primary/[0.12]',
+    'border-l-primary-700 dark:border-l-primary-400 sepia:border-l-amber-400 bg-primary/[0.07] dark:bg-primary/[0.12] sepia:bg-primary/[0.12]',
   jumpLinkClass: 'text-primary',
   quoteHoverUnderlineClass: 'decoration-primary/50',
   surfacePulseRingClass: 'ring-primary/80',
@@ -201,7 +201,7 @@ export interface FellowNotebookCardTheme {
 }
 
 export const FELLOW_NOTEBOOK_CARD_TOKEN: FellowNotebookCardTheme = {
-  borderClass: 'border-l-amber-600 dark:border-l-amber-500',
+  borderClass: 'border-l-amber-600 dark:border-l-amber-500 sepia:border-l-amber-400',
   cardTintHex: '#d97706',
 };
 

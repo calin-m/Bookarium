@@ -76,4 +76,47 @@ describe('OfflineStorageLimitCard', () => {
     );
     expect(screen.queryByTestId('offline-browser-cache-delta')).not.toBeInTheDocument();
   });
+
+  it('renders an accessible progress bar for numeric limits and shows denial feedback when persist() returns false', async () => {
+    const onDenied = vi.fn().mockResolvedValue(false);
+    const { rerender } = render(
+      <OfflineStorageLimitCard
+        offlineStorageLimitMb={100}
+        onOfflineStorageLimitChange={vi.fn()}
+        offlineUsageBytes={85 * 1024 * 1024}
+        offlineBookCount={4}
+        isStoragePersisted={false}
+        onRequestPersistentStorage={onDenied}
+      />
+    );
+
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Offline Storage Limit (This Device)' })
+    ).toBeInTheDocument();
+    const bar = screen.getByTestId('offline-storage-progress-bar');
+    expect(bar).toHaveAttribute('role', 'progressbar');
+    expect(bar).toHaveAttribute('aria-valuenow', '85');
+    expect(bar.firstElementChild).toHaveClass('bg-warning');
+
+    fireEvent.click(screen.getByTestId('request-persistent-storage-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('persistent-storage-denied-notice')).toHaveAttribute(
+        'role',
+        'status'
+      );
+    });
+
+    // Unlimited preset hides numeric progress bar
+    rerender(
+      <OfflineStorageLimitCard
+        offlineStorageLimitMb={null}
+        onOfflineStorageLimitChange={vi.fn()}
+        offlineUsageBytes={85 * 1024 * 1024}
+        offlineBookCount={4}
+        isStoragePersisted={true}
+      />
+    );
+    expect(screen.queryByTestId('offline-storage-progress-bar')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('persistent-storage-denied-notice')).not.toBeInTheDocument();
+  });
 });

@@ -234,7 +234,7 @@ export function AccountAccoladesCard({
       {/* Card Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-border text-amber-600 dark:text-amber-400 sepia:text-amber-300 flex items-center justify-center shrink-0">
             <Award className="w-5 h-5" />
           </div>
           <div>
@@ -248,7 +248,7 @@ export function AccountAccoladesCard({
         </div>
 
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-medium bg-secondary text-secondary-foreground border border-border self-start sm:self-auto whitespace-nowrap">
-          <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+          <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 sepia:text-amber-300 shrink-0" />
           <span>
             {unlockedCount} / {ACCOLADES_CATALOG.length} Unlocked
           </span>
@@ -259,7 +259,7 @@ export function AccountAccoladesCard({
       {pinLimitWarning && (
         <Alert
           variant="warning"
-          icon={<AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />}
+          icon={<AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 sepia:text-amber-300" />}
           className="gap-2 px-3.5 py-2.5 rounded-xl animate-in fade-in"
         >
           {pinLimitWarning}
@@ -323,13 +323,31 @@ export function AccountAccoladesCard({
                 <span>{activeCategoryLabel}</span>
               </button>
             ) : (
-              <span
-                data-testid="accolades-active-category-badge"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono border border-border bg-muted/40 text-muted-foreground"
+              <div
+                role="group"
+                aria-label="Filter accolades by category"
+                data-testid="accolades-inline-category-filters"
+                className="flex flex-wrap items-center gap-1.5"
               >
-                <Filter className="w-3 h-3 text-primary shrink-0" />
-                <span>{activeCategoryLabel}</span>
-              </span>
+                {ACCOLADE_CATEGORIES.map((cat) => {
+                  const isActive = activeCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => setActiveCategory(cat.id)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${
+                        isActive
+                          ? 'border-primary bg-primary/10 text-primary font-semibold'
+                          : 'border-border bg-muted/40 text-muted-foreground hover:text-foreground hover:bg-muted'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  );
+                })}
+              </div>
             )}
             {activeCategory !== 'all' && (
               <button

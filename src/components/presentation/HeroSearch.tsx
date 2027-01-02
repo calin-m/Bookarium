@@ -200,18 +200,19 @@ export const HeroFeatureTypewriter: React.FC<HeroFeatureTypewriterProps> = ({
   return (
     <div
       data-testid={testId}
+      aria-hidden="true"
       className="relative flex items-center gap-3.5 p-3.5 sm:p-4 rounded-xl bg-card border border-border shadow-xs h-[72px] sm:h-[76px] overflow-hidden"
     >
       <div className="w-9 h-9 rounded-lg bg-muted text-primary flex items-center justify-center shrink-0 border border-border transition-all duration-300">
         <Icon className="w-4 h-4" />
       </div>
       <div className="min-w-0 flex-1 flex flex-col justify-center">
-        <h2 className="text-xs font-serif font-bold text-foreground flex items-center h-[18px] leading-[18px] truncate">
+        <p className="text-xs font-serif font-bold text-foreground flex items-center h-[18px] leading-[18px] truncate">
           <span>{displayTitle}</span>
           {(phase === 'typing_title' || phase === 'deleting_title') && (
             <span className="inline-block w-[2px] h-3 bg-primary ml-1 shrink-0 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
           )}
-        </h2>
+        </p>
         <p className="text-[11px] text-muted-foreground mt-0.5 flex items-center h-[16px] leading-[16px] truncate">
           <span>{displayDesc}</span>
           {(phase === 'typing_desc' || phase === 'deleting_desc' || phase === 'paused') && (
@@ -422,16 +423,18 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                 </div>
 
                 <TypewriterInput
-                  type="text"
+                  type="search"
+                  enterKeyHint="search"
+                  aria-label="Search books by title, author, or ID"
                   value={query}
                   onChange={(e) => handleInputChange(e.target.value)}
                   placeholder="Search 78,000+ books by title, author, or #ID..."
                   typewriter={CATALOG_SEARCH_TYPEWRITER}
-                  overlayClassName="pl-11 pr-28 sm:pr-32 text-xs sm:text-sm font-sans text-muted-foreground"
+                  overlayClassName="pl-11 pr-28 sm:pr-32 text-base sm:text-sm font-sans text-muted-foreground"
                   inactivePlaceholderClassName="placeholder:text-muted-foreground"
                   className={`w-full h-12 pl-11 ${
                     query ? 'pr-36 sm:pr-40' : 'pr-28 sm:pr-32'
-                  } text-xs sm:text-sm font-sans rounded-xl bg-card border shadow-booksaw hover:border-primary/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:truncate transition-all duration-150 ${
+                  } text-base sm:text-sm font-sans rounded-xl bg-card border shadow-booksaw hover:border-primary/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-foreground placeholder:truncate transition-all duration-150 [&::-webkit-search-cancel-button]:hidden ${
                     searchError
                       ? 'border-destructive focus:border-destructive focus:ring-destructive'
                       : 'border-border'
@@ -489,6 +492,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                     <button
                       key={topic.id || 'all'}
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() => handleTopicClick(topic.id)}
                       data-testid={`topic-chip-${topic.id || 'all'}`}
                       className={`px-3 py-1 text-xs font-mono font-medium rounded border transition-colors shrink-0 ${
@@ -537,9 +541,9 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                   <Icon className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className="text-xs font-serif font-bold text-foreground">
+                  <p className="text-xs font-serif font-bold text-foreground">
                     {feature.title}
-                  </h2>
+                  </p>
                   <p className="text-[11px] text-muted-foreground leading-normal mt-0.5">
                     {feature.desc}
                   </p>

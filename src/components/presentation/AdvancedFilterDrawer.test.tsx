@@ -777,6 +777,39 @@ describe('AdvancedFilterDrawer component', () => {
         expect.objectContaining({ bookshelf: expect.stringContaining('Best Books Ever') })
       );
     });
+
+    it('supports Arrow, Home, and End roving keyboard navigation across Sort Ordering radiogroup', () => {
+      render(
+        <AdvancedFilterDrawer
+          isOpen={true}
+          onClose={vi.fn()}
+          selectedEra=""
+          selectedSort="descending"
+          selectedTopic=""
+          selectedLanguage=""
+          selectedFormat=""
+          onApplyFilters={vi.fn()}
+          onResetAll={vi.fn()}
+          activeFilterCount={0}
+        />
+      );
+
+      const sortGroup = screen.getByRole('radiogroup', { name: 'Sort Ordering' });
+      const radios = Array.from(sortGroup.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+      expect(radios.length).toBeGreaterThanOrEqual(2);
+
+      radios[0].focus();
+      fireEvent.keyDown(radios[0], { key: 'ArrowRight' });
+      expect(document.activeElement).toBe(radios[1]);
+      fireEvent.keyDown(radios[1], { key: 'ArrowDown' });
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+      fireEvent.keyDown(document.activeElement!, { key: 'End' });
+      expect(document.activeElement).toBe(radios[radios.length - 1]);
+      fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+      expect(document.activeElement).toBe(radios[0]);
+      fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+    });
   });
 });
 

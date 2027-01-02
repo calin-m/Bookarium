@@ -216,7 +216,16 @@ describe('Home page integration', () => {
     fireEvent.click(applyBtn);
 
     expect(screen.queryByTestId('advanced-filter-drawer')).not.toBeInTheDocument();
-    expect(screen.getByText(/19th Century Victorian & Romantic/i)).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('sticky-catalog-toolbar')).getByText(
+        /19th Century Victorian & Romantic/i
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('mobile-active-filter-chips')).getByText(
+        /19th Century Victorian & Romantic/i
+      )
+    ).toBeInTheDocument();
   });
 
   it('should switch to bookshelf view and require confirmation to clear shelf', () => {
@@ -400,7 +409,18 @@ describe('Home page integration', () => {
   it('should open 3D book preview modal when book cover is clicked and close it on desktop', () => {
     vi.useFakeTimers();
     const originalWidth = window.innerWidth;
+    const originalMatchMedia = window.matchMedia;
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1200 });
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('min-width: 1024px'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
 
     try {
       renderHome();
@@ -420,6 +440,7 @@ describe('Home page integration', () => {
 
       expect(screen.queryByTestId('book-preview-modal')).not.toBeInTheDocument();
     } finally {
+      window.matchMedia = originalMatchMedia;
       Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: originalWidth });
       vi.useRealTimers();
     }
@@ -619,7 +640,19 @@ describe('Home page integration', () => {
   // END-TO-END MULTI-STEP USER JOURNEYS (In-Memory E2E via Vitest)
   // =========================================================================
   it('E2E Journey: full catalog search -> preview open -> reader launch -> shelf curation', async () => {
-    renderHome();
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('min-width: 1024px'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      renderHome();
 
     // Step 1: User performs catalog search
     const searchInput = screen.getByTestId('search-input');
@@ -661,6 +694,9 @@ describe('Home page integration', () => {
 
     expect(screen.getByTestId('bookshelf-rack')).toBeInTheDocument();
     expect(screen.getByText('General')).toBeInTheDocument();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 
   it('should dynamically filter bookshelf books with smart multi-word search in arbitrary order', () => {
@@ -1329,7 +1365,9 @@ describe('Home page integration', () => {
     // Apply topic chip to generate an active filter chip in StickyCatalogToolbar, then remove it
     const topicChip = screen.getByTestId('topic-chip-philosophy');
     fireEvent.click(topicChip);
-    const removeChipBtn = screen.getByRole('button', {
+    const removeChipBtn = within(
+      screen.getByTestId('sticky-catalog-toolbar')
+    ).getByRole('button', {
       name: /Remove filter Philosophy & Ethics/i,
     });
     fireEvent.click(removeChipBtn);

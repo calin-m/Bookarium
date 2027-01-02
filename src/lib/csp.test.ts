@@ -1,8 +1,13 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   buildContentSecurityPolicy,
   CSP_NONCE_HEADER,
   generateCspNonce,
+  PUBLIC_PREPAINT_THEME_SCRIPT,
+  PUBLIC_PREPAINT_THEME_SCRIPT_HASH,
   resolveSupabaseConnectOrigin,
   serializeJsonLd,
   shouldAttachDocumentCspNonce,
@@ -56,14 +61,15 @@ describe('src/lib/csp', () => {
     expect(shouldAttachDocumentCspNonce('/read/1342', new Headers({ rsc: '1' }))).toBe(false);
   });
 
-  it('builds strict production CSP with per-request nonce, strict-dynamic, worker-src, and zero unsafe-inline/eval in script-src', () => {
+  it('builds strict production CSP with per-request nonce, strict-dynamic, pre-paint theme hash, worker-src, and zero unsafe-inline/eval in script-src', () => {
     const nonce = 'MTIzNDU2Nzg5MDEyMzQ1Ng==';
     const prodCsp = buildContentSecurityPolicy({ isDev: false, nonce });
 
     expect(prodCsp).toContain("default-src 'self';");
     expect(prodCsp).toContain(
-      `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com;`
+      `script-src 'self' ${PUBLIC_PREPAINT_THEME_SCRIPT_HASH} 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com;`
     );
+    expect(prodCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
     expect(prodCsp).toContain("style-src 'self' 'unsafe-inline';");
     expect(prodCsp).toContain("worker-src 'self' blob:;");
     expect(prodCsp).toContain("connect-src 'self' https://*.supabase.co;");
@@ -83,15 +89,31 @@ describe('src/lib/csp', () => {
     );
   });
 
+  it('cryptographically matches PUBLIC_PREPAINT_THEME_SCRIPT_HASH in both buildContentSecurityPolicy and next.config.ts', () => {
+    const computedHash = `'sha256-${createHash('sha256').update(PUBLIC_PREPAINT_THEME_SCRIPT, 'utf8').digest('base64')}'`;
+    expect(PUBLIC_PREPAINT_THEME_SCRIPT_HASH).toBe(computedHash);
+
+    const nextConfigSource = readFileSync(resolve(process.cwd(), 'next.config.ts'), 'utf8');
+    expect(nextConfigSource).toContain(PUBLIC_PREPAINT_THEME_SCRIPT_HASH);
+    const cspHeaderMatch = nextConfigSource.match(/const cspHeader = `([\s\S]*?)`/);
+    expect(cspHeaderMatch?.[1]).toBeTruthy();
+    expect(cspHeaderMatch?.[1]).toContain(PUBLIC_PREPAINT_THEME_SCRIPT_HASH);
+    expect(cspHeaderMatch?.[1]).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+  });
+
   it('gates unsafe-eval and loopback connect-src strictly to development and ignores malformed nonces', () => {
     const devCsp = buildContentSecurityPolicy({ isDev: true, nonce: 'bad;nonce' });
-    expect(devCsp).toContain("script-src 'self' 'unsafe-eval' https://challenges.cloudflare.com;");
+    expect(devCsp).toContain(
+      `script-src 'self' ${PUBLIC_PREPAINT_THEME_SCRIPT_HASH} 'unsafe-eval' https://challenges.cloudflare.com;`
+    );
     expect(devCsp).not.toContain("'nonce-");
     expect(devCsp).not.toContain("'strict-dynamic'");
     expect(devCsp).toContain('ws: wss: http://localhost:* http://127.0.0.1:*');
 
     const fallbackProdCsp = buildContentSecurityPolicy({ isDev: false });
-    expect(fallbackProdCsp).toContain("script-src 'self' https://challenges.cloudflare.com;");
+    expect(fallbackProdCsp).toContain(
+      `script-src 'self' ${PUBLIC_PREPAINT_THEME_SCRIPT_HASH} https://challenges.cloudflare.com;`
+    );
     expect(fallbackProdCsp).not.toContain("'nonce-");
     expect(fallbackProdCsp).not.toContain("'unsafe-eval'");
   });

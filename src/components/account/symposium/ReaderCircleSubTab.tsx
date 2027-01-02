@@ -100,10 +100,10 @@ export const ReaderCircleSubTab: React.FC<ReaderCircleSubTabProps> = ({
               className="font-mono text-xs"
             >
               {copiedSanctuary ? (
-                <>
+                <span role="status" aria-live="polite" className="inline-flex items-center">
                   <Check className="w-3.5 h-3.5 mr-1 text-success" aria-hidden="true" />
                   <span>Copied!</span>
-                </>
+                </span>
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5 mr-1" aria-hidden="true" />

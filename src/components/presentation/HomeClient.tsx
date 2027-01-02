@@ -72,6 +72,7 @@ import { useTouchDevice } from '@/hooks/useTouchDevice';
 import { usePerformanceTier } from '@/hooks/usePerformanceTier';
 import { useScrollDirection } from '@/hooks/useScrollDirection';
 import { useReaderStore } from '@/stores/useReaderStore';
+import { useAnnotationStore } from '@/stores/useAnnotationStore';
 import { useBookshelfStore } from '@/stores/useBookshelfStore';
 import {
   usePreferencesStore,
@@ -130,6 +131,8 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
   const shelfFavoriteBooks = useBookshelfStore((s) => s.favoriteBooks);
   const shelfBookRatings = useBookshelfStore((s) => s.bookRatings);
   const shelfBookStatuses = useBookshelfStore((s) => s.bookStatuses);
+  const bookmarksCount = useReaderStore((s) => Object.keys(s.readingPositions).length);
+  const annotationsCount = useAnnotationStore((s) => s.annotations.length);
   const rawBookshelfViewMode = usePreferencesStore((s) => s.bookshelfViewMode);
   const setStoredBookshelfViewMode = usePreferencesStore((s) => s.setBookshelfViewMode);
   const setBookshelfViewMode = useCallback(
@@ -620,16 +623,27 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
       )}
 
       <main
-        className="flex-1 transition-all duration-300 touch-pan-y overflow-x-clip"
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 transition-all duration-300 touch-pan-y overflow-x-clip focus:outline-hidden"
       >
         {activeView === 'catalog' && (!isOffline || resolvedOfflineBooks.length > 0) && (
           <HeroSearch
             search={search}
-            onSearchChange={handleSearchChange}
+            onSearchChange={(val) => {
+              handleSearchChange(val);
+              if (val) scrollToCatalogSection();
+            }}
             selectedTopic={topic}
-            onTopicChange={handleTopicChange}
+            onTopicChange={(nextTopic) => {
+              handleTopicChange(nextTopic);
+              scrollToCatalogSection();
+            }}
             selectedLanguage={language}
-            onLanguageChange={handleLanguageChange}
+            onLanguageChange={(nextLang) => {
+              handleLanguageChange(nextLang);
+              scrollToCatalogSection();
+            }}
             featuredBook={isOffline && resolvedOfflineBooks.length > 0 ? resolvedOfflineBooks[0] : undefined}
             onReadFeaturedBook={(featured) => {
               const { bookPayload, bookId } = resolveFeaturedBookPayload(
@@ -697,6 +711,10 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
             />
           ) : activeView === 'catalog' && isOffline && resolvedOfflineBooks.length === 0 ? (
             <CatalogOfflineView
+              savedCount={savedBooks.length}
+              favoriteCount={favoriteBookIds.length}
+              bookmarksCount={bookmarksCount}
+              annotationsCount={annotationsCount}
               onNavigateView={(view) => {
                 if (view === 'catalog') {
                   clearTransition();
@@ -716,12 +734,46 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
               id="catalog-section"
               className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${
                 activeView === 'catalog' ? 'pt-6 sm:pt-12 pb-8 sm:pb-12' : 'py-6 sm:py-12'
-              } scroll-mt-16 sm:scroll-mt-20 [overflow-anchor:none]`}
+              } scroll-mt-20 sm:scroll-mt-32 [overflow-anchor:none]`}
             >
+              {activeView === 'catalog' && toolbarChips.length > 0 && (
+                <div
+                  data-testid="mobile-active-filter-chips"
+                  data-no-swipe
+                  className="sm:hidden mb-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
+                >
+                  {toolbarChips.map((chip) => (
+                    <span
+                      key={chip.id}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-muted text-foreground border border-border shrink-0"
+                    >
+                      <span>{chip.label}</span>
+                      <button
+                        type="button"
+                        onClick={chip.onRemove}
+                        className="hover:text-destructive rounded-full p-0.5 shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+                        aria-label={`Remove filter ${chip.label}`}
+                        title={`Remove filter: ${chip.label}`}
+                      >
+                        <span aria-hidden="true">×</span>
+                      </button>
+                    </span>
+                  ))}
+                  {toolbarChips.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={handleResetAllFiltersWithScroll}
+                      className="text-xs font-mono text-primary hover:underline px-1.5 py-1 shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+                    >
+                      Clear all
+                    </button>
+                  )}
+                </div>
+              )}
               {activeView === 'catalog' && isOffline && (
                 <div
                   data-testid="catalog-offline-downloaded-banner"
-                  className="mb-6 flex items-center justify-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs sm:text-sm font-medium text-amber-600 dark:text-amber-400"
+                  className="mb-6 flex items-center justify-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs sm:text-sm font-medium text-amber-800 dark:text-amber-300 sepia:text-amber-300"
                 >
                   <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>
@@ -1011,7 +1063,7 @@ function HomeContent({ initialCatalogData = null }: HomeClientProps) {
         );
       })()}
 
-      <Footer />
+      <Footer hasFloatingDock />
     </div>
   );
 }

@@ -30,12 +30,14 @@ describe('GlobalError Component', () => {
 
     render(<GlobalError error={testError} reset={resetMock} />);
 
+    expect(screen.getByRole('alert')).toHaveAttribute('id', 'main-content');
     expect(screen.getByRole('heading', { name: /critical library error/i })).toBeInTheDocument();
     expect(screen.getByText(/critical system fault at the root level/i)).toBeInTheDocument();
     expect(consoleErrorSpy).toHaveBeenCalledWith('[AppRouter:RootLayoutFault]', testError);
 
     const reloadButton = screen.getByRole('button', { name: /reload sanctuary/i });
     expect(reloadButton).toBeInTheDocument();
+    expect(reloadButton).toHaveAttribute('type', 'button');
 
     fireEvent.click(reloadButton);
     expect(resetMock).toHaveBeenCalledTimes(1);

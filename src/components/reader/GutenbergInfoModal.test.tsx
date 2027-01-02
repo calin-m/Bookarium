@@ -30,6 +30,7 @@ describe('GutenbergInfoModal', () => {
       />
     );
 
+    expect(screen.getByRole('dialog', { name: 'Pride and Prejudice' })).toBeInTheDocument();
     expect(screen.getByText('Pride and Prejudice')).toBeInTheDocument();
     expect(screen.getByText('by Jane Austen')).toBeInTheDocument();
     expect(screen.getByText('#1342')).toBeInTheDocument();

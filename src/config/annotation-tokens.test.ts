@@ -38,7 +38,10 @@ describe('annotation-tokens', () => {
       expect(theme.cardTintHex).toMatch(/^#[0-9a-f]{6}$/i);
       expect(theme.drawerCardClass).toContain('border-l-');
       expect(theme.surfaceHighlightClass).toContain('border-b-2');
+      expect(theme.surfaceHighlightClass).toContain('sepia:bg-');
+      expect(theme.surfaceHighlightClass).toContain('sepia:hover:bg-');
       expect(theme.overlapRingClass).toContain('ring-');
+      expect(theme.overlapRingClass).toContain('sepia:ring-');
     }
   });
 
@@ -51,8 +54,11 @@ describe('annotation-tokens', () => {
     expect(BOOKMARK_DRAWER_TOKEN.label).toBe('Bookmark');
     expect(BOOKMARK_DRAWER_TOKEN.dotClass).toContain('bg-primary');
     expect(BOOKMARK_DRAWER_TOKEN.pillActiveClass).toContain('border-primary-');
+    expect(BOOKMARK_DRAWER_TOKEN.pillActiveClass).toContain('sepia:bg-amber-900/40');
     expect(BOOKMARK_DRAWER_TOKEN.badgeClass).toContain('bg-primary-');
+    expect(BOOKMARK_DRAWER_TOKEN.badgeClass).toContain('sepia:text-amber-200');
     expect(BOOKMARK_DRAWER_TOKEN.drawerCardClass).toContain('border-l-primary-');
+    expect(BOOKMARK_DRAWER_TOKEN.drawerCardClass).toContain('sepia:border-l-amber-400');
     expect(BOOKMARK_DRAWER_TOKEN.jumpLinkClass).toContain('text-primary');
     expect(BOOKMARK_DRAWER_TOKEN.quoteHoverUnderlineClass).toContain('decoration-primary/');
     expect(BOOKMARK_DRAWER_TOKEN.surfacePulseRingClass).toContain('ring-primary/');
@@ -62,6 +68,7 @@ describe('annotation-tokens', () => {
 
   it('exports FELLOW_NOTEBOOK_CARD_TOKEN outside ANNOTATION_COLOR_CONFIG', () => {
     expect(FELLOW_NOTEBOOK_CARD_TOKEN.borderClass).toContain('border-l-amber-');
+    expect(FELLOW_NOTEBOOK_CARD_TOKEN.borderClass).toContain('sepia:border-l-amber-400');
     expect(FELLOW_NOTEBOOK_CARD_TOKEN.cardTintHex).toMatch(/^#[0-9a-f]{6}$/i);
     expect(Object.keys(ANNOTATION_COLOR_CONFIG)).not.toContain('fellow');
     expect(ANNOTATION_COLOR_LIST.map((c) => c.id as string)).not.toContain('fellow');

@@ -13,6 +13,8 @@ import { ROUTES } from '@/config/routes';
 import { SITE_CONFIG } from '@/config/site-config';
 import { serializeJsonLd } from '@/lib/csp';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { BackToTop } from '@/components/ui/BackToTop';
+import { PublicThemeToggleButton } from '@/components/layout/PublicShellClient';
 import { Footer } from '@/components/presentation/Footer';
 
 const DIRECTORY_PILL_LINKS = [
@@ -61,11 +63,17 @@ export function DiscoveryDirectoryShell({
 
       <div className="min-h-dvh flex flex-col justify-between bg-background text-foreground transition-colors duration-theme">
         <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-md">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[10025] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-primary focus:text-primary-foreground focus:font-mono focus:text-xs focus:font-bold focus:shadow-lg focus:outline-hidden focus:ring-2 focus:ring-ring"
+          >
+            Skip to main content
+          </a>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
             <Link
               href={ROUTES.HOME}
               prefetch={false}
-              className="inline-flex items-center gap-2 hover:opacity-90 transition-opacity"
+              className="inline-flex items-center gap-2 hover:opacity-90 transition-opacity focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
             >
               <BrandLogo idPrefix={brandLogoIdPrefix} className="w-6 h-6" />
               <span className="text-lg font-serif font-bold tracking-tight">
@@ -75,12 +83,12 @@ export function DiscoveryDirectoryShell({
 
             <nav
               aria-label="Discovery directory navigation"
-              className="flex items-center gap-4 text-xs font-mono uppercase tracking-wider"
+              className="flex flex-wrap items-center gap-2.5 sm:gap-4 text-xs font-mono uppercase tracking-wider"
             >
               <Link
                 href={ROUTES.HOME}
                 prefetch={false}
-                className="text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
+                className="text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
               >
                 <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Back to Catalog</span>
@@ -88,16 +96,26 @@ export function DiscoveryDirectoryShell({
               <Link
                 href={ROUTES.COMPENDIUM}
                 prefetch={false}
-                className="text-foreground hover:text-primary transition-colors"
+                className="text-foreground hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
               >
                 Compendium
               </Link>
+              <Link
+                href={`${ROUTES.HOME}?auth=sign_in`}
+                prefetch={false}
+                className="text-foreground hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+              >
+                Sign In
+              </Link>
+              <PublicThemeToggleButton />
             </nav>
           </div>
         </header>
 
         <main
-          className={`flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 ${mainSpacingClass}`}
+          id="main-content"
+          tabIndex={-1}
+          className={`flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 focus:outline-hidden ${mainSpacingClass}`}
         >
           <section className={`${heroSpacingClass} pb-6 border-b border-border`}>
             <p className="text-[11px] font-mono uppercase tracking-widest text-primary font-semibold">
@@ -127,6 +145,7 @@ export function DiscoveryDirectoryShell({
         </main>
 
         <Footer />
+        <BackToTop />
       </div>
     </>
   );

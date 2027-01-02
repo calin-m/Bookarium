@@ -18,11 +18,11 @@ import type {
 
 export const CHART_SLICE_COLORS = [
   'var(--primary)',
-  'color-mix(in srgb, var(--primary) 68%, var(--foreground))',
-  'color-mix(in srgb, var(--primary) 42%, var(--muted-foreground))',
-  'color-mix(in srgb, var(--foreground) 55%, var(--muted))',
-  'var(--muted-foreground)',
-  'color-mix(in srgb, var(--primary) 30%, var(--foreground))',
+  '#10b981',
+  '#0ea5e9',
+  '#8b5cf6',
+  '#f43f5e',
+  '#64748b',
 ];
 
 export interface StatsKpiCardProps {
@@ -400,7 +400,7 @@ export const ClearanceMetersCard: React.FC<ClearanceMetersCardProps> = ({
             </span>
           </div>
           <div
-            className="h-2 rounded-full bg-muted overflow-hidden flex"
+            className="h-2 rounded-full bg-muted overflow-hidden flex gap-0.5"
             role="img"
             aria-label={`${meter.label}: ${meter.clearedCount} cleared, ${meter.restrictedCount} restricted out of ${meter.totalCount} total`}
           >

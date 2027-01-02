@@ -5,6 +5,7 @@ import { Bookmark } from 'lucide-react';
 
 export interface ReaderRowBookmarkProps {
   bookmarkElRef?: React.RefObject<HTMLDivElement | null>;
+  side?: 'left' | 'right';
   effectiveStartRow: number;
   effectiveEndRow: number;
   bookmarkSpanRows: number;
@@ -20,6 +21,7 @@ export interface ReaderRowBookmarkProps {
 
 export const ReaderRowBookmark: React.FC<ReaderRowBookmarkProps> = ({
   bookmarkElRef,
+  side = 'left',
   effectiveStartRow,
   effectiveEndRow,
   bookmarkSpanRows,
@@ -33,14 +35,32 @@ export const ReaderRowBookmark: React.FC<ReaderRowBookmarkProps> = ({
   onEmitRowChange,
 }) => {
   const lastPointerDownAtRef = useRef<number>(0);
+  const isRightSide = side === 'right';
 
   const isSynthesizedAfterPointer = () => {
     const elapsed = Date.now() - lastPointerDownAtRef.current;
     return lastPointerDownAtRef.current > 0 && elapsed < 100;
   };
 
+  const bookmarkAnnouncement =
+    effectiveStartRow > 0
+      ? effectiveEndRow > effectiveStartRow
+        ? `Bookmark at lines ${effectiveStartRow + 1} to ${effectiveEndRow + 1}`
+        : `Bookmark at line ${effectiveStartRow + 1}`
+      : '';
+
   return (
     <>
+      <span
+        className="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="reader-bookmark-live-status"
+      >
+        {bookmarkAnnouncement}
+      </span>
+
       {/* Click-to-Snap Margin Rail */}
       <div
         data-testid="reader-bookmark-rail"
@@ -51,7 +71,9 @@ export const ReaderRowBookmark: React.FC<ReaderRowBookmarkProps> = ({
           e.stopPropagation();
           onEmitRowChange(computeRowFromClientY(e.clientY));
         }}
-        className="absolute right-full mr-0 top-0 bottom-0 w-10 sm:w-12 z-10 cursor-pointer group/rail select-none"
+        className={`absolute top-0 bottom-0 w-10 sm:w-12 z-10 cursor-pointer group/rail select-none ${
+          isRightSide ? 'left-full ml-0' : 'right-full mr-0'
+        }`}
       >
         <div className="mx-auto h-full w-px bg-transparent group-hover/rail:bg-primary/20 transition-colors" />
       </div>
@@ -127,12 +149,16 @@ export const ReaderRowBookmark: React.FC<ReaderRowBookmarkProps> = ({
         <div
           data-testid="reader-bookmark-tab"
           data-prevent-swipe
-          className={`pointer-events-auto absolute right-full mr-0.5 sm:mr-2 origin-right top-1/2 -translate-y-1/2 flex items-center justify-center p-1 sm:p-1.5 rounded-l-md rounded-r-xs border transition-all cursor-grab active:cursor-grabbing backdrop-blur-xs shadow-2xs after:absolute after:-top-1.5 after:-bottom-1.5 after:left-0 sm:after:-left-1 after:-right-2 after:content-[''] ${
+          className={`pointer-events-auto absolute top-1/2 -translate-y-1/2 flex items-center justify-center p-1 sm:p-1.5 border transition-all cursor-grab active:cursor-grabbing backdrop-blur-xs shadow-2xs after:absolute after:-top-1.5 after:-bottom-1.5 after:content-[''] group-focus-visible/bookmark:opacity-100 group-focus-visible/bookmark:ring-2 group-focus-visible/bookmark:ring-primary ${
+            isRightSide
+              ? 'left-full ml-0.5 sm:ml-2 origin-left rounded-r-md rounded-l-xs after:-left-2 after:right-0 sm:after:-right-1'
+              : 'right-full mr-0.5 sm:mr-2 origin-right rounded-l-md rounded-r-xs after:left-0 sm:after:-left-1 after:-right-2'
+          } ${
             isDraggingBookmark
               ? 'bg-primary text-primary-foreground border-primary scale-110 opacity-100 shadow-md'
               : isBookmarkActive
                 ? 'bg-primary/25 hover:bg-primary text-primary hover:text-primary-foreground border-primary/40 hover:border-primary opacity-35 hover:opacity-100 group-hover/bookmark:opacity-100 scale-100 hover:scale-105'
-                : 'bg-card/75 text-primary border-primary/30 opacity-60 sm:opacity-50 hover:!opacity-100 group-hover/bookmark:opacity-90 group-focus-visible/bookmark:opacity-100 group-focus-visible/bookmark:ring-2 group-focus-visible/bookmark:ring-primary'
+                : 'bg-card/75 text-primary border-primary/30 opacity-60 sm:opacity-50 hover:!opacity-100 group-hover/bookmark:opacity-90'
           }`}
         >
           <Bookmark className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current shrink-0" />
@@ -143,7 +169,7 @@ export const ReaderRowBookmark: React.FC<ReaderRowBookmarkProps> = ({
           data-testid="reader-bookmark-guide-line"
           className={`w-full h-full rounded-xs border-b transition-opacity duration-150 ${
             isBookmarkActive
-              ? 'opacity-100 border-primary/45 bg-primary/[0.04] dark:bg-primary/[0.08]'
+              ? 'opacity-100 border-primary/45 bg-primary/[0.04] dark:bg-primary/[0.08] sepia:bg-primary/[0.08]'
               : 'opacity-0 border-transparent bg-transparent'
           }`}
         />

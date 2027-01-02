@@ -271,7 +271,7 @@ describe('BookPreviewModal component', () => {
     });
 
     expect(screen.getByRole('radiogroup', { name: /rate/i })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: /reading status selector/i })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: /reading status selector/i })).toBeInTheDocument();
 
     rerender(
       <QueryClientProvider client={createTestQueryClient()}>
@@ -285,7 +285,7 @@ describe('BookPreviewModal component', () => {
     );
 
     expect(screen.getByRole('radiogroup', { name: /rate/i })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: /reading status selector/i })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: /reading status selector/i })).toBeInTheDocument();
   });
 
   it('does not render curation controls in catalog view even if book is saved or has ratings in store', () => {

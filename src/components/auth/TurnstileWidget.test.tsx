@@ -142,6 +142,7 @@ describe('TurnstileWidget', () => {
 
       fireEvent.click(screen.getByTestId('trigger-script-error'));
       expect(onLoadError).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId('turnstile-widget-container-retry')).toBeInTheDocument();
 
       unmount();
       expect(removeMock).toHaveBeenCalled();

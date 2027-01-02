@@ -12,6 +12,7 @@ import React, { useMemo, useRef } from 'react';
 import type { ReaderTheme } from '@/stores/useReaderStore';
 import type { FellowAnnotation } from '@/stores/useAnnotationStore';
 import { getReaderTheme } from '@/config/reader-themes';
+import { resolveAccessibleScrollBehavior } from '@/lib/scroll-utils';
 import { ANNOTATION_COLOR_CONFIG } from '@/config/annotation-tokens';
 import { MAX_ARCHIVE_DOM_DEPTH, type EpubNode } from '@/lib/epub/epub-reader';
 import {
@@ -89,15 +90,15 @@ function collectDomProseText(nodes: EpubNode[]): string {
 }
 
 const PROSE_TAG_CLASS_MAP: Record<string, string> = {
-  h1: 'text-2xl sm:text-3xl font-bold tracking-tight mt-6 mb-4 text-center',
-  h2: 'text-xl sm:text-2xl font-bold tracking-tight mt-6 mb-3',
-  h3: 'text-lg sm:text-xl font-semibold mt-5 mb-2.5',
-  h4: 'text-base sm:text-lg font-semibold mt-4 mb-2',
-  h5: 'text-base font-semibold mt-3 mb-1.5',
-  h6: 'text-sm font-semibold uppercase tracking-wider mt-3 mb-1.5',
+  h1: 'text-[1.75em] font-bold tracking-tight mt-6 mb-4 text-center',
+  h2: 'text-[1.45em] font-bold tracking-tight mt-6 mb-3',
+  h3: 'text-[1.25em] font-semibold mt-5 mb-2.5',
+  h4: 'text-[1.12em] font-semibold mt-4 mb-2',
+  h5: 'text-[1.05em] font-semibold mt-3 mb-1.5',
+  h6: 'text-[0.95em] font-semibold uppercase tracking-wider mt-3 mb-1.5',
   p: 'mb-4',
   blockquote: 'my-4 pl-4 border-l-2 border-primary/40 italic opacity-90',
-  pre: 'my-4 p-3 rounded-lg bg-muted/40 font-mono text-xs overflow-x-auto',
+  pre: 'my-4 p-3 rounded-lg bg-muted/40 font-mono text-[0.85em] overflow-x-auto',
   code: 'font-mono text-[0.9em] px-1 py-0.5 rounded bg-muted/40',
   ul: 'my-4 pl-6 list-disc space-y-1',
   ol: 'my-4 pl-6 list-decimal space-y-1',
@@ -105,12 +106,12 @@ const PROSE_TAG_CLASS_MAP: Record<string, string> = {
   dt: 'font-semibold',
   dd: 'pl-4 mb-2',
   hr: 'my-6 border-t border-current/20',
-  table: 'my-5 w-full border-collapse text-sm overflow-x-auto block',
+  table: 'my-5 w-full border-collapse text-[0.9em] overflow-x-auto block',
   th: 'border border-current/20 px-2.5 py-1.5 font-semibold text-left bg-muted/30',
   td: 'border border-current/20 px-2.5 py-1.5 align-top',
-  caption: 'text-xs font-mono uppercase tracking-wider opacity-75 mb-2',
+  caption: 'text-[0.82em] font-mono uppercase tracking-wider opacity-75 mb-2',
   figure: 'my-6 flex flex-col items-center text-center',
-  figcaption: 'mt-2 text-xs italic opacity-75 max-w-prose',
+  figcaption: 'mt-2 text-[0.85em] italic opacity-75 max-w-prose',
   a: 'underline decoration-primary/50 underline-offset-2 hover:text-primary',
   sup: 'text-[0.72em] align-super',
   sub: 'text-[0.72em] align-sub',
@@ -185,7 +186,12 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const domProseText = useMemo(() => collectDomProseText(nodes), [nodes]);
   const speechHighlightClass = getReaderTheme(theme).speechHighlight;
-  const isDarkTheme = theme === 'dark';
+  const illustrationBackingClass =
+    theme === 'sepia'
+      ? 'bg-[#f7efe2] text-[#2b1d16]'
+      : theme === 'dark'
+        ? 'bg-[#fcfbf9] text-[#1f1b18]'
+        : '';
 
   const cleanSpans = useMemo(
     () =>
@@ -218,7 +224,7 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
       return rawSlice;
     }
     const nestedContrastClass = isInsideAnnotation
-      ? 'ring-1 ring-inset ring-primary-600/45 dark:ring-primary-400/45 font-medium'
+      ? 'ring-1 ring-inset ring-primary-600/45 dark:ring-primary-400/45 sepia:ring-amber-400/45 font-medium'
       : '';
 
     return (
@@ -279,9 +285,9 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
       const isFellowOnly = Boolean(span.fellowAnnotation && !span.selfAnnotation);
       const hasOverlap = Boolean(span.selfAnnotation && span.fellowAnnotation);
       const highlightClass = isFellowOnly
-        ? 'bg-amber-500/15 border-b-2 border-dashed border-amber-600/75 dark:border-amber-400/75 rounded-xs px-0.5 cursor-pointer transition-colors hover:bg-amber-500/25 text-inherit'
+        ? 'bg-amber-500/15 border-b-2 border-dashed border-amber-600/75 dark:border-amber-400/75 sepia:border-amber-400/75 rounded-xs px-0.5 cursor-pointer transition-colors hover:bg-amber-500/25 text-inherit'
         : hasOverlap
-          ? 'py-[3.5px] px-0.5 bg-amber-500/20 dark:bg-amber-500/25 border-b-2 border-dashed border-amber-600/85 dark:border-amber-400/85 rounded-xs cursor-pointer transition-colors text-inherit'
+          ? 'py-[3.5px] px-0.5 bg-amber-500/20 dark:bg-amber-500/25 sepia:bg-amber-500/25 border-b-2 border-dashed border-amber-600/85 dark:border-amber-400/85 sepia:border-amber-400/85 rounded-xs cursor-pointer transition-colors text-inherit'
           : colorConfig.surfaceHighlightClass;
 
       const isFinalSpanSegment = sliceStart + segEnd >= span.end && Boolean(span.isFellowEnd);
@@ -293,6 +299,20 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
         true
       );
 
+      const openHighlight = (targetEl: HTMLElement) => {
+        const rect = targetEl.getBoundingClientRect();
+        const pos = {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left + rect.width / 2,
+        };
+        if (hasOverlap && span.selfAnnotation && span.fellowAnnotation) {
+          onSelectAnnotation?.(span.selfAnnotation, pos, span.fellowAnnotation);
+        } else {
+          onSelectAnnotation?.(span.annotation, pos);
+        }
+      };
+
       parts.push(
         <mark
           key={`${keyPrefix}-ann-${span.annotation.id}-${idx}`}
@@ -301,23 +321,29 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
           data-annotation-color={span.annotation.color}
           data-fellow-username={span.fellowAnnotation?.fellowUsername}
           data-fellow-display-name={span.fellowAnnotation?.fellowDisplayName}
-          className={highlightClass}
+          role="button"
+          tabIndex={0}
+          aria-label={
+            isFellowOnly
+              ? 'View fellow highlight'
+              : hasOverlap
+                ? 'View your highlight and fellow note'
+                : 'Edit highlight'
+          }
+          className={`${highlightClass} focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary`}
           onClick={(e) => {
             e.stopPropagation();
             const sel = typeof window !== 'undefined' ? window.getSelection() : null;
             if (sel && !sel.isCollapsed && sel.toString().trim().length >= 2) {
               return;
             }
-            const rect = e.currentTarget.getBoundingClientRect();
-            const pos = {
-              top: rect.top,
-              bottom: rect.bottom,
-              left: rect.left + rect.width / 2,
-            };
-            if (hasOverlap && span.selfAnnotation && span.fellowAnnotation) {
-              onSelectAnnotation?.(span.selfAnnotation, pos, span.fellowAnnotation);
-            } else {
-              onSelectAnnotation?.(span.annotation, pos);
+            openHighlight(e.currentTarget);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              openHighlight(e.currentTarget);
             }
           }}
         >
@@ -406,7 +432,7 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
     }
 
     if (tag === 'img') {
-      const darkBacking = isDarkTheme ? 'bg-[#fcfbf9] p-1.5 rounded-md' : '';
+      const darkBacking = illustrationBackingClass ? `${illustrationBackingClass} p-1.5 rounded-md` : '';
       props.className = node.inlineEquation
         ? `inline-block align-middle max-h-12 w-auto mx-0.5 select-none ${darkBacking}`
         : `max-w-full h-auto mx-auto my-3 rounded-lg select-none ${darkBacking}`;
@@ -417,10 +443,18 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
     }
 
     if (tag === 'svg' || tag === 'math') {
-      const darkBacking = isDarkTheme ? 'bg-[#fcfbf9] text-[#1f1b18] p-2 rounded-lg' : '';
+      const darkBacking = illustrationBackingClass ? `${illustrationBackingClass} p-2 rounded-lg` : '';
       props.className = `max-w-full h-auto select-none ${darkBacking}`;
+    } else if (tag === 'a') {
+      if (props.href) {
+        props.className = PROSE_TAG_CLASS_MAP.a;
+      }
     } else if (PROSE_TAG_CLASS_MAP[tag]) {
       props.className = PROSE_TAG_CLASS_MAP[tag];
+    }
+
+    if (props.id) {
+      props.className = `${String(props.className || '')} scroll-mt-28 sm:scroll-mt-36`.trim();
     }
 
     if (tag === 'a' && typeof node.attrs.href === 'string' && node.attrs.href.startsWith('#')) {
@@ -441,7 +475,7 @@ export const EpubContentRenderer: React.FC<EpubContentRendererProps> = ({
         if (typeof document !== 'undefined' && !isDifferentDoc) {
           const targetEl = document.getElementById(targetId);
           if (targetEl && containerRef.current?.contains(targetEl)) {
-            targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            targetEl.scrollIntoView({ behavior: resolveAccessibleScrollBehavior('smooth'), block: 'start' });
             return;
           }
         }

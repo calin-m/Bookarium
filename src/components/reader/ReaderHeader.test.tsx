@@ -491,10 +491,12 @@ describe('ReaderHeader', () => {
     const { container, rerender } = render(<ReaderHeader {...defaultProps} isHidden={false} />);
     const headerEl = container.querySelector('header');
     expect(headerEl).toHaveAttribute('data-bars-hidden', 'false');
+    expect(headerEl).not.toHaveAttribute('inert');
     expect(headerEl).toHaveClass('fixed', 'top-0', 'inset-x-0', 'translate-y-0');
 
     rerender(<ReaderHeader {...defaultProps} isHidden={true} />);
     expect(headerEl).toHaveAttribute('data-bars-hidden', 'true');
+    expect(headerEl).toHaveAttribute('inert');
     expect(headerEl).toHaveClass('fixed', 'top-0', 'inset-x-0', '-translate-y-full', 'opacity-0', 'pointer-events-none');
   });
 

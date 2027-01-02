@@ -170,7 +170,7 @@ export default async function AuthVerifyPage({ searchParams }: VerifyPageProps) 
                 data-testid="active-session-warning"
                 className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-sans text-foreground flex items-start gap-2.5"
               >
-                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 sepia:text-amber-300 shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
                   You are already signed in on this browser. Continuing will replace your active
                   session if this email link belongs to a different account.

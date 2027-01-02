@@ -274,12 +274,13 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
         <div className="space-y-6">
           {/* Theme Atmosphere */}
           <div className="space-y-3">
-            <label className="text-xs font-mono text-foreground font-bold block">
+            <span className="text-xs font-mono text-foreground font-bold block">
               Default Reading Atmosphere & Theme
-            </label>
-            <div className="grid grid-cols-3 gap-3">
+            </span>
+            <div className="grid grid-cols-3 gap-3" role="group" aria-label="Default Reading Atmosphere and Theme">
               <button
                 type="button"
+                aria-pressed={theme === 'light'}
                 onClick={() => onThemeChange('light')}
                 className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-mono font-bold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
                   theme === 'light'
@@ -293,10 +294,11 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
 
               <button
                 type="button"
+                aria-pressed={theme === 'sepia'}
                 onClick={() => onThemeChange('sepia')}
                 className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-mono font-bold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
                   theme === 'sepia'
-                    ? 'bg-amber-500/15 border-amber-500 text-amber-500 dark:text-amber-400 shadow-xs'
+                    ? 'bg-primary/15 border-primary text-primary shadow-xs'
                     : 'bg-muted/30 border-border hover:bg-muted text-muted-foreground'
                 }`}
               >
@@ -306,6 +308,7 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
 
               <button
                 type="button"
+                aria-pressed={theme === 'dark'}
                 onClick={() => onThemeChange('dark')}
                 className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-mono font-bold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
                   theme === 'dark'
@@ -322,17 +325,18 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
           {/* Navigation Sticky Mode */}
           <div className="space-y-3 pt-4 border-t border-border">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-              <label className="text-xs font-mono text-foreground font-bold block">
+              <span className="text-xs font-mono text-foreground font-bold block">
                 Navigation & Sticky Scroll
-              </label>
+              </span>
               <span className="text-[11px] font-mono text-muted-foreground">
                 {stickyScrollEnabled ? 'Smart Auto-Hide Active' : 'Always Fixed Active'}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="group" aria-label="Navigation and Sticky Scroll">
               <button
                 type="button"
+                aria-pressed={stickyScrollEnabled}
                 onClick={() => onStickyScrollChange(true)}
                 className={`flex flex-col items-start gap-1.5 p-4 rounded-xl border text-left transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
                   stickyScrollEnabled
@@ -353,6 +357,7 @@ export const AccountPreferencesSection: React.FC<AccountPreferencesSectionProps>
 
               <button
                 type="button"
+                aria-pressed={!stickyScrollEnabled}
                 onClick={() => onStickyScrollChange(false)}
                 className={`flex flex-col items-start gap-1.5 p-4 rounded-xl border text-left transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
                   !stickyScrollEnabled

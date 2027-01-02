@@ -33,7 +33,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({
     <Component
       aria-hidden="true"
       className={cn(
-        'bg-muted/75 dark:bg-muted/50 animate-pulse motion-reduce:animate-none',
+        'bg-muted/75 dark:bg-muted/50 sepia:bg-muted/50 animate-pulse motion-reduce:animate-none',
         VARIANT_CLASSES[variant],
         className
       )}

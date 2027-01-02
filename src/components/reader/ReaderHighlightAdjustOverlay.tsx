@@ -92,6 +92,19 @@ export const ReaderHighlightAdjustOverlay: React.FC<ReaderHighlightAdjustOverlay
     };
   }, [occurrenceCount, isMaxLengthReached]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleWindowKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onCancel();
+    };
+    window.addEventListener('keydown', handleWindowKeyDown);
+    return () => window.removeEventListener('keydown', handleWindowKeyDown);
+  }, [onCancel]);
+
   const lastTouchPointerRef = useRef<{ edge: 'start' | 'end'; at: number } | null>(null);
   const trimmedLen = draftText.trim().length;
   const isLengthValid =

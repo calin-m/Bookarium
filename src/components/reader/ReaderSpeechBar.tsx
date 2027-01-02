@@ -19,6 +19,7 @@ import { SpeechVoiceAndSpeedControls } from './SpeechVoiceAndSpeedControls';
 
 export interface ReaderSpeechBarProps {
   speech?: UseReaderSpeechReturn;
+  isSupported?: boolean;
   isOpen: boolean;
   onClose: () => void;
   isDrawerOpen?: boolean;
@@ -55,6 +56,7 @@ export interface ReaderSpeechBarProps {
  */
 export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
   speech,
+  isSupported = speech?.isSupported ?? true,
   isOpen,
   onClose,
   isDrawerOpen = false,
@@ -124,6 +126,16 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
 
   const dragTopLimit =
     typeof window !== 'undefined' ? -Math.max(window.innerHeight - 180, 200) : -450;
+
+  const statusAnnouncement = !isSupported
+    ? 'Read Aloud is not supported in this browser.'
+    : isPlaying
+      ? totalSentences > 0
+        ? `Playing sentence ${currentSentenceIndex + 1} of ${totalSentences}`
+        : 'Read Aloud playing'
+      : isPaused
+        ? 'Read Aloud paused'
+        : '';
 
   return (
     <AnimatePresence>
@@ -214,6 +226,36 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
         aria-label="Read Aloud Narration Controls"
         data-testid="reader-speech-bar"
       >
+        <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {statusAnnouncement}
+        </span>
+        {!isSupported ? (
+          <div
+            role="status"
+            data-testid="speech-unsupported-notice"
+            className={cn(
+              'w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border shadow-2xl backdrop-blur-md text-xs font-mono',
+              activeTheme.drawerBg,
+              activeTheme.border
+            )}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Headphones className={cn('w-4 h-4 shrink-0', activeTheme.iconAccent)} aria-hidden="true" />
+              <span>Read Aloud is not supported in this browser.</span>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Read Aloud"
+              className={cn(
+                'p-1.5 min-w-7 min-h-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0',
+                activeTheme.drawerHover
+              )}
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
         <AnimatePresence initial={false} mode="wait">
           {isEffectiveMinimized ? (
             /* ========================================================================= */
@@ -344,7 +386,7 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -4, scale: 0.95 }}
                   transition={{ duration: 0.15 }}
-                  className="flex items-center justify-center gap-1.5 px-3 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-[10px] font-mono font-semibold text-red-600 dark:text-red-400 backdrop-blur-xs shadow-xs"
+                  className="flex items-center justify-center gap-1.5 px-3 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-[10px] font-mono font-semibold text-red-700 dark:text-red-400 sepia:text-red-300 backdrop-blur-xs shadow-xs"
                   data-testid="drag-threshold-cue-close"
                 >
                   <X className="w-3 h-3" />
@@ -384,7 +426,7 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
                     'w-10 h-1.5 rounded-full transition-all duration-200',
                     isThresholdReached
                       ? 'bg-primary w-14 opacity-100'
-                      : 'bg-stone-300 dark:bg-stone-700 opacity-60 hover:opacity-100'
+                      : 'bg-stone-300 dark:bg-stone-700 sepia:bg-[#5c4030] opacity-60 hover:opacity-100'
                   )}
                 />
               </div>
@@ -476,6 +518,11 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
 
               {/* Linear Progress Bar */}
               <div
+                role="progressbar"
+                aria-label="Read aloud progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progressPercent}
                 className={cn(
                   'w-full h-1 rounded-full overflow-hidden',
                   theme === 'sepia' ? 'bg-[#462e22]' : 'bg-stone-200 dark:bg-stone-800'
@@ -538,6 +585,7 @@ export const ReaderSpeechBar: React.FC<ReaderSpeechBarProps> = ({
             </motion.div>
           )}
         </AnimatePresence>
+        )}
       </motion.aside>
       )}
     </AnimatePresence>

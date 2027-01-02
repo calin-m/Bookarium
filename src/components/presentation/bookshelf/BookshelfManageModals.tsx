@@ -23,6 +23,7 @@ export interface BookshelfManageModalsProps {
   onCloseRenameShelf: () => void;
   onRenameShelf: (e: React.FormEvent) => void;
   deletingShelfId: string | null;
+  deletingShelfName?: string;
   onCloseDeleteShelf: () => void;
   onDeleteShelf: () => void;
   isClearingOfflineShelf?: boolean;
@@ -67,10 +68,11 @@ const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
   <Modal
     isOpen={isOpen}
     onClose={onClose}
+    ariaLabel={title}
     maxWidth="sm"
     showCloseButton={false}
     backdropClassName="bg-transparent backdrop-blur-none"
-    className="p-6 space-y-4 ring-1 ring-black/10 dark:ring-white/10"
+    className="p-6 space-y-4 ring-1 ring-black/10 dark:ring-white/10 sepia:ring-white/10"
   >
     <div className="flex items-center justify-between border-b border-border pb-3">
       <div className="flex items-center gap-2 text-sm font-mono font-bold text-foreground">
@@ -106,7 +108,7 @@ const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
             }
           }}
           placeholder={placeholder}
-          className="text-xs font-mono"
+          className="text-base sm:text-xs font-mono"
           autoFocus
           required
         />
@@ -144,13 +146,13 @@ const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
       </div>
 
       <div className="flex items-center justify-end gap-2 pt-2">
-        <Button type="button" variant="outline" size="chip" onClick={onClose}>
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
           Cancel
         </Button>
         <Button
           type="submit"
           variant="primary"
-          size="chip"
+          size="sm"
           isLoading={isSubmitting}
           disabled={!value.trim()}
         >
@@ -177,6 +179,7 @@ export const BookshelfManageModals: React.FC<BookshelfManageModalsProps> = ({
   onCloseRenameShelf,
   onRenameShelf,
   deletingShelfId,
+  deletingShelfName,
   onCloseDeleteShelf,
   onDeleteShelf,
   isClearingOfflineShelf = false,
@@ -228,11 +231,15 @@ export const BookshelfManageModals: React.FC<BookshelfManageModalsProps> = ({
         onClose={onCloseDeleteShelf}
         onConfirm={onDeleteShelf}
         title="Delete Bookshelf"
-        description="Are you sure you want to delete this custom shelf? All books on this shelf will be removed from this collection."
+        description={
+          deletingShelfName
+            ? `Are you sure you want to delete “${deletingShelfName}”? Your books will remain safely preserved on your General bookshelf.`
+            : 'Are you sure you want to delete this custom shelf? Your books will remain safely preserved on your General bookshelf.'
+        }
         icon={<Trash2 className="w-5 h-5" />}
         confirmLabel="Delete Shelf"
         maxWidth="sm"
-        buttonSize="chip"
+        buttonSize="sm"
         isLoading={isSubmitting}
       />
 
@@ -246,7 +253,7 @@ export const BookshelfManageModals: React.FC<BookshelfManageModalsProps> = ({
         icon={<Trash2 className="w-5 h-5" />}
         confirmLabel="Clear Offline Downloads"
         maxWidth="sm"
-        buttonSize="chip"
+        buttonSize="sm"
         isLoading={isSubmitting}
         modalTestId="clear-offline-shelf-modal"
       />

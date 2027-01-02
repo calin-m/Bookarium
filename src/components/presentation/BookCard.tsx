@@ -190,7 +190,7 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
       ref={cardRef}
       variant="default"
       style={auraCssVars}
-      className={`group relative flex flex-col h-full min-w-0 bg-card border border-border shadow-booksaw hover:shadow-booksaw-hover rounded-xl overflow-hidden transition-[box-shadow,border-color,opacity,ring] duration-300 ease-out ${
+      className={`group relative flex flex-col h-full min-w-0 bg-card border border-border shadow-booksaw hover:shadow-booksaw-hover rounded-xl transition-[box-shadow,border-color,opacity,ring] duration-300 ease-out ${
         isPreviewActive
           ? 'max-lg:opacity-100 max-lg:ring-2 max-lg:ring-primary/60 max-lg:border-primary/60 lg:opacity-0 lg:pointer-events-none'
           : 'opacity-100'
@@ -202,7 +202,7 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
         onMouseEnter={onPreviewClick ? handleMouseEnter : undefined}
         onMouseMove={onPreviewClick ? handleMouseMove : undefined}
         onMouseLeave={onPreviewClick ? handleMouseLeave : undefined}
-        className="relative aspect-[3/4] w-full overflow-hidden flex items-center justify-center select-none"
+        className="relative aspect-[3/4] w-full rounded-t-xl overflow-hidden flex items-center justify-center select-none"
       >
         <button
           type="button"
@@ -221,7 +221,7 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
                 : `Open ${book.title} in Focus Reader`
           }
           data-cursor-tooltip-zone={onPreviewClick ? 'true' : undefined}
-          className="relative z-10 w-full h-full flex items-center justify-center p-2.5 sm:p-3 border-b border-border bg-muted dark:bg-secondary/30 cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
+          className="relative z-10 w-full h-full flex items-center justify-center p-2.5 sm:p-3 border-b border-border bg-muted dark:bg-secondary/30 sepia:bg-secondary/30 cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
         >
           {/* Cover-Centered Ambient Stage Halo Backdrop */}
           <div
@@ -244,6 +244,9 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
                 ref={coverImgRef}
                 src={activeCoverUrl}
                 alt={`Cover of ${book.title}`}
+                width={300}
+                height={400}
+                decoding="async"
                 className={`max-w-full max-h-full w-auto h-auto object-contain rounded-sm shadow-md transition-opacity duration-300 ${getBookCoverStateClasses({
                   isRestricted,
                   isUnavailableOffline,
@@ -405,7 +408,7 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
         <div
           aria-hidden="true"
           data-testid="book-card-meta-spill"
-          className={`pointer-events-none absolute inset-0 z-0 overflow-hidden transition-opacity duration-500 motion-reduce:transition-none ${
+          className={`pointer-events-none absolute inset-0 z-0 rounded-b-xl overflow-hidden transition-opacity duration-500 motion-reduce:transition-none ${
             resolvedCoverPalette ? 'opacity-100' : 'opacity-0'
           }`}
         >
@@ -418,11 +421,12 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
 
         {/* Top Header: Title, Author & Copy Link */}
         <div className="relative z-10 rounded-md -mx-1 px-1 py-0.5">
-          <h3 className="font-serif font-bold text-foreground text-xs sm:text-base leading-snug line-clamp-2 min-h-[2.1rem] sm:min-h-[2.75rem] group-hover:text-primary transition-colors text-balance">
+          <h3 className="font-serif font-bold text-foreground text-xs sm:text-base leading-snug line-clamp-2 min-h-[2.1rem] sm:min-h-[2.75rem] group-hover:text-primary transition-colors text-balance" title={book.title}>
             {!isNetworkOffline ? (
               <Link
                 href={ROUTES.COMPENDIUM_BOOK(book.id)}
                 prefetch={false}
+                title={book.title}
                 onClick={(e) => e.stopPropagation()}
                 className="line-clamp-2 hover:text-primary transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
               >
@@ -434,6 +438,7 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
               <Link
                 href={ROUTES.READ(book.id)}
                 prefetch={false}
+                title={book.title}
                 onClick={(e) => {
                   e.stopPropagation();
                   useReaderStore.getState().openReader(book);
@@ -445,7 +450,7 @@ export const BookCard: React.FC<BookCardProps> = React.memo(({
             )}
           </h3>
           <div className="text-[11px] sm:text-xs text-muted-foreground font-sans flex items-center min-w-0 mt-0.5 gap-0.5">
-            <p className="truncate min-w-0">
+            <p className="truncate min-w-0" title={authorNames}>
               <CompendiumAuthorLinks authors={book.authors} isOffline={isNetworkOffline} />
             </p>
             <CopyBookLinkButton

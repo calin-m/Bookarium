@@ -169,7 +169,7 @@
 - **Intended Scope (`@scope`)**: Encapsulated reader exit interception, cross-device `resolveReflowedChapterPage` bookmark-ahead reflow resolution (`hasBookmarkAhead`) + `formatReaderDisplayContent` quote extraction, layered drawer-first & `Escape` key dismissal, Page-3+ engagement gating, and line-1 bookmark placement with explicit `bookMetadata` persistence (`src/components/reader/BookReaderClient.tsx`).
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/hooks/reader/useReaderExitBookmark.test.ts`](../../src/hooks/reader/useReaderExitBookmark.test.ts) (21 tests)
+- **Test Contract**: [`src/hooks/reader/useReaderExitBookmark.test.ts`](../../src/hooks/reader/useReaderExitBookmark.test.ts) (22 tests)
 
 #### [`src/hooks/reader/useReaderGestures.ts`](../../src/hooks/reader/useReaderGestures.ts) *(Tier-4 Protected)*
 
@@ -197,7 +197,7 @@
 
 #### [`src/hooks/reader/useReaderKeyboardShortcuts.ts`](../../src/hooks/reader/useReaderKeyboardShortcuts.ts)
 
-- **Intended Scope (`@scope`)**: Focus Reader keyboard shortcut coordinator handling `Ctrl/Cmd+F`/`/` in-book search toggles and `ArrowLeft`/`ArrowRight`/`PageUp`/`PageDown` pagination for `BookReaderClient.tsx` with modifier, `contentEditable`, active-overlay, and scroll-mode guards.
+- **Intended Scope (`@scope`)**: Focus Reader keyboard shortcut coordinator handling `Ctrl/Cmd+F`/`/` in-book search toggles and `ArrowLeft`/`ArrowRight`/`PageUp`/`PageDown` pagination for `BookReaderClient.tsx` with modifier, `contentEditable`, active-overlay, live `[role="dialog"][aria-modal="true"]` modal, single-key `/` opt-out (`WCAG 2.1.4`), and scroll-mode guards.
 - **AST Blast Radius**: 1 runtime, 0 type-only ([`src/components/reader/BookReaderClient.tsx`](../../src/components/reader/BookReaderClient.tsx))
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/reader/useReaderKeyboardShortcuts.test.ts`](../../src/hooks/reader/useReaderKeyboardShortcuts.test.ts) (3 tests)
@@ -446,13 +446,13 @@
 
 - **Intended Scope (`@scope`)**: Accessible modal/drawer focus containment and keyboard dismissal hook (`useDialogFocusTrap`).
 - **Behavioral Invariants (`@invariant`)**:
-  - When `isOpen` becomes true, optionally move focus to the first enabled, non-inert, non-`aria-hidden` tabbable descendant inside `containerRef`, cycle `Tab` and `Shift+Tab` within `containerRef`, dismiss on `Escape` via ref-stabilized `onClose`, and restore focus to `previousFocusRef` on teardown if still connected to `document.body`.
+  - Maintain a module-level topmost-dialog stack (`activeDialogStack`) so only the topmost open trap handles `Escape` (calling `preventDefault()` and `stopPropagation()`) and `Tab`/`Shift+Tab`; filter out disabled, `aria-hidden`, `[inert]`, `[hidden]`, and `display: none`/`visibility: hidden` ancestors via JSDOM-safe `getComputedStyle`; support `autoFocus: true | false | 'container'`; ref-count `document.documentElement` scroll locking when `lockBodyScroll` is true; optionally ref-count background `inert` on non-dialog `document.body` siblings (`inertBackground`, skipping tooltips and live alerts) and restore them cleanly before returning focus to `previousFocusRef` on teardown.
 - **Design Rationale (`@rationale`)**:
-  - Enforces WCAG 2.2 AA dialog focus management cleanly without re-binding keyboard listeners across parent re-renders.
+  - Enforces WCAG 2.2 AA dialog focus containment cleanly across nested modals/drawers without double-closing on Escape, stealing focus off-screen, or re-binding keyboard listeners across parent re-renders.
 - **Governing Decisions (`@adr`)**: [ADR-058](../decisions/adr-036-065.md)
-- **AST Blast Radius**: 7 runtime, 0 type-only ([`src/components/accolades/AccoladeCelebrationModal.tsx`](../../src/components/accolades/AccoladeCelebrationModal.tsx), [`src/components/auth/AuthModal.tsx`](../../src/components/auth/AuthModal.tsx), [`src/components/presentation/BookPreviewModal.tsx`](../../src/components/presentation/BookPreviewModal.tsx), [`src/components/presentation/bookshelf/BookshelfMobileModal.tsx`](../../src/components/presentation/bookshelf/BookshelfMobileModal.tsx), …)
+- **AST Blast Radius**: 8 runtime, 0 type-only ([`src/components/accolades/AccoladeCelebrationModal.tsx`](../../src/components/accolades/AccoladeCelebrationModal.tsx), [`src/components/auth/AuthModal.tsx`](../../src/components/auth/AuthModal.tsx), [`src/components/presentation/BookPreviewModal.tsx`](../../src/components/presentation/BookPreviewModal.tsx), [`src/components/presentation/bookshelf/BookshelfMobileModal.tsx`](../../src/components/presentation/bookshelf/BookshelfMobileModal.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
-- **Test Contract**: [`src/hooks/useDialogFocusTrap.test.ts`](../../src/hooks/useDialogFocusTrap.test.ts) (4 tests)
+- **Test Contract**: [`src/hooks/useDialogFocusTrap.test.ts`](../../src/hooks/useDialogFocusTrap.test.ts) (6 tests)
 
 #### [`src/hooks/useHasMounted.ts`](../../src/hooks/useHasMounted.ts) *(Tier-3 Protected)*
 
@@ -500,7 +500,7 @@
 - **Design Rationale (`@rationale`)**:
   - Prevents React hydration mismatch warnings and eliminates N× global `window` listener churn across catalog/shelf cards while keeping connectivity indicators synchronized cleanly.
 - **Governing Decisions (`@adr`)**: [ADR-069](../decisions/adr-066-079.md)
-- **AST Blast Radius**: 27 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountPublicProfileSection.tsx`](../../src/components/account/AccountPublicProfileSection.tsx), [`src/components/account/AccountSecuritySection.tsx`](../../src/components/account/AccountSecuritySection.tsx), [`src/components/account/AccountSymposiumSection.tsx`](../../src/components/account/AccountSymposiumSection.tsx), …)
+- **AST Blast Radius**: 29 runtime, 0 type-only ([`src/app/(app)/account/page.tsx`](<../../src/app/(app)/account/page.tsx>), [`src/components/account/AccountPublicProfileSection.tsx`](../../src/components/account/AccountPublicProfileSection.tsx), [`src/components/account/AccountSecuritySection.tsx`](../../src/components/account/AccountSecuritySection.tsx), [`src/components/account/AccountSymposiumSection.tsx`](../../src/components/account/AccountSymposiumSection.tsx), …)
 - **Cross-Boundary Coupling**: No direct cross-boundary I/O (delegated or pure)
 - **Test Contract**: [`src/hooks/useNetworkStatus.test.ts`](../../src/hooks/useNetworkStatus.test.ts) (5 tests)
 

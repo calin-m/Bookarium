@@ -10,8 +10,33 @@
 
 import React, { useEffect } from 'react';
 import { Analytics } from '@vercel/analytics/next';
-import { initializeTheme } from '@/stores/useThemeStore';
+import { initializeTheme, useThemeStore } from '@/stores/useThemeStore';
 import { installGlobalClientErrorHandlers } from '@/lib/client-error-reporter';
+import { ThemeIcon } from '@/components/ui/ThemeIcon';
+
+export function PublicThemeToggleButton() {
+  const theme = useThemeStore((s) => s.theme);
+  const cycleTheme = useThemeStore((s) => s.cycleTheme);
+  const nextLabel =
+    theme === 'light'
+      ? 'Switch to Dark theme'
+      : theme === 'dark'
+        ? 'Switch to Sepia theme'
+        : 'Switch to Light theme';
+
+  return (
+    <button
+      type="button"
+      onClick={cycleTheme}
+      aria-label={nextLabel}
+      title={nextLabel}
+      data-testid="public-theme-toggle-btn"
+      className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-border bg-card text-foreground hover:border-primary/60 hover:text-primary transition-colors cursor-pointer shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      <ThemeIcon theme={theme} className="w-4 h-4" />
+    </button>
+  );
+}
 
 export function PublicShellClient() {
   useEffect(() => {

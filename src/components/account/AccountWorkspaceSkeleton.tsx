@@ -78,7 +78,11 @@ export function AccountWorkspaceSkeleton({
         <Skeleton className="h-6 w-32" />
         <Skeleton className="h-8 w-24 rounded-full" />
       </div>
-      <main className="flex-1 w-full max-w-7xl mx-auto pt-8 pb-24 px-4 sm:px-6 lg:px-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 w-full max-w-7xl mx-auto pt-8 pb-24 px-4 sm:px-6 lg:px-8 focus:outline-hidden"
+      >
         {body}
       </main>
     </div>

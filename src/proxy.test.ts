@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { NextRequest, NextResponse } from 'next/server';
 import { proxy, config, GEO_COOKIE_NAME, shouldSkipSessionRefresh } from './proxy';
 import * as supabaseMiddleware from '@/lib/supabase/middleware';
+import { PUBLIC_PREPAINT_THEME_SCRIPT_HASH } from '@/lib/csp';
 
 describe('Root Proxy (Next.js 16)', () => {
   afterEach(() => {
@@ -432,7 +433,7 @@ describe('Root Proxy (Next.js 16)', () => {
     expect(generatedNonce).not.toBe('attacker-fixed-nonce-value==');
     expect(res.headers.get('x-nonce')).toBeNull();
     expect(res.headers.get('content-security-policy')).toContain(
-      `script-src 'self' 'nonce-${generatedNonce}' 'strict-dynamic' https://challenges.cloudflare.com;`
+      `script-src 'self' ${PUBLIC_PREPAINT_THEME_SCRIPT_HASH} 'nonce-${generatedNonce}' 'strict-dynamic' https://challenges.cloudflare.com;`
     );
     expect(res.headers.get('content-security-policy')).toContain("worker-src 'self' blob:;");
     expect(res.headers.get('content-security-policy')).toContain('upgrade-insecure-requests;');

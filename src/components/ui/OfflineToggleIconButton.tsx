@@ -29,9 +29,9 @@ const OFFLINE_TOGGLE_VARIANTS: Record<OfflineToggleIconButtonVariant, VariantCon
   },
   spine: {
     baseClass:
-      'p-1 rounded-lg border transition-colors flex items-center justify-center focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary',
+      'min-w-6 min-h-6 p-1.5 rounded-lg border transition-colors flex items-center justify-center focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary',
     restrictedClass:
-      'p-1 rounded-lg border border-border text-muted-foreground/50 opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary',
+      'min-w-6 min-h-6 p-1.5 rounded-lg border border-border text-muted-foreground/50 opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary',
     unavailableClass: 'border-border text-muted-foreground/50 opacity-50 cursor-not-allowed',
     defaultIdleClass:
       'border-border text-muted-foreground hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400 sepia:hover:text-emerald-400 cursor-pointer',

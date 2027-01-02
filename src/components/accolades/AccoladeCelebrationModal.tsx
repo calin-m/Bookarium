@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDialogFocusTrap } from '@/hooks/useDialogFocusTrap';
 import { motionTokens } from '@/components/motion/motion-config';
@@ -30,7 +31,8 @@ export function AccoladeCelebrationModal({
     isOpen: Boolean(activeAccolade),
     containerRef: cardRef,
     onClose: handleDismiss,
-    autoFocus: false,
+    autoFocus: 'container',
+    inertBackground: true,
   });
 
   useEffect(() => {
@@ -47,7 +49,11 @@ export function AccoladeCelebrationModal({
   const tierConfig = activeAccolade ? ACCOLADE_TIER_CONFIG[activeAccolade.tier] : null;
   const IconComponent = activeAccolade ? (ACCOLADE_ICON_MAP[activeAccolade.iconName] || Award) : Award;
 
-  return (
+  if (typeof document === 'undefined' || !activeAccolade || !tierConfig) {
+    return null;
+  }
+
+  return createPortal(
     <AnimatePresence>
       {activeAccolade && tierConfig && (
         <motion.div
@@ -60,16 +66,17 @@ export function AccoladeCelebrationModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: motionTokens.duration.fast, ease: motionTokens.ease.fade }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm"
+          className="fixed inset-0 z-[10010] flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm"
           onClick={handleDismiss}
         >
           <motion.div
             ref={cardRef}
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.92, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 8 }}
             transition={motionTokens.spring.snappy}
-            className={`relative w-full max-w-md bg-card border ${tierConfig.cardBorder} rounded-2xl p-6 shadow-2xl overflow-hidden`}
+            className={`relative w-full max-w-md bg-card border ${tierConfig.cardBorder} rounded-2xl p-6 shadow-2xl overflow-hidden focus:outline-hidden`}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Ornate Background Glow */}
@@ -162,7 +169,8 @@ export function AccoladeCelebrationModal({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }
 

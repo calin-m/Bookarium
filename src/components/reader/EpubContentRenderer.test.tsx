@@ -346,8 +346,13 @@ describe('EpubContentRenderer', () => {
         isCollapsed: true,
         toString: () => '',
       } as unknown as Selection);
-      fireEvent.click(screen.getByTestId('user-annotation-highlight'));
-      expect(onSelectAnnotation).toHaveBeenCalledTimes(1);
+      const userMark = screen.getByTestId('user-annotation-highlight');
+      expect(userMark).toHaveAttribute('role', 'button');
+      expect(userMark).toHaveAttribute('tabIndex', '0');
+      fireEvent.click(userMark);
+      fireEvent.keyDown(userMark, { key: 'Enter' });
+      fireEvent.keyDown(userMark, { key: ' ' });
+      expect(onSelectAnnotation).toHaveBeenCalledTimes(3);
       expect(onSelectAnnotation.mock.calls[0][0].id).toBe('self-1');
       expect(onSelectAnnotation.mock.calls[0][2]?.id).toBe('fellow-2');
     } finally {
@@ -434,6 +439,20 @@ describe('EpubContentRenderer', () => {
     const singleMarks = screen.getAllByTestId('speech-highlight');
     expect(singleMarks).toHaveLength(1);
     expect(singleMarks[0]).toHaveTextContent('Repeated line.');
+
+    // Sepia theme applies warm parchment light backing to img/svg/math nodes
+    rerender(
+      <EpubContentRenderer
+        nodes={[
+          { type: 'element', tag: 'img', attrs: { src: '/covers/test.png', alt: 'Diagram' }, children: [] },
+          { type: 'element', tag: 'svg', attrs: { viewBox: '0 0 10 10' }, children: [] },
+        ]}
+        theme="sepia"
+        annotations={[]}
+      />
+    );
+    expect(screen.getByRole('img', { name: 'Diagram' })).toHaveClass('bg-[#f7efe2]');
+    expect(document.querySelector('svg')).toHaveClass('bg-[#f7efe2]');
   });
 
   it('bounds deeply nested EpubNode trees beyond MAX_ARCHIVE_DOM_DEPTH without stack overflow', () => {

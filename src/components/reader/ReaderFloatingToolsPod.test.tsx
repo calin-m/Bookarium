@@ -143,5 +143,17 @@ describe('ReaderFloatingToolsPod', () => {
 
     fireEvent.keyDown(slider, { key: 'End' });
     expect(Number(slider.getAttribute('aria-valuenow'))).toBe(Number(slider.getAttribute('aria-valuemax')));
+
+    fireEvent.keyDown(slider, { key: 'ArrowDown' });
+    expect(Number(slider.getAttribute('aria-valuenow'))).toBeLessThan(Number(slider.getAttribute('aria-valuemax')));
+
+    fireEvent.keyDown(slider, { key: 'ArrowUp', shiftKey: true });
+    const toolbar = screen.getByTestId('footer-floating-tools-bar');
+    fireEvent.focus(slider);
+    fireEvent.blur(slider, { relatedTarget: document.body });
+    fireEvent.pointerLeave(toolbar);
+    fireEvent.pointerEnter(toolbar);
+    fireEvent(window, new Event('resize'));
+    expect(toolbar).toBeInTheDocument();
   });
 });

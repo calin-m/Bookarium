@@ -40,6 +40,32 @@ describe('AccountBottomDock', () => {
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
   });
 
+  it('honors prefers-reduced-motion: reduce in defaultJumpToSection', () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    const target = document.createElement('div');
+    target.id = 'scholar-profile-section';
+    document.body.appendChild(target);
+
+    try {
+      render(<AccountBottomDock mode="profile" />);
+      fireEvent.click(screen.getByTestId('account-dock-jump-identity'));
+      expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+    } finally {
+      document.body.removeChild(target);
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
   it('supports profile mode section quick jumps and pending invite badge without public showcase link', () => {
     const onJumpToSection = vi.fn();
     render(

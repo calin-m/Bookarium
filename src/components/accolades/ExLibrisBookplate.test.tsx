@@ -38,6 +38,7 @@ describe('ExLibrisBookplate', () => {
     render(<ExLibrisBookplate definition={sampleDef} progress={unlockedProgress} />);
 
     expect(screen.getByText('Seven-Day Sage')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: 'Seven-Day Sage' })).toBeInTheDocument();
     expect(screen.getByText('“Nulla Dies Sine Linea”')).toBeInTheDocument();
     expect(screen.getByText(sampleDef.description)).toBeInTheDocument();
     expect(screen.getByText('Parchment Bronze')).toBeInTheDocument();

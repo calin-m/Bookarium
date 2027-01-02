@@ -26,13 +26,18 @@ describe('RouteError Component', () => {
 
     render(<RouteError error={testError} reset={resetMock} />);
 
-    expect(screen.getByRole('alert')).toBeInTheDocument();
+    const alertMain = screen.getByRole('alert');
+    expect(alertMain).toBeInTheDocument();
+    expect(alertMain.tagName).toBe('MAIN');
+    expect(alertMain).toHaveAttribute('id', 'main-content');
     expect(screen.getByTestId('ambient-sanctuary-glow')).toHaveAttribute('data-tone', 'alert');
     expect(screen.getByRole('heading', { name: /a disturbance in the library/i })).toBeInTheDocument();
     expect(screen.getByText(/the volume or section you requested/i)).toBeInTheDocument();
     expect(consoleErrorSpy).toHaveBeenCalledWith('[AppRouter:FatalBoundary]', testError);
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /return to catalog/i })).toHaveAttribute('href', '/');
+    const catalogLink = screen.getByRole('link', { name: /return to catalog/i });
+    expect(catalogLink).toHaveAttribute('href', '/');
+    expect(catalogLink.querySelector('button')).toBeNull();
   });
 
   it('renders error digest when provided', () => {

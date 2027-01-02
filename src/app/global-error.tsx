@@ -48,8 +48,11 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
           fontFamily: 'system-ui, -apple-system, sans-serif',
         }}
       >
-        <div
-          className="max-w-md w-full bg-neutral-900 border border-neutral-800 rounded-3xl p-8 text-center space-y-6 shadow-2xl"
+        <main
+          id="main-content"
+          tabIndex={-1}
+          role="alert"
+          className="max-w-md w-full bg-neutral-900 border border-neutral-800 rounded-3xl p-8 text-center space-y-6 shadow-2xl focus:outline-hidden"
           style={{
             maxWidth: '28rem',
             width: '100%',
@@ -61,6 +64,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
           }}
         >
           <div
+            aria-hidden="true"
             className="w-14 h-14 rounded-full bg-red-500/10 text-red-400 flex items-center justify-center mx-auto text-2xl font-bold"
             style={{
               width: '3.5rem',
@@ -103,6 +107,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
             )}
           </div>
           <button
+            type="button"
             onClick={() => reset()}
             className="w-full py-2.5 px-4 bg-amber-600 hover:bg-amber-500 text-neutral-950 font-semibold rounded-xl transition-colors text-sm"
             style={{
@@ -119,7 +124,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
           >
             Reload Sanctuary
           </button>
-        </div>
+        </main>
       </body>
     </html>
   );

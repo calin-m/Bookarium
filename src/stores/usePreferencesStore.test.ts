@@ -118,6 +118,7 @@ describe('usePreferencesStore', () => {
     usePreferencesStore.getState().setPreferencesUpdatedAt('2026-10-31T19:00:00.000Z');
     usePreferencesStore.getState().setStickyScrollEnabled(false);
     usePreferencesStore.getState().setExitBookmarkReminderEnabled(false);
+    usePreferencesStore.getState().setSingleKeyShortcutsEnabled(false);
     usePreferencesStore.getState().setOfflineStorageLimitMb(500);
     usePreferencesStore.getState().setBookshelfViewMode('grid');
     usePreferencesStore.getState().setCatalogViewMode('shelf');
@@ -140,6 +141,7 @@ describe('usePreferencesStore', () => {
     expect(usePreferencesStore.getState().preferencesUpdatedAt).toBeNull();
     expect(usePreferencesStore.getState().stickyScrollEnabled).toBe(true);
     expect(usePreferencesStore.getState().exitBookmarkReminderEnabled).toBe(true);
+    expect(usePreferencesStore.getState().singleKeyShortcutsEnabled).toBe(true);
     expect(usePreferencesStore.getState().offlineStorageLimitMb).toBe(250);
     expect(usePreferencesStore.getState().bookshelfViewMode).toBe('shelf');
     expect(usePreferencesStore.getState().catalogViewMode).toBe('grid');

@@ -116,7 +116,8 @@ describe('AccountHabitsCard', () => {
 
     // 52 books completed: Masterwork achieved
     rerender(<AccountHabitsCard completedBooksCount={52} />);
-    expect(screen.getByText("The Laureate's Crown achieved! 🎉 All 52 canonical volumes completed.")).toBeInTheDocument();
+    expect(screen.getByText(/The Laureate's Crown achieved!/i)).toBeInTheDocument();
+    expect(screen.getByText(/All 52 canonical volumes completed\./i)).toBeInTheDocument();
     expect(screen.getByText('100%')).toBeInTheDocument();
     expect(screen.getByText('Masterwork Attained')).toBeInTheDocument();
   });

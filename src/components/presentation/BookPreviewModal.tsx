@@ -313,7 +313,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
     >
       {/* Soft Ambient Backdrop: Fades smoothly in on open and out on close */}
       <div
-        className={`absolute inset-0 bg-background/50 dark:bg-black/60 backdrop-blur-sm pointer-events-none transition-all duration-700 ease-out motion-reduce:transition-none ${
+        className={`absolute inset-0 bg-background/50 dark:bg-black/60 sepia:bg-black/60 backdrop-blur-sm pointer-events-none transition-all duration-700 ease-out motion-reduce:transition-none ${
           isGlidedIn && !isClosing ? 'opacity-100' : 'opacity-0'
         }`}
       />
@@ -545,7 +545,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
                   }`}
                 />
                 <div
-                  className={`absolute right-0 top-1 bottom-1 w-2 bg-gradient-to-l from-black/10 dark:from-white/20 to-transparent pointer-events-none z-30 transition-opacity duration-400 ${
+                  className={`absolute right-0 top-1 bottom-1 w-2 bg-gradient-to-l from-black/10 dark:from-white/20 sepia:from-white/20 to-transparent pointer-events-none z-30 transition-opacity duration-400 ${
                     isGlidedIn ? 'opacity-100' : 'opacity-0'
                   }`}
                 />
